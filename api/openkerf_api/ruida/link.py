@@ -77,7 +77,7 @@ import logging
 from meerk40t.ruida.rdjob import MEM_CURRENT_X, MEM_CURRENT_Y, MEM_MACHINE_STATUS
 
 from ..link import BurnClock, LineTaken, SendInterrupted
-from . import encode, framing
+from . import encode, framing, memory
 from .monitor import Monitor, machine_state
 from .session import RuidaSession
 from .transport import LISTEN_PORT, SEND_PORT, UdpTransport
@@ -127,6 +127,29 @@ NEVER_SEEN_RUNNING = ("The Ruida took the whole job but was never seen running; 
 #: "failed" when `close()` lets go of a job the controller has.
 LET_GO = ("OpenKerf let go of the line while the Ruida had the job; what the machine "
           "did after that is not known from here.")
+
+# -- reading the controller: what the others say while it is read ---------------------
+
+#: A motion verb while the controller is being read.
+READING = ("The controller is being read; the head is not moved until that is done. "
+           "Nothing was sent.")
+#: `start_job` while the controller is being read.
+READING_BEFORE_JOB = ("The controller is being read; a job cannot start until that is "
+                      "done. Nothing was sent.")
+
+
+class LineBusy(ConnectionError):
+    """A controller read refused because the line holds something else; `use` says what:
+    "burning", "uploading", "moving" or "reading"."""
+
+    def __init__(self, use: str, message: str):
+        super().__init__(message)
+        self.use = use
+
+
+class ReadInterrupted(ConnectionError):
+    """The line failed under a controller read: a missing ACK, a reconnect, a close."""
+
 
 _ACTIVE = ("sending", "running", "paused")
 _FINAL = ("done", "stopped", "failed")
@@ -227,6 +250,8 @@ class RuidaLink:
         #: The last job started, kept until the next; and the thread that carries it.
         self._job: _Job | None = None
         self._job_thread: threading.Thread | None = None
+        #: True while `read_*` holds the file lock.
+        self._reading = False
 
     # -- the engine's settings ----------------------------------------------
 
@@ -740,6 +765,8 @@ class RuidaLink:
     def _taken(self) -> str:
         if self._job_active():
             return JOB_ON_LINE
+        if self._reading:
+            return READING_BEFORE_JOB
         return FILE_BEFORE_JOB if self._uploading else MOTION_BEFORE_JOB
 
     def _end(self, job: _Job, phase: str, detail: str | None) -> bool:
@@ -860,6 +887,114 @@ class RuidaLink:
                             continue
                     self._end(job, "done", None if busy_seen else NEVER_SEEN_RUNNING)
 
+    # -- reading the controller (read-only) -----------------------------------------
+
+    #: Bound on one whole `read_*` call, from the moment the line is ours. A read past
+    #: it is not asked; its item says "deadline". Measured against `ruida_peer` on
+    #: 127.0.0.1 (three runs): the 70 parameter reads in 9 ms, 20 stored files (41
+    #: reads) in 6–7 ms, the backup's 113 reads in 13–15 ms. Not yet measured on a
+    #: controller; the bound is for a controller that answers slowly or not at all.
+    READ_SECONDS = 30.0
+    #: Bound on `read_controller`, which asks identity, parameters and files together.
+    BACKUP_SECONDS = 60.0
+    #: The most stored files whose name and run time are asked for. The count the
+    #: controller reports is given as it is; above this, `truncated` says so.
+    FILE_CAP = 255
+    #: Acknowledged-but-unanswered reads in a row after which the rest are not asked
+    #: ("skipped"): a controller that has stopped answering costs seconds, not minutes.
+    GIVE_UP_AFTER = 5
+    #: The share of unanswered reads, over at least `WARN_MINIMUM` asked, that adds the
+    #: second-client warning to the answer.
+    WARN_SHARE = 0.25
+    WARN_MINIMUM = 4
+
+    def read_identity(self) -> dict:
+        """Card id and mainboard version. See `_read` for the rules."""
+        return self._read(self.READ_SECONDS, lambda r: {"identity": _identity(r)})
+
+    def read_parameters(self) -> dict:
+        """Every readable entry of `memory.TABLE`, in its order."""
+        return self._read(self.READ_SECONDS, lambda r: {"parameters": _parameters(r)})
+
+    def read_files(self) -> dict:
+        """The stored documents: count (0x205), then per number its name (`E8 01 n`)
+        and its stored run time (0x390 + n)."""
+        return self._read(self.READ_SECONDS, lambda r: {"files": _files(r, self.FILE_CAP)})
+
+    def read_controller(self) -> dict:
+        """Identity, parameters and files under one hold of the line (the backup)."""
+        return self._read(self.BACKUP_SECONDS, lambda r: {
+            "identity": _identity(r), "parameters": _parameters(r),
+            "files": _files(r, self.FILE_CAP)})
+
+    def _read(self, seconds: float, body) -> dict:
+        """
+        Ask the controller questions, one at a time, while nothing else is on the line.
+
+        Read-only by construction: every request goes through `_Reader.ask`, which
+        sends only `DA 00 <address>` and `E8 01 <n>` (asserted on everything the test
+        peer receives in `test_ruida_controller_read.py`).
+
+        - **The file lock without waiting**, as the motion verbs take it: during a
+          job, an upload, a move or another read this refuses at once with
+          `LineBusy` and nothing is sent.
+        - **The monitor is paused** for the length of it, as for `send_file`, and the
+          line let clear of a status read already on it; resumed in `finally`. Our
+          reads go straight to the session, so `SecondClient`, which only the
+          monitor feeds, sees none of them.
+        - **One generation.** A reconnect, a close or a missing ACK under it
+          (`ReadInterrupted`) ends the read with nothing returned: a half-read
+          backup from two connections is not offered as one.
+        - **An acknowledged read that is not answered** marks that item missing
+          ("unanswered") and the read goes on; after `GIVE_UP_AFTER` in a row the
+          rest are "skipped", past `seconds` they are "deadline". A large share of
+          unanswered reads adds `warning` with the code `controller.secondClient`.
+        """
+        with self._lock:
+            if self._job_active():
+                raise LineBusy("burning", "The Ruida is burning a job.")
+            if not self._file.acquire(blocking=False):
+                if self._job_active():
+                    raise LineBusy("burning", "The Ruida is burning a job.")
+                if self._reading:
+                    raise LineBusy("reading", "The controller is already being read.")
+                if self._uploading:
+                    raise LineBusy("uploading", "A file is being sent to the Ruida.")
+                raise LineBusy("moving", "The head is being moved.")
+            self._reading = True
+        monitor = None
+        try:
+            session = self._refuse_unless_connected()
+            with self._lock:
+                monitor = self._monitor
+                generation = session.generation
+            if monitor is not None:
+                monitor.pause()
+            self._clear_for_read(session)
+            started = time.monotonic()
+            reader = _Reader(session, generation, started + seconds,
+                             self.reply_seconds * 2 + 1, self.GIVE_UP_AFTER)
+            answer = body(reader)
+            answer.update(reader.summary(self.WARN_SHARE, self.WARN_MINIMUM))
+            answer["seconds"] = round(time.monotonic() - started, 3)
+            return answer
+        finally:
+            if monitor is not None:
+                monitor.resume()
+            with self._lock:
+                self._reading = False
+            self._file.release()
+
+    def _clear_for_read(self, session) -> None:
+        """A status read already on the line is let finish, bounded."""
+        deadline = time.monotonic() + self.reply_seconds * 2 + 1
+        while session.busy:
+            if not session.connected:
+                raise ReadInterrupted("The Ruida stopped answering.")
+            if time.monotonic() > deadline:
+                raise ReadInterrupted("The line to the Ruida did not come free.")
+            time.sleep(self.CLEAR_POLL_SECONDS)
+
     # -- motion, inside ------------------------------------------------------------
 
     def _view(self):
@@ -876,7 +1011,9 @@ class RuidaLink:
     def _claim_line(self) -> None:
         """The file lock without waiting, or the refusal; then a connected line."""
         if not self._file.acquire(blocking=False):
-            raise ConnectionError(BURNING if self._job_active() else FILE_GOING_OUT)
+            if self._job_active():
+                raise ConnectionError(BURNING)
+            raise ConnectionError(READING if self._reading else FILE_GOING_OUT)
         try:
             self._refuse_unless_connected()
         except BaseException:
@@ -1024,3 +1161,167 @@ class RuidaLink:
 
     def _on_state(self, state: str, detail: str) -> None:
         self._notify()
+
+
+# -- the controller read, outside the class: pure apart from `_Reader.ask` -----------------
+
+
+class _Reader:
+    """
+    The questions of one controller read, each waited for before the next.
+
+    `ask` returns `(reply, None)` or `(None, reason)` with reason "unanswered",
+    "skipped" or "deadline"; a line that fails raises `ReadInterrupted`. Only the two
+    request shapes below can be built here, so nothing else reaches the controller.
+    """
+
+    def __init__(self, session, generation: int, deadline: float, wait: float,
+                 give_up: int):
+        self.session = session
+        self.generation = generation
+        self.deadline = deadline
+        self.wait = wait
+        self.give_up = give_up
+        self.asked = self.answered = self.unanswered = 0
+        self._in_a_row = 0
+        self.gave_up = False
+        self.ran_out = False
+
+    def memory(self, address: int):
+        request = framing.GET_SETTING + memory.wire(address)
+        expect = (framing.string_setting(memory.wire(address))[1]
+                  if address == memory.FIRMWARE else None)
+        return self._ask(request, expect)
+
+    def file_name(self, number: int):
+        request, expect = framing.file_name(number)
+        return self._ask(request, expect)
+
+    def _ask(self, request: bytes, expect):
+        if not (request.startswith(framing.GET_SETTING) and len(request) == 4
+                or request.startswith(framing.FILE_NAME) and len(request) == 4):
+            raise ValueError("A controller read asks DA 00 or E8 01 and nothing else.")
+        if self.gave_up:
+            return None, "skipped"
+        if time.monotonic() > self.deadline:
+            self.ran_out = True
+            return None, "deadline"
+        try:
+            receipt = self.session.write(request, generation=self.generation,
+                                         expect=expect)
+        except ConnectionError as error:
+            raise ReadInterrupted(str(error)) from error
+        self.asked += 1
+        try:
+            reply = receipt.result(timeout=self.wait)
+        except concurrent.futures.CancelledError as error:
+            raise ReadInterrupted("The read was withdrawn.") from error
+        except TimeoutError as error:
+            if not receipt.done():
+                # Not even sent in time: the line is stuck, not the answer lost.
+                receipt.cancel()
+                raise ReadInterrupted("The Ruida did not take the read in time.") from error
+            self.unanswered += 1
+            self._in_a_row += 1
+            if self._in_a_row >= self.give_up:
+                self.gave_up = True
+            return None, "unanswered"
+        except OSError as error:
+            raise ReadInterrupted(str(error)) from error
+        self.answered += 1
+        self._in_a_row = 0
+        return reply, None
+
+    def summary(self, share: float, minimum: int) -> dict:
+        warning = None
+        if self.gave_up or (self.asked >= minimum and self.unanswered >= share * self.asked):
+            warning = {
+                "code": "controller.secondClient",
+                "message": (
+                    "Another program seems to be talking to this Ruida: "
+                    f"{self.unanswered} of {self.asked} questions were acknowledged but "
+                    "not answered. Close the other program and read again."),
+                "unanswered": self.unanswered,
+                "asked": self.asked,
+            }
+        return {"asked": self.asked, "answered": self.answered,
+                "unanswered": self.unanswered, "warning": warning}
+
+
+def _decoded(entry, reply, reason):
+    if reply is None:
+        return None, None, reason
+    try:
+        return memory.raw(reply), memory.decode(entry.decoder, reply), None
+    except (ValueError, IndexError, UnicodeDecodeError):
+        return memory.raw(reply), None, "unreadable"
+
+
+def _parameter(entry, reply, reason) -> dict:
+    raw, value, missing = _decoded(entry, reply, reason)
+    return {
+        "key": entry.key, "group": entry.group, "label": entry.label,
+        "address": f"0x{entry.address:03X}", "wire": entry.wire().hex(" "),
+        "decoder": entry.decoder, "raw": raw, "value": value,
+        "unit": entry.unit if entry.unit_certain else None,
+        "unit_certain": entry.unit_certain,
+        "unit_candidates": list(entry.unit_candidates),
+        "confidence": entry.confidence, "access": entry.access, "missing": missing,
+    }
+
+
+def _parameters(reader: _Reader) -> list[dict]:
+    return [_parameter(e, *reader.memory(e.address)) for e in memory.readable()]
+
+
+def _identity(reader: _Reader) -> dict:
+    from meerk40t.ruida.rdjob import CID_LUT
+
+    card = memory.by_key("card_id")
+    reply, reason = reader.memory(card.address)
+    card_id, _, card_missing = _decoded(memory.by_key("card_id"), reply, reason)
+    firmware_entry = memory.by_key("firmware")
+    reply, reason = reader.memory(firmware_entry.address)
+    _, firmware, firmware_missing = _decoded(firmware_entry, reply, reason)
+    return {
+        "card_id": card_id,
+        "card_id_hex": None if card_id is None else f"0x{card_id:08X}",
+        "model": None if card_id is None else CID_LUT.get(card_id),
+        "firmware": firmware,
+        "missing": {"card_id": card_missing, "firmware": firmware_missing},
+    }
+
+
+def _files(reader: _Reader, cap: int) -> dict:
+    reply, reason = reader.memory(memory.FILE_COUNT)
+    count = None
+    if reply is not None:
+        try:
+            count = memory.decode("u35", reply)
+        except ValueError:
+            reason = "unreadable"
+    listed = [] if count is None else range(1, min(count, cap) + 1)
+    files = []
+    for number in listed:
+        name_reply, name_reason = reader.file_name(number)
+        name = None
+        if name_reply is not None:
+            text = bytes(name_reply[4:]).split(b"\x00", 1)[0]
+            name = text.decode("ascii", errors="replace")
+        time_reply, time_reason = reader.memory(memory.file_time(number))
+        run = None
+        if time_reply is not None:
+            try:
+                run = memory.decode("u35", time_reply)
+            except ValueError:
+                time_reason = "unreadable"
+        files.append({
+            "number": number, "name": name, "run_time_raw": run,
+            "missing": {"name": name_reason, "run_time": time_reason},
+        })
+    return {
+        "count": count, "missing": None if count is not None else reason,
+        "truncated": count is not None and count > cap, "cap": cap,
+        "run_time_unit_candidates": ["ms"], "run_time_unit_certain": False,
+        "files": files,
+    }

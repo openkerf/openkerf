@@ -300,3 +300,36 @@ def test_a_silent_peer_loses_every_packet_until_it_speaks_again(job, client):
         client.sendto(move, (LOCALHOST, peer.send_port))
         assert [a for a, _ in answers(client, job)] == [ACK]
         assert [e.action for e in peer.received] == ["ignored"] * 3 + ["ack"]
+
+
+def test_stored_files_land_in_the_peers_own_directory_and_go_with_it():
+    """
+    `E8 02` then `E7 01 <name> 00` makes the emulator open `<name>.rd` through its
+    module's `get_safe_path` (`ruida/emulator.py:757`). Through a peer that is inside
+    `peer.files`, a temporary directory removed at `close()`; off the peer's thread the
+    engine's own `get_safe_path` is untouched.
+    """
+    import meerk40t.ruida.emulator as emulator_module
+    from openkerf_api.ruida import framing
+
+    swizzler = framing.Swizzler()
+    with ruida_peer() as peer:
+        files = peer.files
+        engine_path = emulator_module.get_safe_path("PEERTEST.rd")
+        assert not str(engine_path).startswith(str(files))
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.bind((LOCALHOST, 0))
+            for payload in (b"\xe8\x02", b"\xe7\x01PEERTEST\x00"):
+                sock.sendto(framing.frame(payload, swizzler), (LOCALHOST, peer.send_port))
+            peer.wait_for(2)
+        deadline = time.monotonic() + 2
+        while not (files / "PEERTEST.rd").exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert [p.name for p in files.iterdir()] == ["PEERTEST.rd"]
+    assert not files.exists()
+
+
+def test_a_peer_given_a_directory_keeps_it(tmp_path):
+    with ruida_peer(files=tmp_path / "rd") as peer:
+        (peer.files / "KEEP.rd").write_bytes(b"")
+    assert (tmp_path / "rd" / "KEEP.rd").exists()

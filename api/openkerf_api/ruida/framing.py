@@ -158,3 +158,73 @@ def memory_address(payload: bytes) -> bytes | None:
 def is_reply_to(data: bytes, address: bytes) -> bool:
     """Whether an unswizzled datagram is the answer to a read of `address`."""
     return len(data) == REPLY_LENGTH and data[:4] == SETTING_REPLY + address
+
+
+class ExpectedReply:
+    """
+    Which datagram answers a request: one that starts with `prefix` and, when `length`
+    is given, is exactly that long.
+
+    The session waits for the ACK *and* for a datagram this matches before it completes
+    the request's Future with that datagram; anything else that arrives is dropped. A
+    memory read is the one the engine knew (`expected_reply`, nine bytes); the
+    controller's read-only conversation (`ruida/memory.py`) adds two whose answer has no
+    fixed length:
+
+    - `E8 01 <n:14>`, the name of stored document n, answered `E8 01 <n:14> <name> 00`
+      (`ruida/emulator.py:779-793`; [J] and Ruida Bridge on hardware) — `file_name`;
+    - `DA 00 05 7F`, the mainboard version, answered `DA 01 05 7F <ASCII> 00` by the
+      emulator (`ruida/emulator.py:1469-1470`, `b"MEERK40T\\x00"`) and listed as a C string
+      by ruida-pa ("verified RDC6442S") — `string_setting`. A controller that answered it
+      with the usual five value bytes would be matched by the same rule.
+    """
+
+    __slots__ = ("prefix", "length")
+
+    def __init__(self, prefix: bytes, length: int | None = None):
+        self.prefix = bytes(prefix)
+        self.length = length
+
+    def matches(self, data: bytes) -> bool:
+        if self.length is not None and len(data) != self.length:
+            return False
+        return bytes(data[:len(self.prefix)]) == self.prefix
+
+    def __eq__(self, other):
+        return (isinstance(other, ExpectedReply) and other.prefix == self.prefix
+                and other.length == self.length)
+
+    def __hash__(self):
+        return hash((self.prefix, self.length))
+
+    def __repr__(self):
+        return f"ExpectedReply({self.prefix.hex()}, length={self.length})"
+
+
+def expected_reply(payload: bytes) -> ExpectedReply | None:
+    """What answers `payload` when nobody says otherwise: a memory read's nine bytes.
+
+    Exactly `memory_address` and `is_reply_to`, so a read written without a matcher
+    waits for and keeps what it always did.
+    """
+    address = memory_address(payload)
+    if address is None:
+        return None
+    return ExpectedReply(SETTING_REPLY + address, REPLY_LENGTH)
+
+
+#: Asking for the name of a stored document (`ruida/emulator.py:779`).
+FILE_NAME = b"\xe8\x01"
+
+
+def file_name(number: int) -> tuple[bytes, ExpectedReply]:
+    """The request for the name of stored document `number` (1-based), and its answer."""
+    from meerk40t.ruida.rdjob import encode14
+
+    request = FILE_NAME + encode14(number)
+    return request, ExpectedReply(request)
+
+
+def string_setting(address: bytes) -> tuple[bytes, ExpectedReply]:
+    """A memory read whose answer is a string of any length (the mainboard version)."""
+    return GET_SETTING + bytes(address), ExpectedReply(SETTING_REPLY + bytes(address))

@@ -30,6 +30,7 @@
 	import Projects from '$components/Projects.svelte';
 	import UnsavedChanges from '$components/UnsavedChanges.svelte';
 	import MaterialLibrary from '$components/MaterialLibrary.svelte';
+	import ControllerFiles from '$components/ControllerFiles.svelte';
 	import Generators from '$components/Generators.svelte';
 	import CameraCalibration from '$components/CameraCalibration.svelte';
 	import Clipart from '$components/Clipart.svelte';
@@ -71,6 +72,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		type NodeHandlers,
 		type Menu as MenuList
 	} from '$lib/actions';
+	import { controllerRefusal } from '$lib/controller';
 	import { i18n, t } from '$lib/i18n/index.svelte';
 	import AlarmCard from '$components/AlarmCard.svelte';
 	import NotificationCard from '$components/NotificationCard.svelte';
@@ -249,6 +251,8 @@ import { SeriesStore } from '$lib/series.svelte';
 	let editingText = $state<string | null>(null);
 	let estimate = $state<number | null>(null);
 	let gridOpen = $state(false);
+	/** "On the machine": the files a Ruida keeps, read from its controller. */
+	let controllerOpen = $state(false);
 	let freshGrid = $state<number | null>(null);
 	// A stamp rather than a flag: coming back a second time has to scroll again, and a
 	// boolean that is already true says nothing happened.
@@ -1177,6 +1181,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		// The other four workspaces, so the menu has the same doors the rail has.
 		library: () => (libraryOpen = true),
 		testGrid: () => (gridOpen = true),
+		controller: () => (controllerOpen = true),
 		generators: () => (generatorsOpen = true),
 		clipart: () => (clipartOpen = true),
 		crop: () => (cropping = true),
@@ -1252,6 +1257,12 @@ import { SeriesStore } from '$lib/series.svelte';
 	/** The bridges on the selection; the menu row, the shortcut and the panel all read it. */
 	let bridgeState = $derived(bridgeSummary(design.elements.filter((e) => design.isSelected(e.id))));
 
+	/** Can the active machine's controller be read: a Ruida, and on the line? */
+	let controllerGate = $derived({
+		ruida: Boolean(control.capabilities?.controller?.files),
+		connected: device?.connection?.state === 'connected'
+	});
+
 	let actionContext = $derived.by<ActionContext>(() => {
 		const chosen = design.elements.filter((e) => design.isSelected(e.id));
 		const image = chosen.length === 1 && Boolean(chosen[0]?.image);
@@ -1308,7 +1319,8 @@ import { SeriesStore } from '$lib/series.svelte';
 			// wordings to show; the cast goes when the type grows.
 			once:
 				chosen.length > 0 &&
-				chosen.every((e) => Boolean((e as { once?: boolean }).once))
+				chosen.every((e) => Boolean((e as { once?: boolean }).once)),
+			controller: controllerGate
 		};
 	});
 
@@ -1619,6 +1631,9 @@ import { SeriesStore } from '$lib/series.svelte';
 		onOpenGenerators={() => (generatorsOpen = true)}
 		onOpenClipart={() => (clipartOpen = true)}
 		onOpenSeries={() => (seriesOpen = true)}
+		controllerShown={controllerGate.ruida}
+		controllerOff={controllerRefusal(controllerGate, canEdit, !connection.online)}
+		onOpenController={() => (controllerOpen = true)}
 		onPlaceImage={placeImage}
 		{projectMenu}
 	/>
@@ -2228,6 +2243,10 @@ import { SeriesStore } from '$lib/series.svelte';
 		}}
 	/>
 </Dialog>
+
+<!-- What the Ruida keeps in its own memory. Read when it opens and on "Read again",
+     never on a timer: every read talks to the machine. -->
+<ControllerFiles bind:open={controllerOpen} token={token()} />
 
 <Dialog title={t('testgrid.title')} bind:open={gridOpen} size="l">
 	<TestGrid

@@ -22,6 +22,9 @@
 import { t } from './i18n/core.ts';
 // One wording for naming a layer away from its own row; see `layerNamed`.
 import { layerNamed } from './design.svelte.ts';
+// One rule for whether a Ruida's controller can be read now; the rail and the setup
+// page ask the same function.
+import { controllerRefusal, type ControllerGate } from './controller.ts';
 
 /** A single operation. */
 export type Action = {
@@ -260,6 +263,12 @@ export type Context = {
 	 * because somebody who picked all of it and asked for "only once" means all of it.
 	 */
 	once: boolean;
+	/**
+	 * The machine's controller, for the "On the machine" row: is the active machine a
+	 * Ruida, and is its line connected? Absent means not a Ruida — the row then says so
+	 * rather than disappearing, like the column row above.
+	 */
+	controller?: ControllerGate;
 };
 
 /** What the page must be able to perform. One object, so a test can fake it. */
@@ -314,6 +323,8 @@ export type Handlers = {
 	 *  you find while right-clicking the bed you are looking at. */
 	library: () => void;
 	testGrid: () => void;
+	/** Open "On the machine": the files a Ruida keeps, read from its controller. */
+	controller: () => void;
 	generators: () => void;
 	clipart: () => void;
 	newProject: () => void;
@@ -1014,6 +1025,16 @@ export function canvasMenu(
 					explain: t('explain.testGrid'),
 					off: ctx.may ? undefined : t('reason.needsToken'),
 					run: h.testGrid
+				},
+				{
+					// A read, not a write, but it holds the machine's line, so it sits behind
+					// the token as well — and behind a Ruida and a connection, because only a
+					// Ruida's controller can be read (`controllerRefusal`).
+					id: 'controller-files',
+					label: t('controller.files.title'),
+					explain: t('controller.files.explain'),
+					off: controllerRefusal(ctx.controller, ctx.may, ctx.offline),
+					run: h.controller
 				},
 				{
 					id: 'generators',

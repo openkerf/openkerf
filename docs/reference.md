@@ -308,6 +308,7 @@ This menu is about the view and the whole design, not about one shape.
 | Layer numbers next to the shapes | On or off; the small numbers beside each shape | `layerNumbers` |
 | Put everything on the bed | Pulls the whole design back inside the bed, "Including what lies off screen and cannot be clicked" | `rescue` |
 | Show cut path | Opens the **Cut path** window: in what order the machine burns, where it travels without burning, and how the time builds up (⌥P) | `cut-path` |
+| On the machine | Opens the **On the machine** window: the files a Ruida keeps in its own memory, read from the controller. Read-only; a stored file is started on the machine's panel. See [On the machine](controller.md) | `controller-files` |
 | Set up a series | Opens the **Series** window: "Attach a list, see what every burn engraves, and choose where to start". The same door as the button on the tool rail; no shortcut. See [Variable text](variable-text.md) | `series` |
 | Remove duplicates… | The same operation as in the shape menu, over the whole bed: opens **Shapes lying on top of each other** with the count in it | `canvas-duplicates` |
 
@@ -417,6 +418,8 @@ These are all of them:
 | There is only one material to merge | Merging needs a second material to merge into |
 | Not possible while a job is running | The machine is busy; sending it a file has to wait until the job is done or stopped |
 | This machine does not keep files in memory; that is a Ruida thing. | Sending a job to the machine's memory is something only a Ruida controller does |
+| Only a Ruida controller can be read from here | The active machine is not a Ruida, so it has no files or settings to read — see [On the machine](controller.md) |
+| Connect to the Ruida first | Reading the controller needs the line; connect in the Job tab |
 | There is nothing to burn | Nothing is in a layer that burns, so there is no job to start or to send |
 
 A refusal that only shows up after you press is a different thing, and it is a

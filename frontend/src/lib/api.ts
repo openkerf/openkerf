@@ -164,6 +164,13 @@ export type Capabilities = {
 		connect: boolean;
 		disconnect: boolean;
 	};
+	/** Can this machine's controller be read — its stored files, its settings? True
+	 *  exactly for a Ruida, connected or not (`controller.py`). Read-only: there is no
+	 *  capability to write, start or delete, because there is no route for it. */
+	controller?: {
+		files: boolean;
+		parameters: boolean;
+	};
 	auth_required: boolean;
 };
 

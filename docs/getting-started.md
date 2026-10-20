@@ -140,6 +140,13 @@ step length is corrected as well would be corrected twice. For
 a Ruida the connection is only its **Address**: it is always reached over the
 network, so there is no interface to choose. **Skip** and **Save and finish** both go on.
 
+For a Ruida that is the machine in use, this screen ends with one more section, **What
+the controller says**: press **Read from the controller** and it shows what the Ruida
+itself holds — its model, the range of each axis, its speeds, the laser's limits, its
+counters — and **Make a backup** saves all of it as a file. It only reads, and reads only
+when you press; what each value means and which units are not yet measured is on [On the
+machine](controller.md#what-the-controller-says).
+
 **Done.** The last screen says "<machine> is ready." and then the sentence worth
 following literally: "Do the first job with the lid open and without a workpiece —
 then you see whether the head moves as you expect without anything being able to

@@ -27,7 +27,10 @@
 		onPlaceImage,
 		onOpenGenerators,
 		onOpenClipart,
-		onOpenSeries
+		onOpenSeries,
+		controllerShown = false,
+		controllerOff = undefined,
+		onOpenController
 	}: {
 		tool: Tool;
 		canEdit?: boolean;
@@ -55,6 +58,13 @@
 		onOpenGenerators?: () => void;
 		onOpenClipart?: () => void;
 		onOpenSeries?: () => void;
+		/** Is the active machine a Ruida (`capabilities.controller.files`)? Only then is
+		 *  "On the machine" a door here: every other laser has no files to read. */
+		controllerShown?: boolean;
+		/** Why it cannot be opened now — `controllerRefusal` in `$lib/controller`, the rule
+		 *  the canvas menu reads as well. */
+		controllerOff?: string;
+		onOpenController?: () => void;
 	} = $props();
 
 	let projectRows = $derived(
@@ -108,7 +118,9 @@
 	const ICON = {
 		beeld: 'M3.5 5h17v14h-17z',
 		grid: 'M3.5 3.5h17v17h-17z M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17',
-		boeken: 'M4 5h6v14H4zM14 5h6v14h-6zM4 9h6M14 9h6'
+		boeken: 'M4 5h6v14H4zM14 5h6v14h-6zM4 9h6M14 9h6',
+		// The controller's panel: a box with a screen and the list of files on it.
+		machine: 'M3.5 4.5h17v15h-17z M7 8.5h10 M7 12h10 M7 15.5h6'
 	};
 
 	// On the tablet the tool rail is not in service of designing but of setting up
@@ -241,6 +253,12 @@
 				<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={ICON.grid} /></svg>
 				<span class="name">{t('testgrid.title')}</span>
 			</button>
+			{#if controllerShown}
+				<button class="tool" title={controllerOff ? `${t('controller.files.title')} — ${controllerOff}` : t('controller.files.title')} disabled={Boolean(controllerOff)} onclick={() => onOpenController?.()}>
+					<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={ICON.machine} /></svg>
+					<span class="name">{t('controller.files.short')}</span>
+				</button>
+			{/if}
 			<hr />
 			<button
 				class="tool"
@@ -283,6 +301,14 @@
 			<button class="tool" title={writeOff ? `${t('library.title')} — ${writeOff}` : t('library.title')} disabled={Boolean(writeOff)} onclick={() => onOpenLibrary?.()}>
 				<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={ICON.boeken} /></svg>
 			</button>
+			<!-- What the Ruida keeps in its own memory: a window you look in, beside the
+			     library and the test grid. Only for a Ruida — no other laser has files to
+			     read — and read-only: a stored file is started on the machine's panel. -->
+			{#if controllerShown}
+				<button class="tool" title={controllerOff ? `${t('controller.files.title')} — ${controllerOff}` : t('controller.files.title')} disabled={Boolean(controllerOff)} onclick={() => onOpenController?.()}>
+					<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={ICON.machine} /></svg>
+				</button>
+			{/if}
 		{/if}
 	</div>
 

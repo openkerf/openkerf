@@ -19,6 +19,7 @@
 	import NumberField from '$components/NumberField.svelte';
 	import Notice from '$components/Notice.svelte';
 	import Why from '$components/Why.svelte';
+	import ControllerSettings from '$components/ControllerSettings.svelte';
 	import { t, type MessageKey } from '$lib/i18n/index.svelte';
 	import { createStore } from '$lib/setup.svelte';
 	import {
@@ -475,6 +476,10 @@
 				</div>
 			</details>
 		{/if}
+
+		<!-- What the Ruida itself holds, read on request: the machine's own numbers beside
+		     the ones typed above. Only for the active machine, and only for a Ruida. -->
+		<ControllerSettings {machinePath} />
 
 		<div class="ask-actions">
 			<a class="btn" href="/setup">{t('setup.skip')}</a>

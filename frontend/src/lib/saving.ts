@@ -38,7 +38,8 @@ export async function saveFile(url: string, defaultName: string): Promise<boolea
 	}
 }
 
-function nameFrom(header: string | null): string | null {
+/** The file name the server chose, from `Content-Disposition`. */
+export function nameFrom(header: string | null): string | null {
 	if (!header) return null;
 	const star = /filename\*=UTF-8''([^;]+)/i.exec(header);
 	if (star) return decodeURIComponent(star[1].trim());

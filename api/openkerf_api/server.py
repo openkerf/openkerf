@@ -48,6 +48,7 @@ from .presetariat import Presetariat
 from .provenance import Provenance
 from .rotary import RotaryControl
 from .ruida_upload import RuidaUpload
+from .controller import ControllerReader
 from .series import (
     OverrunMutator,
     Series,
@@ -309,6 +310,9 @@ class ApiServer:
         # as the burn does, so what is sent is what would have been burned; what it
         # deliberately has not got is a way to start it — that stays on the panel.
         self.ruida_upload = RuidaUpload(kernel, self.commands)
+        # Reading a Ruida controller: identity, settings, stored files. Read-only; it
+        # has no way to write, delete or start anything (controller.py).
+        self.controller = ControllerReader(kernel)
         # The rotary. Machine-wide, stored on the device service, and applied while the
         # plan is being built — so the runner needs to know about it, not the routes: a
         # job, a tile run, the preview and the exact estimate all go through there.
@@ -890,6 +894,8 @@ class ApiServer:
                 # different and grbl does not know it; what is false here should not be a
                 # button.
                 "connection": self.motion.connection_capabilities(),
+                # Reading the controller's settings and stored files: a Ruida only.
+                "controller": self.controller.capabilities(),
                 "auth_required": not self.local_only,
             }
 
@@ -1716,6 +1722,40 @@ class ApiServer:
             in the reader's own language.
             """
             return manage(self.ruida_upload.upload, str((body or {}).get("name") or ""))
+
+        # -- reading the controller (Ruida only, read-only) — see controller.py ------
+        #
+        # Behind the token, like the upload, although nothing is written: a read talks
+        # to the machine, holds its line for its whole length (a job, an upload or a
+        # move pressed meanwhile is refused) and pauses the status monitor. A GET such
+        # as /api/status only reads what the monitor already has. On loopback the
+        # token is not asked, as for every write route.
+
+        @app.get("/api/controller/identity", dependencies=write)
+        def controller_identity():
+            """Card id, model and mainboard version, read from the controller now."""
+            return manage(self.controller.identity)
+
+        @app.get("/api/controller/parameters", dependencies=write)
+        def controller_parameters():
+            """Every readable entry of the address table (`ruida/memory.py`)."""
+            return manage(self.controller.parameters)
+
+        @app.get("/api/controller/files", dependencies=write)
+        def controller_files():
+            """The files the controller keeps: number, name, stored run time."""
+            return manage(self.controller.files)
+
+        @app.get("/api/controller/backup", dependencies=write)
+        def controller_backup():
+            """Identity, parameters and files as one JSON file to keep."""
+            from fastapi.responses import JSONResponse
+
+            document, filename = manage(self.controller.backup)
+            return JSONResponse(
+                document,
+                headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            )
 
         @app.patch("/api/design/elements/{element_id}/text", dependencies=write)
         def update_text(element_id: str, body: dict):
