@@ -447,7 +447,7 @@ test('every sentence the pages quote is in the English catalogue', () => {
 // Two deliberate softenings, so these stay honest rather than merely strict:
 //
 //   - A label that bends to a count ("Select the shape in this layer" / "Select
-//     the 3 shapes in this layer") or to a state ("Fill — for rastering" /
+//     the 3 shapes in this layer") or to a state ("Fill — to engrave the area" /
 //     "Remove fill") passes when *one* of its wordings appears. Demanding every
 //     number would be demanding nonsense.
 //   - Rows built from the reader's own work — a layer name, a sheet name, a shape
@@ -535,7 +535,7 @@ function menuRows(menu: Menu): MenuItem[] {
  * Every operation the app offers, with every wording it can carry.
  *
  * The menus are built more than once, because some rows change their words with
- * the state: "Paste" becomes "Paste here" over a point, "Fill — for rastering"
+ * the state: "Paste" becomes "Paste here" over a point, "Fill — to engrave the area"
  * becomes "Remove fill" on a filled shape, "Split into separate shapes" becomes
  * "Split into 7 shapes", and the layer row counts its shapes. One of the wordings
  * on a page is enough.

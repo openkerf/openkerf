@@ -14,7 +14,8 @@
 		disabled = false,
 		why = undefined
 	}: {
-		options: { value: T; label: string; title?: string }[];
+		/** `off` is why this one answer cannot be given now; the others stay open. */
+		options: { value: T; label: string; title?: string; off?: string }[];
 		value: T;
 		label: string;
 		mono?: boolean;
@@ -38,7 +39,10 @@
 		if (!forward && !back) return;
 		event.preventDefault();
 		const count = options.length;
-		const next = (index + (forward ? 1 : -1) + count) % count;
+		const by = forward ? 1 : -1;
+		let next = (index + by + count) % count;
+		while (options[next].off && next !== index) next = (next + by + count) % count;
+		if (next === index) return;
 		value = options[next].value;
 		row?.querySelectorAll<HTMLButtonElement>('button')[next]?.focus();
 	}
@@ -52,8 +56,8 @@
 			aria-checked={value === option.value}
 			class:on={value === option.value}
 			tabindex={index === chosen ? 0 : -1}
-			title={disabled ? why : option.title}
-			{disabled}
+			title={disabled ? why : (option.off ?? option.title)}
+			disabled={disabled || !!option.off}
 			onkeydown={(event) => onKey(event, index)}
 			onclick={() => (value = option.value)}
 		>{option.label}</button>

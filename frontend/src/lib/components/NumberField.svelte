@@ -107,7 +107,8 @@
 			onstep(direction);
 			return;
 		}
-		const now = Number(value);
+		// The reader's own decimal mark: a field that shows "0,5" may not step from zero.
+		const now = Number(String(value).replace(',', '.'));
 		const basis = Number.isFinite(now) ? now : 0;
 		let fresh = basis + direction * step;
 		if (min !== null) fresh = Math.max(min, fresh);

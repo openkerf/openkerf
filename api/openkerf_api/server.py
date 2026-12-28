@@ -1317,11 +1317,12 @@ class ApiServer:
             only appear once the time estimate was back.
             """
             sheet = self._active_sheet()
+            machine_id = (self._active_profile() or {}).get("id")
             return manage(
                 lambda: {
                     "sheet": sheet,
                     "layers": self.drawing.job_layers(
-                        self.library, self.provenance, sheet
+                        self.library, self.provenance, sheet, machine_id
                     ),
                     "bounds": self.drawing.bounds_report(sheet),
                     "engine": self.drawing.engine_report(),
@@ -1381,6 +1382,7 @@ class ApiServer:
                         self.provenance,
                         self._active_sheet(),
                         exact=exact,
+                        machine_id=(self._active_profile() or {}).get("id"),
                     )
                 return {
                     **answer,
@@ -2387,7 +2389,7 @@ class ApiServer:
 
         @app.post("/api/library/presets/{preset_id}/apply", dependencies=write)
         def apply_preset(preset_id: int, body: dict):
-            """Write a preset's speed, power and passes onto an operation."""
+            """Write a preset's speed, power, passes and line spacing onto an operation."""
             operation_id = body.get("operation_id")
             if not operation_id:
                 raise HTTPException(status_code=422, detail="'operation_id' is missing.")
@@ -2399,6 +2401,7 @@ class ApiServer:
                     speed=preset["speed_mm_s"],
                     power_percent=preset["power_percent"],
                     passes=preset["passes"],
+                    interval_mm=preset["interval_mm"],
                 )
                 # Only after a successful application: a failed attempt is not use, and
                 # "recently used" has to stay true.

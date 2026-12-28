@@ -22,6 +22,7 @@
 	import { connection } from '$lib/connection.svelte';
 	import Canvas from '$components/Canvas.svelte';
 	import DesignPanel from '$components/DesignPanel.svelte';
+	import LayersPanel from '$components/LayersPanel.svelte';
 	import CutPath from '$components/CutPath.svelte';
 	import JobPanel from '$components/JobPanel.svelte';
 	import StatusBar from '$components/StatusBar.svelte';
@@ -74,6 +75,7 @@ import { SeriesStore } from '$lib/series.svelte';
 	} from '$lib/actions';
 	import { controllerRefusal } from '$lib/controller';
 	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { layerLabel } from '$lib/layers';
 	import AlarmCard from '$components/AlarmCard.svelte';
 	import NotificationCard from '$components/NotificationCard.svelte';
 	import { Notifications, Watchdog } from '$lib/notifications.svelte';
@@ -696,12 +698,12 @@ import { SeriesStore } from '$lib/series.svelte';
 	async function toALayer(kind: 'cut' | 'engrave' | 'raster') {
 		if (!canEdit || !hasSelection) return;
 		layoutNotice = null;
-		const outcome = await edits.singleLayer(design.selectedIds, kind);
+		const outcome = await edits.singleLayer(design.selectedIds, { kind });
 		if (!outcome) return;
 		await design.load();
 		const layer = design.operations.find((o) => o.id === outcome.operation_id);
 		const name =
-			layer?.label ??
+			(layer && layerLabel(layer)) ??
 			t(
 				({
 					cut: 'panel.kind.cut',
@@ -722,7 +724,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		layoutNotice = null;
 		const outcome = await edits.prune();
 		if (!outcome) return;
-		await design.load();
+		void design.load();
 		layoutNotice = outcome.removed
 			? t('notice.prune.done', { n: outcome.removed })
 			: t('notice.prune.none');
@@ -1066,7 +1068,7 @@ import { SeriesStore } from '$lib/series.svelte';
 	let offsetOpen = $state(false);
 
 	/** Which menu is open, and where. */
-	let menu = $state<{ list: MenuList; x: number; y: number } | null>(null);
+	let menu = $state<{ label: string; list: MenuList; x: number; y: number } | null>(null);
 	/** Where the bed was clicked — "paste here" promises that place. */
 	let menuPoint = $state<{ x: number; y: number } | null>(null);
 	/**
@@ -1286,7 +1288,7 @@ import { SeriesStore } from '$lib/series.svelte';
 				id: op.id,
 				// The number the panel's chip carries, from the same list it counts over.
 				number: index + 1,
-				label: op.label,
+				label: layerLabel(op),
 				inside: design.selectedIds.every((id) => op.element_ids.includes(id))
 			})),
 			sheets: sheets.sheets
@@ -1371,7 +1373,12 @@ import { SeriesStore } from '$lib/series.svelte';
 	function openObjectMenu(event: MouseEvent, under: string[] = []) {
 		menuPoint = null;
 		underPointer = under;
-		menu = { list: objectMenu(actionContext, handlers), x: event.clientX, y: event.clientY };
+		menu = {
+			label: t('panel.selection'),
+			list: objectMenu(actionContext, handlers),
+			x: event.clientX,
+			y: event.clientY
+		};
 	}
 
 	/**
@@ -1402,13 +1409,19 @@ import { SeriesStore } from '$lib/series.svelte';
 	function openNodeMenu(event: MouseEvent) {
 		menuPoint = null;
 		underPointer = [];
-		menu = { list: nodeMenu(nodeContext(), nodeHandlers), x: event.clientX, y: event.clientY };
+		menu = {
+			label: t('menu.point'),
+			list: nodeMenu(nodeContext(), nodeHandlers),
+			x: event.clientX,
+			y: event.clientY
+		};
 	}
 
 	function openCanvasMenu(event: MouseEvent, point: { x: number; y: number }) {
 		menuPoint = point;
 		underPointer = [];
 		menu = {
+			label: t('menu.bed'),
 			list: canvasMenu(actionContext, handlers, point),
 			x: event.clientX,
 			y: event.clientY
@@ -1665,6 +1678,7 @@ import { SeriesStore } from '$lib/series.svelte';
 					// the selection's rows when there is one, the design's rows when there
 					// is not. It used to be `objectMenu` always, and with nothing selected
 					// that is nineteen grey rows under a button that says "All operations".
+					label: t(hasSelection ? 'panel.selection' : 'menu.bed'),
 					list: barMenu(actionContext, handlers),
 					x: box.left,
 					y: box.bottom + 4
@@ -1801,19 +1815,14 @@ import { SeriesStore } from '$lib/series.svelte';
 				</svg>
 			</button>
 		</div>
-		<div class="panel-scroll" role="tabpanel" id="panel-tabpanel" aria-labelledby="paneltab-{tab}">
-			{#if tab === 'design' || tab === 'layers'}
-				<DesignPanel
-					show={tab === 'layers' ? 'layers' : 'selection'}
-					bed={device?.bed?.width_mm && device?.bed?.height_mm
-						? { width: device.bed.width_mm, height: device.bed.height_mm }
-						: null}
+		<div class="panel-scroll" class:flush={tab === 'layers'} role="tabpanel" id="panel-tabpanel" aria-labelledby="paneltab-{tab}">
+			{#if tab === 'layers'}
+				<LayersPanel
 					{design}
 					{edits}
 					{canEdit}
-					{series}
-					onRotate={rotate}
-					onAssign={assign}
+					{library}
+					sheet={sheets.active}
 					onChooseMaterial={(id) => {
 						// From the layer to the library, which is the direction the question
 						// comes from: this shape has to be cut, so what is it made of? The
@@ -1822,14 +1831,26 @@ import { SeriesStore } from '$lib/series.svelte';
 						libraryLayer = id;
 						libraryOpen = true;
 					}}
+					onSheetMaterial={() => (materialOpen = true)}
 					onLayerChange={() => design.load()}
+					onPrune={tidyUp}
+				/>
+			{:else if tab === 'design'}
+				<DesignPanel
+					bed={device?.bed?.width_mm && device?.bed?.height_mm
+						? { width: device.bed.width_mm, height: device.bed.height_mm }
+						: null}
+					{design}
+					{edits}
+					{canEdit}
+					{series}
+					onRotate={rotate}
 					onUnlock={() => lockSelection(false)}
 					box={design.liveBox}
 					onSetPosition={setPosition}
 					onSetSize={setSize}
 					onArrange={arrange}
 					cornerNote={cornerNotice}
-					onPrune={tidyUp}
 					tidyNote={layoutNotice}
 					image={imageState as never}
 					onImageSet={(name, enabled, values) =>
@@ -2083,7 +2104,7 @@ import { SeriesStore } from '$lib/series.svelte';
 </Dialog>
 
 {#if menu}
-	<Menu menu={menu.list} x={menu.x} y={menu.y} onClose={() => (menu = null)} />
+	<Menu menu={menu.list} label={menu.label} x={menu.x} y={menu.y} onClose={() => (menu = null)} />
 {/if}
 
 <!-- The cut path: a workspace, so a window of its own (the placement rule). The bed
@@ -2485,6 +2506,11 @@ import { SeriesStore } from '$lib/series.svelte';
 		flex: 1;
 		overflow-y: auto;
 		padding: var(--space-4);
+	}
+	/* The Layers tab lays out its own height: its rows run from edge to edge and its edit
+	   area stands at the bottom. It scrolls as a whole only in a window too low for both. */
+	.panel-scroll.flush {
+		padding: 0;
 	}
 
 	/* In a narrow window the panel folds below the canvas, the rail disappears. */

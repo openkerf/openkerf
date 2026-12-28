@@ -315,7 +315,7 @@
 	</button>
 
 	{#if projectOpen}
-		<Menu menu={projectMenu} x={projectPos.x} y={projectPos.y} onClose={() => (projectOpen = false)} />
+		<Menu menu={projectMenu} label={t('topbar.project.name', { name: projectName ?? t('topbar.project.untitled') })} x={projectPos.x} y={projectPos.y} onClose={() => (projectOpen = false)} />
 	{/if}
 
 	<span class="scheiding" aria-hidden="true"></span>

@@ -243,7 +243,7 @@ thrown away — a sheet is a plate, and a plate holds more than one part. What
 arrived is selected straight away so you can drag it into place, and the panel
 says how much came in: "4 shapes imported and selected — drag them into place."
 Every imported shape goes into one layer: into the layer of its colour you already
-have, if there is one — a filled shape into your raster layer, a red outline into your
+have, if there is one — a filled shape into your area layer, a red outline into your
 red cut layer — and into a new layer only for a colour no layer has yet.
 A group in the file that only gives its shapes a colour, or an Inkscape layer, is not
 kept, so each shape can be picked on its own; a group that makes up one part stays a group.
@@ -310,19 +310,19 @@ not a substitute for saving.
 ## Giving the shapes a layer
 
 A shape on the bed does not burn until it sits in a layer. The **Layers** tab of
-the right-hand panel says it plainly when there are none: "No layers yet. A layer
-is an operation — cut, engrave or raster — with a speed and power of its own. Make
-one below; then select a shape to put into it."
+the right-hand panel says it plainly when there are none: "Nothing burns until you
+add a layer."
 
-![The Layers tab with four layers — Outline, Caption, Fine lines and one more — the first one opened to show its Name, "Kind of operation" as Cut, Engrave, Raster and Dots, and the order buttons Earlier and Later.](images/10-layer-detail.png)
+![The Layers tab with four layers in a table — Logo area, Fine lines, Caption and Outline — and at the bottom the edit area of Outline, the one that is chosen: its name, the four kinds Cut, Lines, Area and Dots, and the fields Speed, Power and Passes.](images/10-layer-detail.png)
 
-**+ Add layer** at the bottom of the list unfolds the four kinds: **Cut**,
-**Engrave**, **Raster**, **Dots**. Each layer row shows its speed in mm/s, its
-power in per cent and its number of passes, and you type over them there. Opening
-a row gives it a **Name**, its **Kind of operation** ("The shapes and the settings
-stay; only what the machine does with them changes.") and its place in the order.
+**Add layer** offers the four kinds: **Cut**, **Engrave lines**, **Engrave area** and
+**Dots**. Each layer is a row with its speed in mm/s, its power in per cent, its
+number of passes and a switch. Press a row and its settings stand at the bottom of
+the panel; press a number and you can type over it at once.
 
-The numbering above the list is the burning order: "1 → 4 = burn order".
+The number in front of a layer is the burning order: 1 goes first. If cutting stands
+above engraving, the panel says "Cutting comes before engraving." and puts it right
+with one press.
 
 The quickest way to put shapes in a layer is the colour strip along the bottom of
 the canvas. With nothing selected it reads "Colour for new work" and "Click a

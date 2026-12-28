@@ -33,6 +33,7 @@
 		type PathStep
 	} from '$lib/cutpath';
 	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { layerLabel } from '$lib/layers';
 	import Dialog from './Dialog.svelte';
 	import Notice from './Notice.svelte';
 	import EmptyState from './EmptyState.svelte';
@@ -238,7 +239,7 @@
 	 * the sentence (with and without passes) stand beside each other.
 	 */
 	let orderLines = $derived.by(() => {
-		const names = new Map(layers.map((layer) => [layer.id, layer.label]));
+		const names = new Map(layers.map((layer) => [layer.id, layerLabel(layer)]));
 		return order.map((contour) => {
 			const values = {
 				n: i18n.number(contour.n, 0),
@@ -555,7 +556,7 @@
 				{#each layers as layer (layer.id)}
 					<li>
 						<span class="swatch" style:background={colour(layer.id)}></span>
-						<span class="name">{layer.label}</span>
+						<span class="name">{layerLabel(layer)}</span>
 						<span class="mono spec"
 							>{layer.speed_mm_s === null ? '—' : i18n.number(layer.speed_mm_s)} mm/s · {layer.power_percent ===
 							null

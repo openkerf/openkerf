@@ -42,6 +42,7 @@ import {
 	elementName,
 	selectionName
 } from '../src/lib/design.svelte.ts';
+import { layerLabel } from '../src/lib/layers.ts';
 import { objectMenu, type Context, type Handlers, type Menu } from '../src/lib/actions.ts';
 import { noServer } from './no-server.ts';
 
@@ -184,7 +185,7 @@ test('a group is called a group, not a heap of shapes', () => {
 let reachable = false;
 let browser: Browser | null = null;
 /** The bed everything below is measured on. */
-let scene: { qr: string; grouped: string; layers: { id: string; label: string }[] } = {
+let scene: { qr: string; grouped: string; layers: { id: string; label: string; type: string }[] } = {
 	qr: '',
 	grouped: '',
 	layers: []
@@ -319,7 +320,7 @@ test('the library applies to the layers you draw in, numbered as the panel numbe
 		for (const [index, layer] of scene.layers.entries())
 			assert.equal(
 				options[index],
-				layerNamed(index + 1, layer.label),
+				layerNamed(index + 1, layerLabel(layer)),
 				`the library calls the panel's layer ${index + 1} "${options[index]}"`
 			);
 	} finally {

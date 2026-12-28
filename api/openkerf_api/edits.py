@@ -67,6 +67,32 @@ def _positive(value, name: str) -> float:
     return number
 
 
+# The layer kinds that burn an area line by line, and so have a line spacing. The engine
+# keeps it as a DPI; on the other kinds it is an ignored key.
+FILLS_AN_AREA = ("op raster", "op image")
+
+# The kinds of layer a library setting is about. Twelve mm/s at 65 % on a line and on an
+# area are two different burns, so numbers measured on the one say nothing about the other.
+# The interface has the same table (`OPERATION_LAYER` in `layers.ts`).
+SETTING_LAYERS = {
+    "snijden": ("op cut",),
+    "graveren-vector": ("op engrave",),
+    "graveren-raster": ("op raster", "op image"),
+    "markeren": ("op engrave", "op dots"),
+}
+
+
+def interval_to_dpi(interval_mm) -> int:
+    """
+    The line spacing in the engine's own word for it: 0.1 mm is 254 dpi.
+
+    One conversion, because a setting that comes off a board has to burn the way that
+    board burned: its squares are drawn with this number (`testgrid.py`), and applying the
+    setting to a layer uses the same one (`apply_settings`).
+    """
+    return int(round(25.4 / float(interval_mm)))
+
+
 def _mm(value: float) -> str:
     """Console commands take unit strings; millimetres keep it readable."""
     return f"{value:.4f}mm"
@@ -380,6 +406,7 @@ class DesignEditor:
         dpi=None,
         overscan_mm=None,
         bidirectional=None,
+        interval_mm=None,
     ) -> dict:
         """
         Write laser settings onto an operation — how a preset lands in the job.
@@ -387,8 +414,25 @@ class DesignEditor:
         MeerK40t stores power on a 0–1000 scale, not as a percentage, so a
         preset of 65% becomes 650. Getting that wrong would be a factor of ten
         on a machine that burns.
+
+        A preset for an area carries its line spacing, and the layer keeps that as a DPI.
+        Tested at 0.1 mm and applied without it, a layer burned at the 500 dpi it happened
+        to have: twice the lines, so twice the heat. A layer that does not fill an area has
+        no DPI and leaves it alone.
         """
         operation = self._operation(operation_id)
+        if interval_mm and str(operation.type) in FILLS_AN_AREA:
+            dpi = interval_to_dpi(interval_mm)
+            # Before anything is written: a refusal halfway would leave the speed of one
+            # setting beside the DPI of another.
+            if not 10 <= dpi <= 2000:
+                raise DesignError(
+                    f"A line spacing of {float(interval_mm):g} mm is outside what a layer "
+                    "can burn. Change the line spacing of this setting to a value between "
+                    "0.013 and 2.5 mm.",
+                    code="layer.intervalRange",
+                    values={"interval": float(interval_mm)},
+                )
         applied = {}
         with self.elements.undoscope("Apply preset"):
             if speed is not None:

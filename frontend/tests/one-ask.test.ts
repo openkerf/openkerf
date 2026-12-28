@@ -73,7 +73,7 @@ const COVERED = [
 	'components/SheetMaterial.svelte',
 	'components/SheetTabs.svelte',
 	'components/Projects.svelte',
-	'components/DesignPanel.svelte',
+	'components/LayersPanel.svelte',
 	'components/StatusBar.svelte',
 	'components/JobControls.svelte',
 	'../routes/+page.svelte'

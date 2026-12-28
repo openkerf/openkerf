@@ -85,7 +85,7 @@ the shape whose line or face is actually under the pointer; between two equally 
 smaller one.
 
 A **filled shape is caught on its face**. For a filled shape the surface is the work — that
-is what a raster layer burns — so clicking anywhere on it selects it. Images work the same
+is what an area layer burns — so clicking anywhere on it selects it. Images work the same
 way: the whole picture catches the click.
 
 ![A circle selected on the bed, with a dashed frame around it, square handles on the corners, a round rotation handle above it and its measure underneath](images/07-selection.png)
@@ -382,7 +382,7 @@ own rather than evenly: "At 10, 40 and 70 percent along the contour, each 2 mm l
 
 **The gaps are drawn on the bed.** The outline is shown with the bridges cut out of it,
 because that is what the machine will cut — a value you cannot see is a value you cannot
-check. A fill stays whole, though: a raster layer burns the area, and an area with four
+check. A fill stays whole, though: an area layer burns the area, and an area with four
 notches in its outline is not what happens.
 
 **When it goes wrong.**
@@ -391,7 +391,7 @@ notches in its outline is not what happens.
   "This shape carries no bridges. They work on a rectangle, an ellipse, a polyline or a path
   — not on a line, text or an image." The menu row is greyed with the short version, "A line,
   text or an image carries no bridges".
-- Bridges only mean something to a cut. In an engrave or raster layer — and on a shape in
+- Bridges only mean something to a cut. In a line or area layer — and on a shape in
   no layer at all — the panel keeps the fields and says so instead of promising a cut:
   "This shape is not in a cut layer, so bridges change nothing yet. They only matter to a
   cut." That sentence stands whether the tick is on or off; with it off in a cut layer the

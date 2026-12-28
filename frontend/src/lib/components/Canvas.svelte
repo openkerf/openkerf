@@ -2922,6 +2922,7 @@
 	{#if zoomMenu}
 		<Menu
 			menu={zoomStanden}
+			label={t('canvas.zoomLevels')}
 			x={zoomMenuAt.x}
 			y={zoomMenuAt.y}
 			upward

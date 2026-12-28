@@ -31,7 +31,8 @@ const SLACK = 2;
 
 /** Selectors that clip on purpose, because the content has no known length. */
 const BY_DESIGN = [
-	'.layer-name',
+	// The name of a layer in the table; the whole name is in its `title`.
+	'.label',
 	// The layer name in the pre-flight table: same rule as the one in the panel —
 	// a name has no known length, the cell clips it with an ellipsis and carries the
 	// whole thing in its `title`.

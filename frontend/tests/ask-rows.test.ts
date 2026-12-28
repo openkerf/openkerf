@@ -170,16 +170,12 @@ test('the layer removal is answered at the end of the panel', async (t) => {
 		await page.waitForSelector('.panel', { timeout: 20000 });
 		await page.waitForFunction(() => document.fonts?.status === 'loaded', null, { timeout: 20000 });
 		await page.waitForTimeout(3000);
-		// The layer card opens by its name; before P19 it opened by its colour chip.
-		const opener = page.locator('.layer .layer-open').first();
-		await ((await opener.count()) ? opener : page.locator('.layer [aria-expanded]').first()).click({
-			timeout: 10000
-		});
-		await page.waitForTimeout(400);
-		await page.getByRole('button', { name: /Remove layer/i }).first().click({ timeout: 10000 });
-		await page.waitForSelector('.confirm', { timeout: 10000 });
-		const row = await page.evaluate(measureRow, ['.confirm .ask-actions', '.confirm']);
-		holds(row, "the layer card's confirmation");
+		// Asked from the menu of the edit area, and answered in that area.
+		await page.locator('.layer-editor .more').click({ timeout: 10000 });
+		await page.getByRole('menuitem', { name: /Remove layer/i }).click({ timeout: 10000 });
+		await page.waitForSelector('.layer-editor .ask', { timeout: 10000 });
+		const row = await page.evaluate(measureRow, ['.layer-editor .ask-actions']);
+		holds(row, "the layer's confirmation");
 		await page.getByRole('button', { name: /^Cancel$/ }).first().click();
 	} finally {
 		await page.context().close();

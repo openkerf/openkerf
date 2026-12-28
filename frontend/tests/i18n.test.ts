@@ -130,7 +130,7 @@ test('every key is used somewhere', () => {
 	// their keys never appear as a literal. Those are listed here by prefix, and the
 	// prefix itself has to be built somewhere, otherwise a whole family could go
 	// unnoticed.
-	const DYNAMIC = ['machine.state.', 'machine.hint.', 'job.phase.', 'axis.', 'panel.type.', 'notify.permission.', 'count.'];
+	const DYNAMIC = ['machine.state.', 'machine.hint.', 'job.phase.', 'axis.', 'notify.permission.', 'count.'];
 	for (const prefix of DYNAMIC)
 		assert.ok(CODE.includes(`${prefix}$`), `nothing composes ${prefix}… any more — drop it here`);
 	const unused = Object.keys(en).filter(
@@ -317,10 +317,12 @@ test('the English of a refusal is the sentence the API sends', () => {
 	// And what this cannot read is named, rather than allowed for by a number. A floor —
 	// "at least 130 of them" — is the same rotting kind of guard as a hand-written list of
 	// catalogues: nine refusals could have slipped out of reach before it said a word, and
-	// the number goes stale the moment the API grows. These seven are the whole of what the
+	// the number goes stale the moment the API grows. These eight are the whole of what the
 	// reader cannot pair with a key, each for the reason given above; a new one is either a
 	// mistake or a line to add here on purpose.
 	const CANNOT_BE_READ = [
+		// Put together by `edits._takes_only`: another sentence per kind of layer, one code.
+		'layer.takesOnly',
 		'rotary.homeWhileActive',
 		'series.notAWholeNumber.first',
 		'series.notAWholeNumber.last',
@@ -652,9 +654,9 @@ test('a label the interface reads follows a language switch', async () => {
 	const { bindLanguage } = await import('../src/lib/i18n/core.ts');
 	const { sourceLabel } = await import('../src/lib/library.svelte.ts');
 	bindLanguage(() => 'en');
-	const english = sourceLabel('testraster');
+	const english = sourceLabel({ source: 'testraster', tested: true });
 	bindLanguage(() => 'nl');
-	const dutch = sourceLabel('testraster');
+	const dutch = sourceLabel({ source: 'testraster', tested: true });
 	bindLanguage(() => 'en');
 	assert.notEqual(dutch.text, english.text, 'the badge did not follow the language');
 	assert.notEqual(dutch.means, english.means, 'the explanation did not follow the language');
@@ -748,7 +750,7 @@ test('no message is resolved once and kept', () => {
 test('generator and layer choices follow language changes in mounted panels', () => {
 	// These panels stay mounted while language changes. Component constants capture
 	// the initial translation just as module constants do.
-	for (const [file, name] of [['Generators.svelte', 'TABS'], ['DesignPanel.svelte', 'LAYER_TYPES']]) {
+	for (const [file, name] of [['Generators.svelte', 'TABS'], ['LayerEditor.svelte', 'KINDS']]) {
 		const source = readFileSync(join(SRC, 'lib/components', file), 'utf8');
 		const declaration = source.slice(source.indexOf(`let ${name}`)).split(']);')[0];
 		assert.ok(declaration.includes('$derived(['), `${file}: translated choices must be reactive`);

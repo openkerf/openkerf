@@ -973,12 +973,14 @@ def test_removing_a_board_lets_go_of_its_photo_and_its_presets(library):
     ever removed left its picture on disk.
     """
     material = library.add_material("Berkentriplex")
-    board = library.add_test_grid(plan_for(material["id"]), [])
+    square = {"row": 0, "column": 0, "speed_mm_s": 12, "power_percent": 65}
+    board = library.add_test_grid(plan_for(material["id"]), [square])
     library.set_grid_photo(board["id"], ".png", PHOTO)
     photo = Path(library.test_grid(board["id"])["photo_path"])
     preset = library.add_preset(
         material_id=material["id"], operation="snijden", speed_mm_s=12,
-        power_percent=65, source="testraster", origin_id=f"testgrid:{board['id']}",
+        power_percent=65, thickness_mm=3, source="testraster",
+        origin_id=f"testgrid:{board['id']}",
     )
 
     result = library.remove_test_grid(board["id"])
@@ -988,7 +990,8 @@ def test_removing_a_board_lets_go_of_its_photo_and_its_presets(library):
     survivor = library.preset(preset["id"])
     assert survivor["origin_id"] is None
     # The source stays: it *was* measured, and rewriting that is a bigger lie than a
-    # missing photograph.
+    # missing photograph. (Edited since the board is the other case:
+    # `test_layer_repairs.test_an_edited_setting_whose_board_is_removed_…`.)
     assert survivor["source"] == "testraster"
 
 

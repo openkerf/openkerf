@@ -470,6 +470,55 @@ input[type='radio']:focus-visible::before {
 	outline-offset: 2px;
 }
 
+/*
+ * The switch: on or off, and it happens at once.
+ *
+ * `role="switch"` on a button of its own size, with the track drawn by ::before and the
+ * knob by ::after, the way the tick above is drawn: beside the machine the button is
+ * 44 px and the switch stays 34 x 20 in the middle of it. A form that is saved later
+ * keeps its tick; this is for what takes effect when you press it.
+ */
+.onoff {
+	display: inline-grid;
+	align-items: center;
+	inline-size: max(34px, var(--target-min));
+	block-size: max(20px, var(--target-min));
+	padding-inline: calc((max(34px, var(--target-min)) - 34px) / 2);
+	border-radius: var(--radius-dot);
+}
+.onoff::before,
+.onoff::after {
+	content: '';
+	grid-area: 1 / 1;
+	border-radius: var(--radius-dot);
+}
+.onoff::before {
+	inline-size: 34px;
+	block-size: 20px;
+	background: var(--text-2);
+	transition: background var(--transition);
+}
+.onoff::after {
+	inline-size: 16px;
+	block-size: 16px;
+	margin-inline-start: 2px;
+	background: var(--surface-1);
+	transition: transform var(--transition);
+}
+.onoff[aria-checked='true']::before {
+	background: var(--accent);
+}
+.onoff[aria-checked='true']::after {
+	transform: translateX(14px);
+}
+.onoff:focus-visible {
+	outline: none;
+}
+.onoff:focus-visible::before {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
 /* Signature: the kerf line — slow and precise, never as decoration. */
 @keyframes kerf {
 	to {
@@ -881,16 +930,11 @@ input[type='radio']:focus-visible::before {
  * letter-spacing belong to a section title; a fold is a control and looks like the
  * control it is.
  *
- * `.foldline` is the same line for the one place that cannot be a `details`: the layer
- * row, whose fold hangs under the row rather than inside it and whose opener line
- * carries switches of its own. It says `aria-expanded` where the `details` says `open`.
- *
  * A component may still say where its fold sits, how wide it is and what size its text
  * is; what it may not do is draw its own marker, case or weight.
  * `tests/one-fold.test.ts` refuses a sixth.
  */
-details.fold > summary,
-.foldline {
+details.fold > summary {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
@@ -913,8 +957,7 @@ details.fold > summary::marker {
 }
 /* Our own triangle. Without a marker a fold cannot be told apart from a heading —
    precisely the reason you must not hide one. */
-details.fold > summary::before,
-.foldline::before {
+details.fold > summary::before {
 	content: '';
 	flex: none;
 	width: 0;
@@ -924,12 +967,10 @@ details.fold > summary::before,
 	border-bottom: 4px solid transparent;
 	transition: transform var(--transition);
 }
-details.fold[open] > summary::before,
-.foldline[aria-expanded='true']::before {
+details.fold[open] > summary::before {
 	transform: rotate(90deg);
 }
-details.fold > summary:hover,
-.foldline:hover {
+details.fold > summary:hover {
 	color: var(--accent);
 }
 details.fold > :not(summary) {
@@ -937,14 +978,12 @@ details.fold > :not(summary) {
 }
 /* Beside a machine, with a glove on: the line you press is a target like any other. */
 @media (max-width: 1199px), (pointer: coarse) {
-	details.fold > summary,
-	.foldline {
+	details.fold > summary {
 		min-height: 44px;
 	}
 }
 @media (prefers-reduced-motion: reduce) {
-	details.fold > summary::before,
-	.foldline::before {
+	details.fold > summary::before {
 		transition: none;
 	}
 }

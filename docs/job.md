@@ -82,13 +82,22 @@ Starting works regardless — the machine does not wait for it."
 One row per layer, with a coloured chip carrying the layer number — the same
 number and colour as on the canvas and in the Layers tab. Then the four things a
 laser cutter checks before putting material in the machine: **mm/s**, **%**,
-**Passes** and **Source**.
+the passes (**×**) and **Source**.
 
-Source says where those numbers came from, in two words: *measured*, *not
-measured*, *extrapolated — not measured*, *set by hand*, *from someone else's
-machine*. If the preset was measured but on a different board, it says *other
-material* or *other thickness* instead — because "measured" above a number that
-was measured on something else reassures where it should not.
+Source says where those numbers came from, in a few words: *verified*, *not
+verified*, *extrapolated — not verified*, *set by hand*, *from someone else's
+machine*, or *changed since the test* when a verified preset, or the passes or the DPI
+of this layer, are no longer what was burned on the test grid. That last one counts as
+unverified, and so do *other kind of layer*, for a cut preset put on lines, and *other
+machine*, when you chose another laser afterwards. If the preset was verified but on a
+different board, it says *other material* or *other thickness* instead — because
+"verified" above a number that was measured on something else reassures where it should
+not.
+
+Numbers you typed yourself can be the same as those of a verified preset. That counts as
+*verified* only when everything else is the same too: this machine, the material and the
+thickness of this sheet, this kind of layer, the passes and, for an area, the DPI. On a
+sheet without a material it is *not verified*, whatever the numbers are.
 
 A layer this server cannot carry out shows *does not burn* across the whole row
 instead of speed and power. So does a layer you switched off yourself: it is in
@@ -101,11 +110,11 @@ With the warnings above the start button, a compact confidence note identifies u
 Beside it, the objections, in one amber box: one line per layer, heaviest first, and
 when the top one really outweighs the bottom one it carries the badge **First**.
 
-**When it goes wrong.** Raster layers do not burn on this server. The pre-flight
-says so before you start: "This server cannot burn raster layers." followed by
-'The layer "Logo area" produces nothing — the converter from raster area to laser
+**When it goes wrong.** Area layers do not burn on this server. The pre-flight
+says so before you start: "This server cannot burn area layers." followed by
+'The layer "Logo area" produces nothing — the converter from area to laser
 lines lives in the wxPython version of the engine. The clock below therefore
-counts zero for it. Make it an engrave or cut layer, or burn this job from the
+counts zero for it. Make it a line or cut layer, or burn this job from the
 wxPython UI.'
 
 ### With a rotary fitted
@@ -341,7 +350,7 @@ machine has been given it:
 - **A contour in its layer colour.** The same colour as on the canvas and in the
   Layers tab, so a third scheme does not have to be learned. Faint is still to
   come; solid is already burned at the moment the scrubber is on.
-- **A raster layer as an area,** not as an outline. That is the one distinction
+- **An area layer as an area,** not as an outline. That is the one distinction
   that decides whether the head sweeps for six minutes or cuts for six seconds,
   and a filled rectangle looks exactly like a cut-out one otherwise.
 - **The numbers are the order.** Numbers rather than arrows: an arrow gives a
@@ -406,14 +415,14 @@ a rounding:
 
 > "This clock also counts longer than the estimate on the start button: the plan's
 > accounting per step carries the engine's allowance for acceleration and every
-> sweep of a raster layer, and the estimate does not. Measured on nine cut squares
-> of 30 mm: 2:01 here against 1:51 there, and on one filled area of 60 × 40 mm in a
-> raster layer 7:30 here against 0:00 there — the estimate does not see a filled
+> sweep of an area layer, and the estimate does not. Measured on nine cut squares
+> of 30 mm: 2:01 here against 1:51 there, and on one filled area of 60 × 40 mm in an
+> area layer 7:30 here against 0:00 there — the estimate does not see a filled
 > area at all."
 
 So the two clocks are put side by side rather than left to be discovered: "On this
 design this window says 1:15 and the start button says 1:07." Where they disagree
-badly, this one is the one to believe — and a raster layer is where they disagree
+badly, this one is the one to believe — and an area layer is where they disagree
 badly.
 
 At the foot: "Building this path took 0.01 seconds." Which is the other thing this

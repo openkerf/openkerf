@@ -18,9 +18,10 @@
  *
  * Two of those are under 44 px on a tablet, in an app you operate beside a machine.
  *
- * So the fold lives in `tokens.css` now: `details.fold > summary` for a real `details`,
- * and `.foldline` for the one place that cannot be one — the layer row, whose fold hangs
- * outside the row and whose "summary" line holds switches of its own. A component may
+ * So the fold lives in `tokens.css` now: `details.fold > summary`. The layer row, which
+ * needed a second form of it, does not unfold any more: the settings of a layer stand in
+ * the edit area under the list, and its *More settings* is a fold like the others. A
+ * component may
  * still say where its fold sits and how wide it is; what it may not do is draw its own
  * marker, its own case or its own weight.
  */
@@ -62,17 +63,17 @@ function summaryRules(style: string): { selector: string; body: string }[] {
 	return rules;
 }
 
-test('the fold is defined in tokens.css, for a details and for the one line that cannot be one', () => {
-	assert.match(tokens, /^details\.fold > summary,\n\.foldline \{/m, 'no shared fold in tokens.css');
-	const block = /^details\.fold > summary,\n\.foldline \{[\s\S]*?^\}/m.exec(tokens)?.[0] ?? '';
+test('the fold is defined in tokens.css', () => {
+	assert.match(tokens, /^details\.fold > summary \{/m, 'no shared fold in tokens.css');
+	const block = /^details\.fold > summary \{[\s\S]*?^\}/m.exec(tokens)?.[0] ?? '';
 	for (const property of ['cursor', 'font-weight', 'color', 'min-height']) {
 		assert.ok(block.includes(property), `the shared fold does not set ${property}`);
 	}
 	// The marker, and the same marker open and shut.
-	assert.match(tokens, /^details\.fold > summary::before,\n\.foldline::before \{/m, 'the fold has no shared marker');
+	assert.match(tokens, /^details\.fold > summary::before \{/m, 'the fold has no shared marker');
 	assert.match(
 		tokens,
-		/^details\.fold\[open\] > summary::before,\n\.foldline\[aria-expanded='true'\]::before \{/m,
+		/^details\.fold\[open\] > summary::before \{/m,
 		'the marker does not turn when the fold opens'
 	);
 	// A finger, beside a machine.
@@ -106,14 +107,13 @@ test('every details on a screen is a fold', () => {
 	assert.deepEqual(strays, [], `a details without the fold class: ${strays.join(' | ')}`);
 });
 
-test('the layer row is opened by its name, and the chip is only the colour', () => {
-	const source = readFileSync(join(components, 'DesignPanel.svelte'), 'utf8');
-	assert.ok(source.includes('class="foldline layer-open"'), 'the layer name is not the opener');
-	const opener = /<button\s+class="foldline layer-open"[\s\S]*?>/.exec(source)?.[0] ?? '';
-	assert.ok(opener.includes('aria-expanded'), 'the name opener does not say whether it is open');
-	// The layer's swatch: `layer-swatch`, since `.chip` became the shared on/off pill.
-	const chip = /<button\s+class="layer-swatch mono"[\s\S]*?>/.exec(source)?.[0] ?? '';
-	assert.ok(chip.includes('colourOpen'), 'the chip still opens the settings instead of the colours');
+test('choosing a layer unfolds nothing, and the number in the edit area is only the colour', () => {
+	const read = (name: string) => readFileSync(join(components, name), 'utf8');
+	assert.doesNotMatch(read('LayerRow.svelte'), /aria-expanded|<details/, 'a row unfolds again');
+	const editor = read('LayerEditor.svelte');
+	assert.equal((editor.match(/<details class="fold"/g) ?? []).length, 1, 'the edit area has one fold');
+	const chip = /<button\s+class="chipbutton"[\s\S]*?>/.exec(editor)?.[0] ?? '';
+	assert.ok(chip.includes('coloursOpen'), 'the number opens something else than the colours');
 });
 
 /*
@@ -135,7 +135,7 @@ async function aDesign() {
 	await post('/api/project/new');
 	for (const layer of [
 		{ type: 'cut', label: 'Outline', speed: 12, power_percent: 65 },
-		{ type: 'engrave', label: 'Caption', speed: 250, power_percent: 22 }
+		{ type: 'raster', label: 'Caption', speed: 250, power_percent: 22 }
 	])
 		await post('/api/design/operations', layer);
 	for (let i = 0; i < 2; i++)
@@ -158,7 +158,7 @@ after(async () => {
 /** Everything that folds, as the screen has it. */
 const FOLDS = `(() => {
 	const out = [];
-	for (const el of document.querySelectorAll('details.fold > summary, .foldline')) {
+	for (const el of document.querySelectorAll('details.fold > summary')) {
 		const box = el.getBoundingClientRect();
 		if (!box.height) continue;
 		const s = getComputedStyle(el);
@@ -194,7 +194,10 @@ for (const [width, floor] of [
 				['setup step 4', `${BASE}/setup/settings?machine=ruida`]
 			] as [string, string][]) {
 				await page.goto(url, { waitUntil: 'domcontentloaded' });
-				await page.waitForSelector('details.fold > summary, .foldline', { timeout: 20000 });
+				// *More settings* is there for a layer that has some: the one that engraves an area.
+				if (where === 'layers')
+					await page.locator('[data-layer]', { hasText: 'Caption' }).locator('[data-col="name"]').click();
+				await page.waitForSelector('details.fold > summary', { timeout: 20000 });
 				await page.waitForFunction(() => document.fonts?.status === 'loaded', null, { timeout: 20000 });
 				for (const fold of (await page.evaluate(FOLDS)) as Record<string, unknown>[])
 					seen.push({ where, fold });

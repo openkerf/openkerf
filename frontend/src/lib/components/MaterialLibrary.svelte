@@ -26,6 +26,7 @@
 	} from '$lib/library.svelte';
 	import { LASER_KINDS, laserKindLabel, type LaserKind } from '$lib/machines.svelte';
 	import { drawnLayers, layerNamed, type DesignOperation } from '$lib/design.svelte';
+	import { kindKey, layerLabel } from '$lib/layers';
 
 	let {
 		library,
@@ -141,7 +142,7 @@
 	 * do, so they sit behind one ⋯ — and behind the right-click, as everywhere else
 	 * in the app.
 	 */
-	let rowMenu = $state<{ list: MenuList; x: number; y: number } | null>(null);
+	let rowMenu = $state<{ label: string; list: MenuList; x: number; y: number } | null>(null);
 
 	function presetMenu(preset: Preset): MenuList {
 		return [
@@ -213,6 +214,7 @@
 		const target = event.currentTarget as HTMLElement | null;
 		const box = target?.getBoundingClientRect();
 		rowMenu = {
+			label: t('library.more.aria'),
 			list: presetMenu(preset),
 			// A click on the ⋯ button hangs the menu below that button; a right-click on
 			// the row hangs it at the cursor.
@@ -289,6 +291,7 @@
 		const target = event.currentTarget as HTMLElement | null;
 		const box = target?.getBoundingClientRect();
 		rowMenu = {
+			label: group.name,
 			list: materialMenu(group),
 			x: event.type === 'contextmenu' || !box ? event.clientX : box.left - 180,
 			y: event.type === 'contextmenu' || !box ? event.clientY : box.bottom + 4
@@ -443,7 +446,7 @@
 			preset.operation,
 			preset.note,
 			preset.machine_name ?? '',
-			sourceLabel(preset.source).text
+			sourceLabel(preset).text
 		]
 			.join(' ')
 			.toLowerCase();
@@ -504,14 +507,15 @@
 	 * the measured settings first. A measured value is worth more than an estimated
 	 * one, so it belongs at the top and not in alphabetical order.
 	 */
-	const SOURCE_ORDER: Record<string, number> = { testraster: 0, presetariat: 1, geextrapoleerd: 2, handmatig: 3 };
+	const SOURCE_ORDER: Record<string, number> = { presetariat: 1, geextrapoleerd: 2, handmatig: 3 };
+	const rank = (p: Preset) => (p.tested ? 0 : (SOURCE_ORDER[p.source] ?? 9));
 	let zichtbarePresets = $derived.by(() => {
 		const group = groepen.find((g) => g.materialId === materialId);
 		const list = (group?.presets ?? []).filter((p) => thickness === null || p.thickness_mm === thickness);
 		return [...list].sort(
 			(a, b) =>
 				(a.thickness_mm ?? -1) - (b.thickness_mm ?? -1) ||
-				(SOURCE_ORDER[a.source] ?? 9) - (SOURCE_ORDER[b.source] ?? 9) ||
+				rank(a) - rank(b) ||
 				a.operation.localeCompare(b.operation, 'nl')
 		);
 	});
@@ -876,6 +880,11 @@
 		const toegestaan = OPERATION_LAYER[preset.operation];
 		return !toegestaan || toegestaan.includes(layer.type);
 	}
+
+	/** What kind of layer it is, in the words of the layer list and not by its own name. */
+	function kindName(type: string | undefined): string {
+		return type ? t(kindKey(type)).toLowerCase() : '';
+	}
 </script>
 
 {#snippet sourceIcon(kind: string)}
@@ -945,7 +954,7 @@
 {/snippet}
 
 {#snippet card(preset: Preset, showMaterial: boolean)}
-	{@const source = sourceLabel(preset.source)}
+	{@const source = sourceLabel(preset)}
 	{@const past = !canEdit || pastBij(preset, chosenOperation)}
 	{@const off = herkomst === preset.id || editing === preset.id}
 	<article
@@ -985,7 +994,7 @@
 							title={t('library.mismatch.title', {
 								operation: operationLabel(preset.operation).toLowerCase(),
 								n: layerNumber,
-								layerKind: chosenOperation?.label.toLowerCase()
+								layerKind: kindName(chosenOperation?.type)
 							})}
 						>
 							<Icon name="warn" />
@@ -1072,7 +1081,7 @@
 						operation: operationLabel(preset.operation).toLowerCase(),
 						material: preset.material_name
 					})}
-					{#if preset.source === 'testraster'}{t('library.drop.measured')}{/if}
+					{#if preset.tested}{t('library.drop.measured')}{/if}
 				</span>
 				<div class="ask-actions">
 					<button class="btn mini" onclick={() => (weghalen = null)}>{t('library.drop.keep')}</button>
@@ -1556,7 +1565,10 @@
 									<span class="beter">
 										{t('import.strongerEvidence', {
 											source:
-												sourceLabel(clash.mine.source as Preset['source'])?.text.toLowerCase() ??
+												sourceLabel({
+													source: clash.mine.source as Preset['source'],
+													tested: clash.mine.source === 'testraster'
+												})?.text.toLowerCase() ??
 												clash.mine.source
 										})}
 									</span>
@@ -1734,11 +1746,11 @@
 			{#if layers.length > 1}
 				<select bind:value={targetOperation}>
 					{#each layers as op, index (op.id)}
-						<option value={op.id}>{layerNamed(index + 1, op.label)}</option>
+						<option value={op.id}>{layerNamed(index + 1, layerLabel(op))}</option>
 					{/each}
 				</select>
 			{:else}
-				<strong>{layerNamed(1, layers[0].label)}</strong>
+				<strong>{layerNamed(1, layerLabel(layers[0]))}</strong>
 			{/if}
 		</label>
 	{/if}
@@ -2342,7 +2354,7 @@
 {/if}
 
 {#if rowMenu}
-	<Menu menu={rowMenu.list} x={rowMenu.x} y={rowMenu.y} onClose={() => (rowMenu = null)} />
+	<Menu menu={rowMenu.list} label={rowMenu.label} x={rowMenu.x} y={rowMenu.y} onClose={() => (rowMenu = null)} />
 {/if}
 
 <style>

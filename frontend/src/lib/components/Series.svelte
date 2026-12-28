@@ -1027,7 +1027,7 @@
 </Dialog>
 
 {#if rowMenu}
-	<Menu menu={rowMenu.list} x={rowMenu.x} y={rowMenu.y} onClose={() => (rowMenu = null)} />
+	<Menu menu={rowMenu.list} label={t('series.rowMenu')} x={rowMenu.x} y={rowMenu.y} onClose={() => (rowMenu = null)} />
 {/if}
 
 <style>

@@ -952,6 +952,24 @@ def test_an_import_cannot_be_dressed_up_as_a_measurement(shop, co2):
     assert report["preset"]["result"] is None
 
 
+def test_a_measurement_with_other_numbers_is_no_longer_a_measurement(shop, measured):
+    """
+    The board burned 12 mm/s, and one PATCH later the row says 20 with the board still
+    beside it. Its outcome belongs to the 12, so what is offered is a guess, in the tier
+    and in the field older readers go by.
+    """
+    _, preset = measured
+    shop.offer(preset["id"], by="Jelle-T", result={"charring": "light"})
+    assert shop.as_contribution(preset["id"])["tier"] == "measured"
+
+    shop.library.update_preset(preset["id"], speed_mm_s=20)
+    report = shop.as_contribution(preset["id"])
+
+    assert report["tier"] == "starting_point"
+    assert report["tier_reason"] == "notMeasured"
+    assert report["preset"]["source"]["kind"] == "handmatig"
+
+
 def test_a_measurement_filed_under_another_laser_is_no_longer_a_measurement(shop, measured):
     """
     The same move as the laundering, one PATCH long.

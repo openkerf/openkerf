@@ -58,7 +58,7 @@
 		| { kind: 'rename'; from: string; typed: string }
 		| { kind: 'delete'; name: string };
 	let ask = $state<Ask | null>(null);
-	let rowMenu = $state<{ list: MenuList; x: number; y: number } | null>(null);
+	let rowMenu = $state<{ label: string; list: MenuList; x: number; y: number } | null>(null);
 	/**
 	 * The mode the window is in now. Opened to open a project on a server that has none,
 	 * its empty state offers the one thing that makes the first — saving the work under a
@@ -172,6 +172,7 @@
 	function menuFor(entry: ProjectEntry, at: HTMLElement) {
 		const box = at.getBoundingClientRect();
 		rowMenu = {
+			label: entry.name,
 			x: box.right,
 			y: box.bottom,
 			list: [
@@ -290,7 +291,7 @@
 	</div>
 	{/snippet}
 {#if rowMenu}
-	<Menu menu={rowMenu.list} x={rowMenu.x} y={rowMenu.y} onClose={() => (rowMenu = null)} />
+	<Menu menu={rowMenu.list} label={rowMenu.label} x={rowMenu.x} y={rowMenu.y} onClose={() => (rowMenu = null)} />
 {/if}
 
 <style>

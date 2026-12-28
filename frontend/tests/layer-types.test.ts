@@ -40,14 +40,20 @@ function kindsTheUiSends(): { where: string; kind: string }[] {
 	const found: { where: string; kind: string }[] = [];
 	const read = (...parts: string[]) => readFileSync(join(root, 'frontend', ...parts), 'utf8');
 
-	const panel = read('src', 'lib', 'components', 'DesignPanel.svelte');
-	// The dropdown in the layer row, and the fallback for an image layer.
-	for (const m of panel.matchAll(/\{\s*value:\s*'([a-z]+)',\s*label:\s*t\('panel\.kind\./g)) {
-		found.push({ where: 'DesignPanel LAYER_TYPES', kind: m[1] });
+	// The four segments in the edit area, the four of *Add layer*, and the fallback for an
+	// image layer.
+	const editor = read('src', 'lib', 'components', 'LayerEditor.svelte');
+	for (const m of editor.matchAll(/\{\s*value:\s*'([a-z]+)',\s*label:\s*t\('panel\.kind\./g)) {
+		found.push({ where: 'LayerEditor KINDS', kind: m[1] });
 	}
-	const image = panel.match(/kind === 'image' \? '([a-z]+)'/);
-	assert.ok(image, 'the image fallback in kindOf() has gone');
-	found.push({ where: 'DesignPanel kindOf', kind: image[1] });
+	const adding = read('src', 'lib', 'components', 'LayersPanel.svelte').match(
+		/\(\[([^\]]+)\] as const\)\.map\(\(kind\) => \(\{\s*id: `add-/
+	);
+	assert.ok(adding, 'the menu of *Add layer* has gone');
+	for (const m of adding[1].matchAll(/'([a-z]+)'/g)) found.push({ where: 'LayersPanel add', kind: m[1] });
+	const image = read('src', 'lib', 'layers.ts').match(/kind === 'image' \? '([a-z]+)'/);
+	assert.ok(image, 'the image fallback in layerKind() has gone');
+	found.push({ where: 'layers.ts layerKind', kind: image[1] });
 
 	// The three "into one layer" actions in the menu and the action bar.
 	const actions = read('src', 'lib', 'actions.ts');
@@ -81,11 +87,12 @@ test('every layer kind the interface sends is one the engine layer knows', () =>
 
 test('the panel offers the four kinds a user can choose', () => {
 	// `image` is deliberately not in the list: the engine makes an image layer
-	// itself when an image is placed, and it appears in the dropdown as raster.
-	const offered = kindsTheUiSends()
-		.filter((f) => f.where === 'DesignPanel LAYER_TYPES')
-		.map((f) => f.kind);
-	assert.deepEqual([...offered].sort(), ['cut', 'dots', 'engrave', 'raster']);
+	// itself when an image is placed, and it appears among the kinds as raster.
+	const sent = kindsTheUiSends();
+	for (const where of ['LayerEditor KINDS', 'LayersPanel add']) {
+		const offered = sent.filter((f) => f.where === where).map((f) => f.kind);
+		assert.deepEqual(offered.sort(), ['cut', 'dots', 'engrave', 'raster'], where);
+	}
 });
 
 test('the colour strip holds every layer, not only the ten it knows', () => {

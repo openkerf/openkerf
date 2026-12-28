@@ -401,14 +401,6 @@ function computeReadable(colour: string): string {
 }
 
 /**
- * The ink that suits a layer colour — black or white, whichever is furthest away.
- *
- * The number on a layer chip was fixed at --on-color, so always white. On yellow
- * (--layer-3) that is 1.58:1 and then you simply cannot read the digit. For eight
- * of the ten layer colours black wins, for purple and brown white does; that choice
- * hangs on the colour alone, because the chip shows the layer colour unchanged.
- */
-/**
  * Is there nothing here that will burn?
  *
  * The question the app means by "empty", and it is not `elements.length === 0`:
@@ -488,6 +480,16 @@ export function stripColours(
 	return shown;
 }
 
+/**
+ * The ink that suits a layer colour — black or white, whichever is furthest away.
+ *
+ * The number on a layer chip was fixed at --on-color, so always white. On yellow
+ * (--layer-3) that is 1.58:1 and then you simply cannot read the digit. Give this the
+ * colour that is on the chip, and that is `readable()` of the layer's own: the list, the
+ * strip, the swatches, the Job tab and the bed all show that one. They did not: the strip
+ * and the swatches carried the raw colour, so one orange layer was two oranges on one
+ * screen and the picker marked none of its swatches as the current one.
+ */
 export function inkOn(colour: string): string {
 	const own = parseColour(colour);
 	if (!own) return 'var(--on-color)';
@@ -697,9 +699,9 @@ export class DesignStore {
 	/** Set by the page to make the URL follow the selection. */
 	onSelect: ((ids: string[]) => void) | null = null;
 
-	#pending = false;
-	/** The re-entry lock of `load()`; deliberately not `$state` — see load(). */
-	#busy = false;
+	/** The read under way and the one after it; deliberately not `$state` — see #read(). */
+	#reading: Promise<void> | null = null;
+	#next: Promise<void> | null = null;
 
 	get elements() {
 		return this.design?.elements ?? [];
@@ -996,9 +998,29 @@ export class DesignStore {
 		}
 	}
 
-	async load() {
-		// Signals arrive in bursts; one reload per burst is enough.
-		//
+	/**
+	 * Read the design again. Signals arrive in bursts; one reload per burst is enough.
+	 *
+	 * Who calls this while a read is under way gets the *next* one, and its promise is
+	 * kept when that has landed. It used to come back at once: whoever changed a layer and
+	 * waited for the reload then read the design from before the change, whenever a signal
+	 * of the server had just started one. Measured in the Layers tab, once in about eight
+	 * times: the focus did not go to the layer just added, and a moved layer was announced
+	 * under its old number.
+	 */
+	load(): Promise<void> {
+		if (!this.#reading) {
+			this.#reading = this.#read().finally(() => (this.#reading = null));
+			return this.#reading;
+		}
+		this.#next ??= this.#reading.then(() => {
+			this.#next = null;
+			return this.load();
+		});
+		return this.#next;
+	}
+
+	async #read() {
 		// The lock is deliberately *not* `$state`. It used to be `this.loading`, and
 		// that turned every `$effect` calling load() into a loop: the effect reads
 		// `loading` as a dependency, load() sets it to true, the effect is thereby
@@ -1007,11 +1029,6 @@ export class DesignStore {
 		// 300 to 430 requests per second to /api/design, even after the work had been
 		// thrown away again. A plain field is not tracked and breaks the circle.
 		// Measurement: `node gauntlet/canvas-lus.mjs`.
-		if (this.#busy) {
-			this.#pending = true;
-			return;
-		}
-		this.#busy = true;
 		this.loading = true;
 		try {
 			const response = await fetch('/api/design');
@@ -1033,12 +1050,7 @@ export class DesignStore {
 		} catch {
 			// No connection card: the status bar already reports that; do nothing here.
 		} finally {
-			this.#busy = false;
 			this.loading = false;
-			if (this.#pending) {
-				this.#pending = false;
-				void this.load();
-			}
 		}
 	}
 }

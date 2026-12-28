@@ -21,6 +21,7 @@ import {
 	locale,
 	mm,
 	number,
+	plain,
 	t,
 	type Language,
 	type MessageKey
@@ -82,6 +83,11 @@ class I18n {
 
 	number(value: number, decimals?: number): string {
 		return number(value, decimals);
+	}
+
+	/** Without a thousands mark: a column of values, or a field. */
+	plain(value: number): string {
+		return plain(value);
 	}
 
 	list(parts: string[]): string {

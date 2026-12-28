@@ -496,6 +496,8 @@ const DIALOG = '[role="dialog"]';
 
 if (wanted('00')) {
 	await seedHero();
+	// The cut last: otherwise the panel says so, and rightly.
+	await api('POST', '/api/design/operations/sort');
 	await scene('00-openkerf.png', '/?tab=layers', {}, async (page) => {
 		// Zoom to fit, so the composition fills the bed instead of sitting in a corner of
 		// it, and give the drawing a moment to render before the shutter.
@@ -681,16 +683,6 @@ await scene('08-under-pointer.png', '/?tab=design', {}, async (page) => {
 	if (!(await row.count())) throw new Error('08: no "Under the pointer" row — nothing overlapping');
 	await row.first().hover();
 	await page.waitForTimeout(400);
-});
-
-await scene('09-layers.png', '/?tab=layers');
-
-// The layer's name is its opener: clicking it folds the layer open on the settings —
-// colour, name, kind of operation and burn order. (The chip beside it opens the ten
-// colour swatches and nothing else.)
-await scene('10-layer-detail.png', '/?tab=layers', {}, async (page) => {
-	await page.locator('.layer .layer-open').first().click();
-	await page.waitForTimeout(500);
 });
 
 // The colour strip is a band at the foot of the canvas. A full screen makes it a
@@ -2321,18 +2313,64 @@ for (const [name, mode] of [
 }
 
 /**
- * Removing a layer that still holds shapes: the question under the row, with the layer the
- * app proposes for them already chosen. "Fine lines" holds two rectangles, and the proposal
- * is the other engrave layer. Nothing is pressed — "Move and remove" would change the
+ * The Layers tab, as it is when somebody works with it: the engraving first and the cut
+ * last, and a sheet that says what it is made of. `seed()` puts the cut first, and then the
+ * panel says that cutting comes before engraving — right, and not what these pictures are
+ * about. So the list goes through the app's own *Put in burn order*, and that is why these
+ * stand here and not in their numerical place: the shots in between want `seed()`'s order.
+ *
+ * 10 also needs a setting the library knows for that sheet. Material and setting are made
+ * for the picture and taken away after it.
+ */
+if (wanted('09') || wanted('10')) {
+	await seed();
+	await api('POST', '/api/design/operations/sort');
+	// Not birch: the boards of 41 to 44 leave settings for that behind, and then the picture
+	// would show one of those.
+	const material = await api('POST', '/api/library/materials', { name: 'Poplar plywood', category: 'wood' });
+	const machine = await api('GET', '/api/library/active-machine');
+	const known = await api('POST', '/api/library/presets', {
+		material_id: material?.id,
+		machine_id: machine?.id,
+		operation: 'snijden',
+		thickness_mm: 3,
+		speed_mm_s: 14,
+		power_percent: 60,
+		passes: 1
+	});
+	const answer = await api('GET', '/api/sheets');
+	const sheets = answer?.sheets ?? answer ?? [];
+	const sheet = sheets.find((s) => s.active) ?? sheets[0];
+	const on = (material_id, thickness_mm) =>
+		api('PATCH', `/api/sheets/${sheet?.id}`, { material_id, thickness_mm });
+	await on(material?.id, 3);
+	try {
+		await scene('09-layers.png', '/?tab=layers');
+		await scene('10-layer-detail.png', '/?tab=layers', { selector: '.panel' }, async (page) => {
+			await page.locator('[data-layer]', { hasText: 'Outline' }).locator('[data-col="name"]').click();
+			await page.locator('.layer-editor .known').waitFor({ timeout: 5000 });
+		});
+	} finally {
+		await on(null, null);
+		if (known?.id) await api('DELETE', `/api/library/presets/${known.id}`);
+		if (material?.id) await api('DELETE', `/api/library/materials/${material.id}`);
+	}
+}
+
+/**
+ * Removing a layer that still holds shapes: the question in the edit area, with the layer
+ * the app proposes for them already chosen. "Fine lines" holds two rectangles, and the
+ * proposal is the other line layer. Nothing is pressed — "Move and remove" would change the
  * drawing, and the picture is of the question.
  */
 if (wanted('52')) {
 	await seed();
+	await api('POST', '/api/design/operations/sort');
 	await scene('52-layer-remove.png', '/?tab=layers', { selector: '.panel' }, async (page) => {
+		await page.locator('[data-layer]', { hasText: 'Fine lines' }).locator('[data-col="name"]').click();
 		await page.getByRole('button', { name: 'More for Fine lines' }).click();
 		await page.getByRole('menuitem', { name: /^Remove layer/ }).click();
-		await page.locator('.confirm.drop-ask').waitFor({ timeout: 5000 });
-		await page.locator('.confirm.drop-ask').scrollIntoViewIfNeeded();
+		await page.locator('.layer-editor .ask').waitFor({ timeout: 5000 });
 		await page.waitForTimeout(400);
 	});
 }

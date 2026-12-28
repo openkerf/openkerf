@@ -52,7 +52,7 @@ For text that follows a curve, see **Arc text** under the generators.
 
 **Place image** in the tool rail opens a file picker for `.png`, `.jpg`, `.jpeg`, `.gif`, `.bmp` and `.webp`, and drops the picture on the bed. **Import…** in the project menu does the same for the wider list of design files.
 
-An image only burns in a raster layer. What decides how it comes out of the machine is the fold **Image** in the panel on the right, which appears when an image is selected. It holds eight switches; the summary shows `{n} on` when any of them are, and **Clear everything** puts the image back as it came in.
+An image only burns in an area layer. What decides how it comes out of the machine is the fold **Image** in the panel on the right, which appears when an image is selected. It holds eight switches; the summary shows `{n} on` when any of them are, and **Clear everything** puts the image back as it came in.
 
 What the switches do, in the order they sit in the panel:
 
@@ -67,7 +67,7 @@ What the switches do, in the order they sit in the panel:
 
 None of it touches the pixels you imported. The switches are a recipe that runs over the original again on every change, so pressing the same one twice does not do it twice, and switching something off really brings the image back. That is also why the panel can show you what is on.
 
-Below the switches sits **DPI**, between 10 and 2000. It decides how finely a raster layer scans the image, and with it the burn time — it is the one number here that changes the job and not the picture.
+Below the switches sits **DPI**, between 10 and 2000. It decides how finely an area layer scans the image, and with it the burn time — it is the one number here that changes the job and not the picture.
 
 ### Cropping
 
@@ -281,11 +281,11 @@ When it goes wrong: corners it cannot do are skipped and counted — `{n} corner
 
 ### Fill
 
-**Fill — for rastering** gives a shape an inside. Without it, a shape in a raster layer burns only its outline: `Without a fill a shape only rasters its outline`. With it: `A raster layer then burns the area instead of just the outline`. The row flips to **Remove fill** once the shape is filled.
+**Fill — to engrave the area** gives a shape an inside. Without it, a shape in an area layer burns only its outline: `Without a fill an area layer burns only the outline`. With it: `An area layer then burns the whole area instead of just the outline`. The row flips to **Remove fill** once the shape is filled.
 
-Afterwards: `{n} shapes filled — a raster layer now burns the area.` A line has nothing to fill and is skipped with `{n} were skipped: a line has no inside.`
+Afterwards: `{n} shapes filled — an area layer now burns the area.` A line has nothing to fill and is skipped with `{n} were skipped: a line has no inside.`
 
-One thing an estimate will not tell you: filling does not change the time. A raster layer scans its bounding box line by line whether the shape is filled or not — only the result differs, which is exactly why an empty raster layer is so easy to miss.
+One thing an estimate will not tell you: filling does not change the time. An area layer scans its bounding box line by line whether the shape is filled or not — only the result differs, which is exactly why an empty area layer is so easy to miss.
 
 ### Hatch and wobble
 

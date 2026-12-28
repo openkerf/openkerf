@@ -7,9 +7,9 @@
  * The report: "I cannot delete layers that have objects in them — no message, it simply
  * doesn't do it." The API removed the layer fine (200); the panel drew its question
  * inside the layer's settings fold, so *Remove layer* from the row menu showed nothing.
- * The question now stands under the row, and for a layer with shapes it offers to move
- * them first. These are the two rules that question reads; the source check at the end
- * holds the question out of the fold.
+ * For a layer with shapes it now offers to move them first. These are the two rules that
+ * question reads; the source check at the end holds the question where it is always seen:
+ * in the edit area, in place of the settings, and not behind *More settings*.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,20 +52,22 @@ test('only the shapes in no other layer would stop burning', () => {
 	assert.equal(shapesOnlyIn(op, elements), 2);
 });
 
-test('the removal question is not drawn inside the settings fold', () => {
-	const source = readFileSync(
-		new URL('../src/lib/components/DesignPanel.svelte', import.meta.url),
-		'utf8'
-	);
-	const question = source.indexOf('{#if canEdit && confirmDrop === op.id}');
-	assert.ok(question > 0, 'the question has its own block');
-	// The fold is `{#if open}` inside `{#if canEdit && (open || colourOpen)}`; the
-	// question must come after that block has closed, still inside the row loop.
-	const fold = source.lastIndexOf('{#if canEdit && (open || colourOpen)}', question);
-	const between = source.slice(fold, question);
-	const opened = (between.match(/\{#if /g) ?? []).length;
-	const closed = (between.match(/\{\/if\}/g) ?? []).length;
-	assert.equal(opened, closed, 'the question sits inside an {#if} of the fold');
-	// And the row menu opens the same question.
-	assert.match(source, /remove: \(\) => askDrop\(op\.id\)/);
+test('the removal question is not drawn inside a fold', () => {
+	const read = (name: string) =>
+		readFileSync(new URL(`../src/lib/components/${name}`, import.meta.url), 'utf8');
+	const panel = read('LayersPanel.svelte');
+	const markup = panel.slice(panel.lastIndexOf('</script>'), panel.indexOf('<style>'));
+	const area = markup.indexOf('class="layer-editor"');
+	const question = markup.indexOf('{#if asking}');
+	const settings = markup.indexOf('<LayerEditor');
+	assert.ok(area > 0 && area < question, 'the question has its own block in the edit area');
+	// Instead of the settings: the other branch of the same {#if}, and no fold around it.
+	assert.ok(question < settings, 'the question comes after the settings');
+	assert.match(markup.slice(question, settings), /\{:else if chosenOp\}/);
+	assert.doesNotMatch(markup, /<details/, 'a fold in the panel');
+	assert.doesNotMatch(read('LayerEditor.svelte'), /panel\.drop\./, 'the question is in the settings');
+	// The row menu and the menu of the edit area are one menu, and it opens the question.
+	assert.equal((panel.match(/remove: \(\) => ask\(op\)/g) ?? []).length, 1);
+	assert.match(markup, /onMenu=\{\(event\) => rowMenu\(event, op\)\}/);
+	assert.match(markup, /onMenu=\{\(button\) => \{[\s\S]*?openLayerMenu\(op/);
 });

@@ -13,6 +13,7 @@
 	 */
 	import { burnVerdict, type BurnVerdict, type Design } from '$lib/design.svelte';
 	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { layerLabel } from '$lib/layers';
 	import Dialog from './Dialog.svelte';
 	import Notice from './Notice.svelte';
 
@@ -134,7 +135,7 @@
 									.filter(
 										(op) => !op.output && (element.operation_ids ?? []).includes(op.id)
 									)
-									.map((op) => op.label)
+									.map((op) => layerLabel(op))
 							: [],
 					// Outside the bed is the heavier of the two, so it wins: a shape
 					// that falls outside both is one the machine cannot reach. Two

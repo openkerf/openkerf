@@ -51,7 +51,7 @@ labelled for instance *Speed (fixed, whole board)*.
 The default is speed down and power to the right. Picking for the rows what is already in
 the columns swaps the two, rather than refusing the choice.
 
-Line spacing only takes part when you are rastering. With **Cut** and **Engrave · vector**
+Line spacing only takes part when you engrave an area. With **Cut** and **Engrave lines**
 the head lays one line and there is no spacing between lines, so the option is not offered
 for those operations. If you switch the operation back to cutting while the interval was
 on an axis, that axis falls back to speed or power on its own.
@@ -239,13 +239,13 @@ top-left corner, which makes it the only corner with nothing else burning near t
 zone, and because it is outside the block of squares you drag the four alignment handles
 onto.
 
-It burns in a raster layer of its own, called **Board code**, at 167 dots per inch and at
+It burns in an area layer of its own, called **Board code**, at 167 dots per inch and at
 the caption layer's own speed. Both of those are pinned rather than settable, and the reason
 is arithmetic: at the engine's default 500 dpi the same code costs 46.4 s, which nearly
 doubles a small board. At 167 dpi — 0.15 mm a line, about four overlapping lines across a
 0.62 mm module — it is 15.8 s.
 
-It has to be a raster layer. An engrave layer traces outlines and never looks at a fill, so
+It has to be an area layer. A line layer traces outlines and never looks at a fill, so
 the same 212 filled modules come out of the machine as 212 little outlines with unburned
 wood inside each one, and nothing on earth reads that. Measured through the engine's own
 plan: one raster object against 848 cut objects. On an engine with no rasteriser at all the
@@ -343,7 +343,7 @@ photograph is the tile's own edge, roughly 20 mm outside the squares — and dra
 alignment handles onto *that* puts every square in the wrong place without a word of
 complaint. So a board you intend to cut loose is a board that wants a code on it.
 
-![The bed with a test board drawn on it and a rectangle around the whole board, four millimetres clear of it, with a small gap in the middle of each of its four sides. In the Layers tab beside it three layers, in burn order: the one holding the caption and the axis labels (named "Board labels" on screen), then "Board code", and last "Test board cut-out" at 12 mm/s and 65% — the cut preset looked up from the library rather than guessed.](images/42-board-tile.png)
+![The bed with a test board drawn on it and a rectangle around the whole board, four millimetres clear of it, with a small gap in the middle of each of its four sides. In the Layers tab beside it the test grid with its 16 cells, chosen, and then three layers, in burn order: the one holding the caption and the axis labels (named "Board labels" on screen), then "Board code", and last "Test board cut-out" at 12 mm/s and 65% — the cut preset looked up from the library rather than guessed.](images/42-board-tile.png)
 
 ## Where the board lies
 
@@ -583,23 +583,23 @@ The other badges say the opposite in one word, and what each of them means is in
 [The material library](library.md#where-the-numbers-come-from). That is the point
 of the whole loop: to end up with the green one.
 
-## A raster grid on a server that cannot raster
+## An area grid on a server that cannot burn areas
 
-Sweeping the line spacing means rastering, and rastering means turning an area into laser
+Sweeping the line spacing means engraving an area, and that means turning it into laser
 lines. Not every engine can do that on its own: in MeerK40t that converter lives in the
-wxPython interface, and a server running without it silently throws the shapes of a raster
+wxPython interface, and a server running without it silently throws the shapes of an area
 layer away during planning. The board then comes out of the machine blank — not faint,
 blank — and the time estimate for it reads zero.
 
-OpenKerf carries its own converter for exactly this reason, so on most servers a raster
+OpenKerf carries its own converter for exactly this reason, so on most servers such a
 board burns. Where it is missing, the wording is:
 
-> This server cannot burn raster layers. The converter that turns a raster area into laser
-> lines lives in the wxPython version of the engine and is missing here. A raster board
-> comes out of the machine blank. Choose Engrave · vector or Cut, or burn this grid from the
+> This server cannot burn area layers. The converter that turns an area into laser
+> lines lives in the wxPython version of the engine and is missing here. A board of areas
+> comes out of the machine blank. Choose Engrave lines or Cut, or burn this grid from the
 > wxPython UI.
 
 The same sentence appears in the pre-flight of the Job panel for an ordinary design, naming
 the layers it applies to — see [Burning](job.md#the-layer-table). If you meet it, either
-sweep speed against power in **Engrave · vector** or **Cut**, or burn that particular board
+sweep speed against power in **Engrave lines** or **Cut**, or burn that particular board
 from the wxPython interface.

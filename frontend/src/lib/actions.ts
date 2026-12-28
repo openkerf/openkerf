@@ -1206,7 +1206,6 @@ export type LayerHandlers = {
 	toggleVisible: () => void;
 	up: () => void;
 	down: () => void;
-	openSettings: () => void;
 	chooseMaterial: () => void;
 	remove: () => void;
 };
@@ -1271,12 +1270,6 @@ export function layerMenu(ctx: LayerContext, h: LayerHandlers): Menu {
 					label: t('layerMenu.later'),
 					off: cannot ?? (ctx.last ? t('reason.alreadyLast') : undefined),
 					run: h.down
-				},
-				{
-					id: 'layer-settings',
-					label: t('layerMenu.settings'),
-					explain: t('explain.layerSettings'),
-					run: h.openSettings
 				},
 				{
 					// The way in that was missing. Applying a setting ran one way only —

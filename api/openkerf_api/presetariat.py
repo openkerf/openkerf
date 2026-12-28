@@ -623,7 +623,15 @@ class Presetariat:
             # `berkentriplex-3mm-graveren-raster-co2-60w` with `source.kind: handmatig`
             # and no trace of the guess it was copied from.
             return {**guess, "tier_reason": "derived"}
-        if preset.get("source") != "testraster":
+        moved = preset.get("grid_id") and preset.get("grid_machine_id") != preset.get(
+            "machine_id"
+        )
+        if preset.get("source") != "testraster" or (
+            preset.get("tested") is False and not moved
+        ):
+            # Off a board, and then turned to other numbers: those were not burned. A row
+            # filed under another laser is not `tested` either, and has a reason of its
+            # own further down.
             return {**guess, "tier_reason": "notMeasured"}
         board = f"OK1{preset.get('grid_uid') or ''}"
         if not preset.get("grid_id") or not BOARD_UID.match(board):
@@ -637,7 +645,7 @@ class Presetariat:
             # `BOARD_UID` is what keeps the two the same, and
             # `test_the_board_name_we_offer_is_the_one_the_board_carries` pins it.
             return {**guess, "tier_reason": "boardGone"}
-        if preset.get("grid_machine_id") != preset.get("machine_id"):
+        if moved:
             # Re-parenting a row is one PATCH (`machine_id` is in
             # `library.PRESET_FIELDS`), and it is the same move as the laundering above:
             # the numbers stay and the laser underneath them changes. A measurement
@@ -829,7 +837,8 @@ def _kind_of(preset: dict) -> str:
     carries `derived_from` beside it, because "somebody typed this" is true of the row it
     was copied from as well.
     """
-    return "testraster" if preset.get("source") == "testraster" else "handmatig"
+    burned = preset.get("source") == "testraster" and preset.get("tested") is not False
+    return "testraster" if burned else "handmatig"
 
 
 def _day(value) -> str | None:

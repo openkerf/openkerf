@@ -233,6 +233,25 @@ SCHEMA_VERSION = 1
 # translated sentence can say it too.
 KERF_MAX_MM = 5
 
+# Every setting with what its board can say about it: the evidence on the card, and what
+# `_tested` compares with. One text, because removing a board has to reach the same verdict
+# as the screen did a moment before.
+PRESETS_WITH_THEIR_BOARD = """
+    SELECT p.*, m.name AS material_name, mp.name AS machine_name,
+           g.id AS grid_id, g.uid AS grid_uid, g.photo_path AS grid_photo,
+           g.created_at AS grid_date, g.cells AS grid_cells,
+           g.passes AS grid_passes, g.thickness_mm AS grid_thickness,
+           g.machine_id AS grid_machine_id,
+           -- Is that grid's photo aligned? If not, the marker on the photo falls back on
+           -- four default corners and the outline is approximate, not exact. The library
+           -- should be able to say so rather than suggest a precision that is not there.
+           (g.alignment IS NOT NULL) AS grid_aligned
+    FROM preset p
+    JOIN material m ON m.id = p.material_id
+    LEFT JOIN machine_profile mp ON mp.id = p.machine_id
+    LEFT JOIN test_grid g ON p.origin_id = 'testgrid:' || g.id
+"""
+
 OPERATIONS = ("snijden", "graveren-vector", "graveren-raster", "markeren")
 SOURCES = ("handmatig", "geextrapoleerd", "testraster", "geimporteerd")
 
@@ -1193,8 +1212,7 @@ class Library:
             photos = [row["photo_path"] for row in grids]
             # Boards first, so `_forget_presets` afterwards only has to walk the boards
             # that survive.
-            db.execute("DELETE FROM test_grid WHERE material_id = ?", (material_id,))
-            self._forget_grids(db, [row["id"] for row in grids])
+            self._remove_grids(db, [row["id"] for row in grids])
             db.execute("DELETE FROM preset WHERE material_id = ?", (material_id,))
             db.execute("DELETE FROM grid_recipe WHERE material_id = ?", (material_id,))
             self._forget_presets(db, preset_ids)
@@ -1214,20 +1232,7 @@ class Library:
         # The grid's photo with it: a preset that comes from a test grid has evidence, and
         # that evidence belongs on the card and not three screens further on. origin_id is
         # "testgrid:<id>".
-        query = """
-            SELECT p.*, m.name AS material_name, mp.name AS machine_name,
-                   g.id AS grid_id, g.photo_path AS grid_photo,
-                   g.created_at AS grid_date, g.cells AS grid_cells,
-                   -- Is that grid's photo aligned? If not, the marker on the photo falls
-                   -- back on four default corners and the outline is approximate, not
-                   -- exact. The library should be able to say so rather than suggest a
-                   -- precision that is not there.
-                   (g.alignment IS NOT NULL) AS grid_aligned
-            FROM preset p
-            JOIN material m ON m.id = p.material_id
-            LEFT JOIN machine_profile mp ON mp.id = p.machine_id
-            LEFT JOIN test_grid g ON p.origin_id = 'testgrid:' || g.id
-        """
+        query = PRESETS_WITH_THEIR_BOARD
         clauses, params = [], []
         if material_id is not None:
             clauses.append("p.material_id = ?")
@@ -1321,27 +1326,17 @@ class Library:
         """
         One setting, with the board behind it if there is one.
 
-        The joins are the same ones `presets()` has, and they are here because the row
-        was the only way to reach a setting one at a time and it arrived without its
-        evidence: `presetariat.as_contribution` had the speed and the power and could not
-        see that a photographed board was hanging off the row, so it offered every
-        measurement it had as a guess. Two fields are new on both counts — `grid_uid`,
-        the board's own name, which is what the shared catalogue points at, and
-        `grid_machine_id`, which is the only way to notice that a measured row has since
-        been filed under a different laser than the one it was burned on.
+        The query is the one `presets()` has, because the row was the only way to reach a
+        setting one at a time and it arrived without its evidence:
+        `presetariat.as_contribution` had the speed and the power and could not see that a
+        photographed board was hanging off the row, so it offered every measurement it had
+        as a guess. `grid_uid` is the board's own name, which is what the shared catalogue
+        points at, and `grid_machine_id` is the only way to notice that a measured row has
+        since been filed under a different laser than the one it was burned on.
         """
         with self._connect() as db:
             row = db.execute(
-                """SELECT p.*, m.name AS material_name, mp.name AS machine_name,
-                          g.id AS grid_id, g.uid AS grid_uid, g.photo_path AS grid_photo,
-                          g.created_at AS grid_date, g.cells AS grid_cells,
-                          g.machine_id AS grid_machine_id,
-                          (g.alignment IS NOT NULL) AS grid_aligned
-                   FROM preset p
-                   JOIN material m ON m.id = p.material_id
-                   LEFT JOIN machine_profile mp ON mp.id = p.machine_id
-                   LEFT JOIN test_grid g ON p.origin_id = 'testgrid:' || g.id
-                   WHERE p.id = ?""",
+                f"{PRESETS_WITH_THEIR_BOARD} WHERE p.id = ?",
                 (preset_id,),
             ).fetchone()
         if row is None:
@@ -1374,10 +1369,13 @@ class Library:
         """
         Adjusting an existing preset.
 
-        Material and operation are fixed: that is a different preset. The source too — it
-        says how the values came about, and that does not change because you update a number.
+        Material and operation are fixed: that is a different preset. The source cannot be
+        chosen either — it says how the values came about. Whether the numbers are still
+        the ones that were burned is `tested` (`_tested`), and that compares with the
+        board. Without a board there is nothing to compare with, so there the edit itself
+        is the answer: other numbers are the user's own, and the source says so.
         """
-        self.preset(preset_id)
+        before = self.preset(preset_id)
         updates = {k: v for k, v in fields.items() if k in self.PRESET_FIELDS and v is not None}
         rejected = sorted(set(fields) - set(self.PRESET_FIELDS) - {"id"})
         if rejected:
@@ -1390,8 +1388,17 @@ class Library:
             return self.preset(preset_id)
         columns = ", ".join(f"{k} = ?" for k in updates)
         values = [self.PRESET_FIELDS[k](v) for k, v in updates.items()]
+        burned = before["source"] == "testraster" and before["grid_id"] is None
         with self._connect() as db:
             db.execute(f"UPDATE preset SET {columns} WHERE id = ?", (*values, preset_id))
+            if burned and any(
+                not _same_number(before[key], value)
+                for key, value in zip(updates, values)
+                if key in BURNED_FIELDS
+            ):
+                db.execute(
+                    "UPDATE preset SET source = 'handmatig' WHERE id = ?", (preset_id,)
+                )
         return self.preset(preset_id)
 
     def suggest_range(self, material_id=None, operation=None, thickness_mm=None) -> dict:
@@ -1878,8 +1885,7 @@ class Library:
                     f"Test grid {grid_id} does not exist.",
                     code="library.grid.unknown",
                 )
-            db.execute("DELETE FROM test_grid WHERE id = ?", (grid_id,))
-            self._forget_grids(db, [grid_id])
+            self._remove_grids(db, [grid_id])
         return {
             "removed": grid_id,
             "photos": len(self._unlink_photos([row["photo_path"]])),
@@ -1949,7 +1955,9 @@ class Library:
             # again on reading. The names do stay, because they are what the merging works
             # on.
             for key in (
-                "grid_photo", "grid_date", "grid_id", "grid_cell", "grid_aligned"
+                "grid_photo", "grid_date", "grid_id", "grid_cell", "grid_aligned",
+                "grid_uid", "grid_machine_id",
+                "tested",
             ):
                 preset.pop(key, None)
             presets.append(preset)
@@ -2322,6 +2330,7 @@ class Library:
         with self._connect() as db:
             cursor = db.execute(
                 """INSERT INTO test_grid (material_id, machine_id, thickness_mm, operation,
+                        passes,
                         speed_min, speed_max, speed_steps, power_min, power_max, power_steps,
                         interval_min, interval_max, interval_steps,
                         row_axis, column_axis, rows, columns,
@@ -2334,13 +2343,16 @@ class Library:
                         code_enabled, code_size_mm, code_x_mm, code_y_mm,
                         cutout_enabled, cut_x_mm, cut_y_mm, cut_width_mm, cut_height_mm)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                           ?, ?, ?, ?, ?,
+                           ?, ?, ?, ?, ?, ?,
                            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     material_id.get(grid.get("material_id")),
                     machine_id.get(grid.get("machine_id")),
                     grid.get("thickness_mm"),
                     grid.get("operation") or "snijden",
+                    # Without it the board came back with one pass, and every setting
+                    # burned in more than one read as changed since its own test.
+                    int(grid.get("passes") or 1),
                     grid.get("speed_min"), grid.get("speed_max"), grid.get("speed_steps"),
                     grid.get("power_min"), grid.get("power_max"), grid.get("power_steps"),
                     grid.get("interval_min"), grid.get("interval_max"),
@@ -2510,19 +2522,31 @@ class Library:
         return touched
 
     @staticmethod
-    def _forget_grids(db, grid_ids) -> int:
+    def _remove_grids(db, grid_ids) -> int:
         """
-        Let go of a board that is gone.
+        Remove boards, and settle what their settings may still claim.
 
         `origin_id` is a string ("testgrid:12") rather than a foreign key, so nothing
-        nulls it by itself. The preset keeps its `source = 'testraster'` — it *was*
-        measured, and rewriting that would be a bigger lie than a missing photograph.
+        nulls it by itself. A setting that still has the numbers of its square keeps its
+        `source = 'testraster'` — it *was* burned, and rewriting that would be a bigger lie
+        than a missing photograph. One that was edited since loses it here: the board is
+        the only thing that could tell the two apart, and it goes in the next line.
         """
         forgotten = 0
         for grid_id in grid_ids:
+            origin = f"testgrid:{grid_id}"
+            for row in db.execute(
+                f"{PRESETS_WITH_THEIR_BOARD} WHERE p.origin_id = ?", (origin,)
+            ).fetchall():
+                preset = _preset_row(row)
+                if preset["source"] == "testraster" and not preset["tested"]:
+                    db.execute(
+                        "UPDATE preset SET source = 'handmatig' WHERE id = ?",
+                        (preset["id"],),
+                    )
+            db.execute("DELETE FROM test_grid WHERE id = ?", (grid_id,))
             forgotten += db.execute(
-                "UPDATE preset SET origin_id = NULL WHERE origin_id = ?",
-                (f"testgrid:{grid_id}",),
+                "UPDATE preset SET origin_id = NULL WHERE origin_id = ?", (origin,)
             ).rowcount
         return forgotten
 
@@ -2743,14 +2767,75 @@ def _preset_row(row) -> dict:
         data["grid_aligned"] = bool(data["grid_aligned"])
     # Which square of the grid this preset comes from. That is the provenance in one line:
     # "row 2, column 3" can be pointed at on the photo, "testgrid" cannot.
-    cells = data.pop("grid_cells", None)
+    cells = json.loads(data.pop("grid_cells", None) or "[]")
     data["grid_cell"] = None
-    if cells:
-        for cell in json.loads(cells):
-            if cell.get("preset_id") == data["id"]:
-                data["grid_cell"] = {"row": cell["row"], "column": cell["column"]}
-                break
+    own = None
+    for cell in cells:
+        if cell.get("preset_id") == data["id"]:
+            own = cell
+            data["grid_cell"] = {"row": cell["row"], "column": cell["column"]}
+            break
+    data["tested"] = _tested(
+        data,
+        [own] if own else cells,
+        data.pop("grid_passes", None),
+        data.pop("grid_thickness", None),
+    )
     return data
+
+
+# What a burn was: change one and it is another burn. The machine is one of them, because
+# the same numbers out of another tube are not what this one did.
+BURNED_FIELDS = (
+    "speed_mm_s", "power_percent", "passes", "interval_mm", "thickness_mm", "machine_id"
+)
+
+
+def _tested(preset: dict, cells: list[dict], passes, thickness) -> bool:
+    """
+    Has a machine burned these exact numbers?
+
+    Not the same question as `source`. The source says how the numbers came about and
+    stays `testraster` when somebody edits them (`update_preset`), so a screen reading the
+    source alone calls 14 mm/s tested because the square beside it, at 12 mm/s, was. This
+    is the field to read for a claim or for a risk: speed, power, line spacing, passes and
+    thickness are all still those of the square.
+
+    A square remembers one setting. A second setting taken from the same square takes its
+    place there, and the first is no less burned for it, so a setting without a square of
+    its own is compared with every square of its board.
+
+    A setting whose board is gone follows its source. That is safe because the source is
+    settled when the board goes (`_remove_grids`) and at every edit after it
+    (`update_preset`): what is still called `testraster` then was never edited. The one gap
+    is a board removed before that rule existed; its edited settings cannot be told from
+    the others any more.
+    """
+    if preset.get("source") != "testraster":
+        return False
+    if preset.get("grid_id") is None:
+        return True
+    if int(preset.get("passes") or 1) != int(passes or 1):
+        return False
+    if not _same_number(preset.get("thickness_mm"), thickness):
+        return False
+    mine, theirs = preset.get("machine_id"), preset.get("grid_machine_id")
+    if mine is not None and theirs is not None and mine != theirs:
+        return False
+    return any(
+        all(
+            _same_number(preset.get(key), cell.get(key))
+            for key in ("speed_mm_s", "power_percent", "interval_mm")
+        )
+        for cell in cells
+    )
+
+
+def _same_number(a, b) -> bool:
+    """Equal but for the rounding of a float; nothing is only equal to nothing."""
+    if a is None or b is None:
+        return a is None and b is None
+    return abs(float(a) - float(b)) < 1e-6
 
 
 def _now() -> str:

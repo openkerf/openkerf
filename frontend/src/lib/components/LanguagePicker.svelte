@@ -56,7 +56,7 @@
 </button>
 
 {#if open}
-	<Menu menu={list} x={at.x} y={at.y} onClose={() => (open = false)} />
+	<Menu menu={list} label={t('app.language')} x={at.x} y={at.y} onClose={() => (open = false)} />
 {/if}
 
 <style>

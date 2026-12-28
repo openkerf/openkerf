@@ -13,9 +13,9 @@ you take a starting point from the catalogue other people share.
 ## What a preset is, and what it is not
 
 A preset — the library calls the rows "presets" — is a statement about one laser on
-one material at one thickness for one operation: cut, engrave (vector), engrave (raster)
+one material at one thickness for one operation: cut, engrave lines, engrave area
 or mark. It holds a speed in mm/s, a power in per cent, the number of passes, the line
-spacing for rastering, air assist, and a note. It also holds where it came from and
+spacing for engraving an area, air assist, and a note. It also holds where it came from and
 which machine it was made on, because that is what decides how far you may trust it.
 
 Two things in OpenKerf look like presets and are not.
@@ -97,6 +97,7 @@ tooltip spells the meaning out, and where there is risk it adds what to do about
 | Badge | What it means | What it adds |
 | --- | --- | --- |
 | **Verified** | Burned and judged on a test grid | — |
+| **Changed since the test** | From a test grid, but with numbers that were not burned there | Try it on scrap material first. |
 | **Manual** | Entered by hand, not measured | — |
 | **Extrapolated** | Calculated from another thickness — never burned | Try it on scrap material first; start lower in power. |
 | **Imported** | From someone else's machine | Another laser, another result — treat this as a starting value. |
@@ -104,6 +105,18 @@ tooltip spells the meaning out, and where there is risk it adds what to do about
 The badge is not just a colour: each kind has its own icon and its own word, so a row
 does not lose its warning while you scroll. It is the only place the source is shown —
 there is no coloured stripe down the side of the row as well.
+
+A preset off a test grid counts as **Verified** for as long as its speed, power,
+passes, thickness and line spacing are those of the square it came from. Change one of
+them, or file the preset under another machine, and the badge says so; put it back and it
+is **Verified** again.
+
+Without the grid there is nothing left to compare with, so removing one settles it. A
+preset that still has the numbers of its square stays **Verified**: it was burned. One that
+was changed becomes **Manual**, and so does a verified preset whose numbers you change
+after its grid is gone. A preset that comes in with a project file is **Imported**, unless
+the grid it came from is in this library: a project brings neither the grids nor the machine
+they were burned on.
 
 ## Applying a preset to a layer
 
@@ -116,10 +129,10 @@ them. A test grid's cells are layers to the engine but not layers you draw in, s
 they are not offered here and they do not count towards the number either: on a bed
 with a 4 × 4 board the layer the panel calls **Layer 5** is **Layer 5** here too.
 
-OpenKerf does not stop you putting a cut preset on an engrave layer, but it does say
+OpenKerf does not stop you putting a cut preset on a line layer, but it does say
 so. The row grows a small tag **other kind**, with the reason in its tooltip:
 
-> These are values for {operation}; layer {n} is a {layerKind} layer
+> These are values for {operation}; layer {n} is set to {layerKind}
 
 and the Apply button's own tooltip changes to *Careful: these are values for
 {operation}, and layer {n} is not meant for that*. Sometimes you know better; 12 mm/s at
@@ -190,8 +203,8 @@ Applying a preset leaves a note on that layer of that sheet: which preset, which
 material, which thickness, which source, and the numbers as they landed. Before a job,
 the layer table in the Job panel has a **Source** column that reads that note back
 (the table itself is described in [Burning](job.md#the-layer-table)) —
-*measured*, *not measured*, *set by hand*, *extrapolated — not measured*, *from someone
-else's machine*.
+*verified*, *changed since the test*, *not verified*, *set by hand*, *extrapolated — not
+verified*, *from someone else's machine*, *other kind of layer*, *other machine*.
 
 Two of those entries are not about trust but about the wrong board, and they take
 precedence: **other material** and **other thickness**, spelled out under the table as
@@ -216,9 +229,10 @@ operation, thickness, speed and power. It is honest about what that produces:
 > Entered by hand means: not measured. This preset therefore gets the "Manual" badge.
 
 Adjusting an existing preset works through **Adjust the values** in its menu: speed,
-power, line spacing (for rastering), passes, thickness, note and machine profile.
+power, line spacing (for engraving an area), passes, thickness, note and machine profile.
 Material, operation and source stay fixed — those are the identity of the preset, not
-values on it. Changing a number does not turn a hand-typed preset into a measured one.
+values on it. Changing a number does not turn a hand-typed preset into a measured one,
+and it takes the badge **Verified** off one that was.
 
 **When it goes wrong.** A material name that is already in use is refused. Adding one
 says *Material '{name}' already exists.*; renaming one to a name another material has says
@@ -473,7 +487,7 @@ that row was: a control at the far right of an otherwise empty band.
 **Not now** puts the card away for good on this machine — the tooltip says so: *Put this
 away. It will not be offered again for this machine.*
 
-![The material library with the fold Find starting points open and the offer card in it. The heading reads "This machine has no presets yet."; under it the machine name, KH-5030 (emulated), the values Kind of laser "CO2 with a glass tube" and Tube power 80 W, and the line about the materials in this library. Below that the button "Show what would suit this laser" has been pressed, so at the end of the line about the materials in this library stands "Fold this list up again", and the list is open: the source line naming the shared catalogue, the date this copy was fetched and the CC-BY credit; the sentence that every one of these is a number somebody typed; the count of materials that have a starting point for this laser; and then one block per material — "Berkentriplex" with an "Add these" button and two rows reading "3 mm · Cut", "12 mm/s at 65%" and "3 mm · Engrave (raster)", "350 mm/s at 25%", then "MDF" with its own "Add these" and one row. No row carries a tier mark: every entry in the catalogue today is a starting point, so that is said once in the sentence above rather than badged twenty-six times.](images/39-starter.png)
+![The material library with the fold Find starting points open and the offer card in it. The heading reads "This machine has no presets yet."; under it the machine name, KH-5030 (emulated), the values Kind of laser "CO2 with a glass tube" and Tube power 80 W, and the line about the materials in this library. Below that the button "Show what would suit this laser" has been pressed, so at the end of the line about the materials in this library stands "Fold this list up again", and the list is open: the source line naming the shared catalogue, the date this copy was fetched and the CC-BY credit; the sentence that every one of these is a number somebody typed; the count of materials that have a starting point for this laser; and then one block per material — "Berkentriplex" with an "Add these" button and two rows reading "3 mm · Cut", "12 mm/s at 65%" and "3 mm · Engrave area", "350 mm/s at 25%", then "MDF" with its own "Add these" and one row. No row carries a tier mark: every entry in the catalogue today is a starting point, so that is said once in the sentence above rather than badged twenty-six times.](images/39-starter.png)
 
 ### When the machine has not said what it is
 

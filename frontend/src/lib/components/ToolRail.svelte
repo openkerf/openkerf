@@ -330,7 +330,7 @@
 </nav>
 
 {#if more}
-	<Menu menu={moreMenu} x={more.x} y={more.y} upward onClose={() => (more = null)} />
+	<Menu menu={moreMenu} label={t('rail.more')} x={more.x} y={more.y} upward onClose={() => (more = null)} />
 {/if}
 
 <style>

@@ -10,7 +10,12 @@
 
 import { apiError, t } from './i18n/core.ts';
 
-export type EditResult = { ok: boolean; idsInvalidated: boolean };
+export type EditResult = {
+	ok: boolean;
+	idsInvalidated: boolean;
+	/** What the server made: a new layer, or the layer a change of kind put in its place. */
+	id?: string;
+};
 
 export class EditController {
 	busy = $state(false);
@@ -43,7 +48,11 @@ export class EditController {
 				return { ok: false, idsInvalidated: false };
 			}
 			const data = await response.json();
-			return { ok: true, idsInvalidated: Boolean(data?.ids_invalidated) };
+			return {
+				ok: true,
+				idsInvalidated: Boolean(data?.ids_invalidated),
+				id: typeof data?.id === 'string' ? data.id : undefined
+			};
 		} catch (e) {
 			this.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
 			return { ok: false, idsInvalidated: false };
@@ -353,18 +362,26 @@ export class EditController {
 		return this.#postJson('/api/design/split', { ids });
 	}
 
-	/** Putting the selection in one layer, and out of all the others. */
+	/**
+	 * Putting the selection in one layer, and out of all the others: the first layer of a
+	 * kind, or the one with this id. `refused` counts the shapes that layer cannot hold;
+	 * those are still where they were.
+	 */
 	async singleLayer(
 		ids: string[],
-		kind: 'cut' | 'engrave' | 'raster'
+		into: { kind: 'cut' | 'engrave' | 'raster' } | { layer: string }
 	): Promise<{
 		operation_id: string;
 		type: string;
 		assigned: number;
 		removed: number;
 		created: boolean;
+		refused?: number;
 	} | null> {
-		return this.#postJson('/api/design/single-layer', { ids, type: kind });
+		return this.#postJson('/api/design/single-layer', {
+			ids,
+			...('layer' in into ? { operation_id: into.layer } : { type: into.kind })
+		});
 	}
 
 	/**

@@ -100,7 +100,14 @@ test('no component defines a button of its own', () => {
  * StatusBar, TestGridResult, ToolRail and TopBar. Adding a file to the list below is
  * the way to bring one in.
  */
-const PANEL = ['DesignPanel.svelte', 'JobControls.svelte', 'ActionBar.svelte'];
+const PANEL = [
+	'DesignPanel.svelte',
+	'LayersPanel.svelte',
+	'LayerRow.svelte',
+	'LayerEditor.svelte',
+	'JobControls.svelte',
+	'ActionBar.svelte'
+];
 
 /**
  * Selectors in these files that draw a face and are not the button. There are none

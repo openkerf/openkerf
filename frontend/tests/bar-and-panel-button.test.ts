@@ -1,5 +1,5 @@
 /**
- * The action bar's *More* and the layer list's *List* are one button, measured.
+ * The action bar's *More* and the layer list's *Add layer* are one button, measured.
  *
  * Running against a live server:
  *   OK_BASE=http://127.0.0.1:8126 node --test frontend/tests/bar-and-panel-button.test.ts
@@ -12,6 +12,9 @@
  * 1440. The round that gave every small button in the right-hand panel one face did not
  * reach the action bar, and the pair came apart: measured at 1440, *List* 32 px at
  * weight 500 against *More* 25.9 px at weight 400.
+ *
+ * *List* is a ⋯ in the heading of the list now. The small text button that opens a menu in
+ * that panel is *Add layer*, and it is the one held against the bar.
  *
  * What is measured: both carry the shared `btn mini`, and their height, size and
  * weight are the same number.
@@ -33,7 +36,7 @@ const post = (path: string, body?: unknown) =>
 		body: JSON.stringify(body ?? {})
 	});
 
-/** Two layers, because the list bar that carries *List* only appears above a list. */
+/** Two layers: an empty panel shows *Add layer* in another drawing. */
 async function aDesign() {
 	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
@@ -71,7 +74,7 @@ test('the bar button and the list button are the same button', async (t) => {
 		await page.waitForFunction(() => document.fonts?.status === 'loaded', null, { timeout: 20000 });
 		// The layer list lands after the page; wait for the answer, not for a guess
 		// about how long it takes.
-		await page.waitForSelector('.listmore', { timeout: 20000 });
+		await page.waitForSelector('.layers .under .add', { timeout: 20000 });
 		const read = (selector: string) =>
 			page.$eval(selector, (node) => {
 				const style = getComputedStyle(node);
@@ -84,7 +87,7 @@ test('the bar button and the list button are the same button', async (t) => {
 				};
 			});
 		const bar: Face = await read('.actionbar .more');
-		const list: Face = await read('.listmore');
+		const list: Face = await read('.layers .under .add');
 		for (const one of [bar, list])
 			assert.ok(
 				/\bbtn\b/.test(one.cls) && /\bmini\b/.test(one.cls),

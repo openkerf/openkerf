@@ -163,6 +163,23 @@ export function number(value: number, decimals?: number): string {
 }
 
 /**
+ * A number for a column or a field: the reader's decimal mark, and no thousands mark.
+ *
+ * "1.000" mm/s under "12,5" reads as one millimetre, and a field that shows it takes it
+ * back as 1.
+ */
+export function plain(value: number): string {
+	if (!Number.isFinite(value)) return '—';
+	return new Intl.NumberFormat(locale(), { maximumFractionDigits: 3, useGrouping: false }).format(value);
+}
+
+/** What somebody typed as a number: a comma is a decimal mark too. `null` is no number. */
+export function typed(text: string): number | null {
+	const value = Number(text.trim().replace(',', '.'));
+	return text.trim() && Number.isFinite(value) ? value : null;
+}
+
+/**
  * A list of numbers (or of words) in the reader's own notation.
  *
  * Not `join(', ')`. In Dutch the decimal mark *is* a comma, so three positions came out

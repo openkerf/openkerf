@@ -19,6 +19,7 @@
 	} from '$lib/api';
 	import { screen } from '$lib/screen.svelte';
 	import { i18n, t, type MessageKey } from '$lib/i18n/index.svelte';
+	import { layerLabel } from '$lib/layers';
 	import type { Controller, Position } from '$lib/control.svelte';
 	import type { SeriesStore } from '$lib/series.svelte';
 	import { connection } from '$lib/connection.svelte';
@@ -136,11 +137,16 @@
 	type Layer = {
 		id: string | null;
 		label: string;
+		type?: string;
 		speed_mm_s: number | null;
 		power_percent: number | null;
 		passes: number;
 		elements: number;
+		/** Where the numbers came from. Not whether they were burned: that is `tested`. */
 		source: string | null;
+		tested: boolean;
+		/** Why a setting from a test grid does not count as tested on this layer. */
+		untested?: 'changed' | 'kind' | 'machine' | 'unknown' | null;
 		/** The material this setting was made for — known as soon as it comes from a
 		 *  preset (decision B1). */
 		material_name?: string | null;
@@ -235,11 +241,13 @@
 			rows.push({
 				id: op.id,
 				label: op.label,
+				type: op.type,
 				speed_mm_s: op.speed,
 				power_percent: op.power === null ? null : Math.round(op.power) / 10,
 				passes: op.passes ?? 1,
 				elements: op.element_ids.length,
 				source: null,
+				tested: false,
 				burns: false,
 				output: false
 			});
@@ -269,7 +277,7 @@
 		layers
 			.filter((l) => l.burns !== false && l.warnings?.length)
 			.map((l) => ({
-				layer: l.label,
+				layer: layerLabel(l),
 				weight: Math.max(...(l.warnings ?? []).map((w) => w.weight ?? 1)),
 				text: (l.warnings ?? []).map((w) => w.text).join(' ')
 			}))
@@ -286,7 +294,7 @@
 		const thickness = sheet.thickness_mm;
 		return thickness === null || thickness === undefined
 			? sheet.material_name
-			: `${sheet.material_name} · ${String(thickness).replace('.', ',')} mm`;
+			: `${sheet.material_name} · ${i18n.number(thickness)} mm`;
 	});
 
 	/**
@@ -371,6 +379,9 @@
 		return i18n.number(Math.round(value * 10) / 10);
 	}
 
+	/** A speed or a power, as the Layers tab writes it. */
+	const figure = (value: number | null) => (value === null ? '—' : i18n.plain(value));
+
 	// Settings that were not measured deserve a warning before the material is in
 	// the machine — not after.
 	const UNMEASURED: Record<string, MessageKey> = {
@@ -378,10 +389,16 @@
 		handmatig: 'preset.source.manual',
 		geimporteerd: 'preset.source.someoneElse'
 	};
+	const UNTESTED: Record<NonNullable<Layer['untested']>, MessageKey> = {
+		changed: 'preset.source.changed',
+		kind: 'preset.source.otherKind',
+		machine: 'preset.source.otherMachine',
+		unknown: 'preset.source.unmeasured'
+	};
 	// A layer that does not burn need not have trustworthy settings: nothing is
 	// done with them. Counting it turns "3 layers were not measured" into a number
 	// that does not match what is about to happen.
-	let risky = $derived(layers.filter((l) => l.burns !== false && l.source !== 'testraster'));
+	let risky = $derived(layers.filter((l) => l.burns !== false && !l.tested));
 
 	/**
 	 * Where the numbers of this layer come from, in two words.
@@ -394,7 +411,9 @@
 		const codes = (layer.warnings ?? []).map((w) => w.code);
 		if (codes.includes('ander-materiaal')) return t('preset.source.otherMaterial');
 		if (codes.includes('andere-dikte')) return t('preset.source.otherThickness');
-		if (layer.source === 'testraster') return t('preset.source.measured');
+		if (layer.tested) return t('preset.source.measured');
+		// From a test grid, and not what that grid burned.
+		if (layer.source === 'testraster') return t(UNTESTED[layer.untested ?? 'unknown']);
 		return t(UNMEASURED[layer.source ?? ''] ?? 'preset.source.unmeasured');
 	}
 	let estimating = $state(false);
@@ -919,7 +938,7 @@
 						<strong>{t('job.noRaster.title')}</strong>
 						<span>
 							{blindLayers.length === 1
-								? t('job.noRaster.one', { label: blindLayers[0].label })
+								? t('job.noRaster.one', { label: layerLabel(blindLayers[0]) })
 								: t('job.noRaster.many', { n: blindLayers.length })}
 						</span>
 					</Notice>
@@ -1046,6 +1065,7 @@
 						{#if moreOpen}
 							<Menu
 								menu={moreMenu}
+								label={t('job.more')}
 								x={morePos.x}
 								y={morePos.y}
 								upward={morePos.upward}
@@ -1080,14 +1100,22 @@
 					{/if}
 					<table class="pf-layers">
 						<thead>
-							<tr><th>{t('job.layer')}</th><th>mm/s</th><th>%</th><th>{t('queue.passes')}</th><th>{t('job.source')}</th></tr>
+							<!-- The headings of the Layers tab: beside "Passages" there was no room
+							     left for where the numbers came from. -->
+							<tr>
+								<th>{t('job.layer')}</th>
+								<th class="mono">mm/s</th>
+								<th class="mono">%</th>
+								<th class="mono" title={t('queue.passes')} aria-label={t('queue.passes')}>{'×'}</th>
+								<th>{t('job.source')}</th>
+							</tr>
 						</thead>
 						<tbody>
 							<!-- Keyed on the index, not on the label: two operations of the same
 							     type are both called "Engrave". -->
 							{#each pfLayers as layer, i (i)}
 								<tr>
-									<td class="pf-name" title={layer.label}>
+									<td class="pf-name" title={layerLabel(layer)}>
 										<!-- Gap J7: the swatch carries the layer number from
 										     `layerNumber()`, the same source as the layer panel and
 										     the canvas, so colour is never the only signal. -->
@@ -1105,17 +1133,17 @@
 													aria-label={t('job.layerAria', { n: number })}
 												>{number}</span>
 											{/if}
-										{/if}{layer.label}
+										{/if}<span class="pf-label">{layerLabel(layer)}</span>
 									</td>
 									<!-- A layer this engine does not carry out shows no speed and
 									     power as if something is going to happen. -->
 									{#if layer.burns === false}
 										<td class="pf-blind" colspan="4">{t('panel.tag.doesNotBurn')}</td>
 									{:else}
-										<td class="mono">{layer.speed_mm_s ?? '—'}</td>
-										<td class="mono">{layer.power_percent ?? '—'}</td>
-										<td class="mono">{layer.passes}</td>
-										<td class:unsure={layer.source !== 'testraster' || (layer.warnings?.length ?? 0) > 0}>
+										<td class="mono">{figure(layer.speed_mm_s)}</td>
+										<td class="mono">{figure(layer.power_percent)}</td>
+										<td class="mono">{i18n.plain(layer.passes)}</td>
+										<td class:unsure={!layer.tested || (layer.warnings?.length ?? 0) > 0}>
 											{source(layer)}
 										</td>
 									{/if}
@@ -1726,16 +1754,26 @@
 	.pf-layers td {
 		padding: var(--space-1) var(--space-1) var(--space-1) 0;
 	}
-	.pf-layers td.mono {
+	.pf-layers :is(th, td).mono {
 		text-align: right;
 		padding-right: var(--space-2);
 		font-variant-numeric: tabular-nums;
 	}
-	.pf-name {
+	/* The number stays beside a name that needs a second line, and a longer one stops
+	   there: the source beside it is what this table is read for. */
+	.pf-layers .pf-name {
+		display: flex;
+		align-items: baseline;
 		max-width: 9em;
+	}
+	.pf-label {
+		display: -webkit-box;
+		min-width: 0;
 		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: break-word;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
 	}
 	/* The layer's colour, small; with its number in it a square block (gap J7). The ink
 	   on it comes from `inkOn`. */

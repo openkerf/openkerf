@@ -285,8 +285,10 @@ the caret and `accent-color` are teal, and the scrollbar thumb is Muted Ink at 4
 ### Layer colours
 Ten fixed colours (`layer-1` … `layer-10`) follow the RDWorks/LightBurn convention. They
 have been graded for colour-vision deficiencies: the smallest simulated distance between
-two layers is at least 28. `readable()` and `inkOn()` in `design.svelte.ts` decide the ink
-on top of each.
+two layers is at least 28. A layer is shown in `readable()` of its colour, and that is one
+colour everywhere: the number in the list, the strip under the bed, the swatches, the Job
+tab and the drawing. `inkOn()` of that same colour decides the ink on top. What is stored
+stays the raw colour.
 
 ### Material colours
 `--mat-wood`, `--mat-acrylic`, `--mat-leather`, `--mat-cardboard` and `--mat-metal` are
@@ -493,6 +495,13 @@ can be seen from a metre away. A disabled chosen segment keeps a Muted Ink fill.
   `ok`, `warn` and `danger` forms take their tint, edge and text colour. No hover, never
   the accent.
 
+### Switch
+`.onoff`, a button with `role="switch"`: a 34 × 20px track with a Panel White knob, for
+something that is on or off and takes effect at once. On is Coolant Teal with the knob at
+the right; off is Muted Ink with the knob at the left, so the place of the knob says it as
+well as the colour. On the tablet the target around it is 44px and the drawing keeps its
+size.
+
 ### Cards, rows and notices
 - **Card:** Panel White, 1px Hairline, 10px corners, 16px padding. The inset card is
   Raised Grey without a border at 12px, for a block inside a card. Never a card in a card.
@@ -524,8 +533,10 @@ can be seen from a metre away. A disabled chosen segment keeps a Muted Ink fill.
   Hover Veil; the machine chip stacks name (500) over its state word (12px muted) beside
   an 8px machine dot.
 - **Menu:** Panel White, 10px corners, Float shadow, 4px padding, 232–320px wide. Rows are
-  32px (44px touch) at 6px × 8px with 6px corners; the keyboard row is Raised Grey; a
-  destroying row is Stop Red and its highlight the danger tint; shortcuts sit right in
+  32px (44px touch) at 6px × 8px with 6px corners; the keyboard row is Raised Grey, has
+  the real focus and wears the app's own focus ring; every menu has a name, and closing it
+  gives the focus back to what opened it, also by a press beside it, which does nothing
+  else; a destroying row is Stop Red and its highlight the danger tint; shortcuts sit right in
   12px Muted Ink.
 
 ### Dialog
@@ -551,8 +562,34 @@ the teal phase word and a teal bar; paused takes the warn tint, edge, amber word
 bar. When the controller link is lost the card reads "Last known state" in Muted Ink at
 500, the bar turns static grey, and a help line says how long ago it was heard.
 
+### Layer table (signature)
+The Layers tab is a table and one edit area (`LayersPanel.svelte`, `LayerRow.svelte`,
+`LayerEditor.svelte`). Nothing unfolds in the list.
+- **Rows:** 44px high and edge to edge, with a hairline between them; 16px at both sides.
+  The columns are the same in every row and under the headings: number, name with the kind
+  under it, speed, power, passes, switch, and a narrow one for the tick of the selection.
+  Numbers are Mono and stand to the right; the speed and power columns are as wide as the
+  longest number in the list, with 10px to spare. Below 1200px the passes column goes and "3×"
+  stands in the second line.
+- **Chosen:** the accent tint over the whole row, without the inset edge of a list row,
+  because the row has no corners to follow. An off layer has Muted Ink and says "off"
+  behind its kind; it is never only faded.
+- **Names:** `layerLabel()` in `layers.ts` is the one way to show a layer's name. A layer
+  nobody named goes by its kind in the reader's language, and then the second line gives
+  the number of shapes instead of the kind again.
+- **After an action** the focus is on the chosen row, on the control that opened it, or on
+  *Add layer*. One quiet status line says where a moved layer went and when the order
+  warning appears.
+- **Low windows** (under 700px high, or under 720px wide): the list and the edit area take
+  their full height and only the panel scrolls.
+- **Edit area:** at the foot of the panel behind a hairline, at most half of it, and it
+  scrolls inside. Choosing another row changes it and moves no row. The list keeps eight
+  rows in view at 1440 × 900 and five at 1024 × 768.
+- **Questions** about a layer stand in the edit area, in the place of its settings.
+- `tests/layer-table.test.ts` measures the columns, the names and the rows in view.
+
 ### Layer swatch (signature)
-A 26px rounded square in the layer colour, with its number on it in ink chosen by
+A 26px rounded square in the layer colour as `readable()` gives it, with its number on it in ink chosen by
 `inkOn()`. Unused swatches show at 55% opacity, so the strip shows at a glance which
 colours the design uses. The colour for new work gets a 1px Ink ring outside a 2px Panel
 White gap. The swatch never lifts.
@@ -565,7 +602,7 @@ White gap. The swatch never lifts.
   that reads an undefined token or writes a raw value.
 - **Do** use the shared faces as they are (`.btn`, the field well, `.field-label`,
   `.label-section`, `.title`, `.help`, `.link`, `.card`, `.listrow`, `.chip`, `.badge`,
-  `Notice`, `EmptyState`, `Why`, `Icon`, `details.fold`, `.ask-actions`, `.machinedot`)
+  `.onoff`, `Notice`, `EmptyState`, `Why`, `Icon`, `details.fold`, `.ask-actions`, `.machinedot`)
   and only say where they sit and how wide they are. `one-system.test.ts` and
   `one-button.test.ts` fail on a local redrawing.
 - **Do** set every number in IBM Plex Mono with tabular figures, and format it through

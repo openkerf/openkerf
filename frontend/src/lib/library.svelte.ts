@@ -15,6 +15,8 @@ export type Preset = {
 	id: number;
 	material_id: number;
 	material_name: string;
+	/** The profile it belongs to. The name is for reading: two machines can share one. */
+	machine_id: number | null;
 	machine_name: string | null;
 	thickness_mm: number | null;
 	operation: string;
@@ -26,6 +28,12 @@ export type Preset = {
 	air_assist: boolean;
 	focus_offset_mm: number;
 	source: 'handmatig' | 'geextrapoleerd' | 'testraster' | 'geimporteerd';
+	/**
+	 * Has a machine burned these exact numbers? `source` says where they came from and
+	 * keeps saying `testraster` after an edit, so whatever claims "tested" or warns about
+	 * a risk reads this one.
+	 */
+	tested: boolean;
 	note: string;
 	/** The grid this preset came from, if there is a photo of it. */
 	grid_id: number | null;
@@ -74,39 +82,19 @@ export type Preset = {
  */
 export function operations(): { value: string; label: string }[] {
 	return [
-		{ value: 'snijden', label: t('operation.cut') },
-		{ value: 'graveren-vector', label: t('operation.engraveVector') },
-		{ value: 'graveren-raster', label: t('operation.engraveRaster') },
+		{ value: 'snijden', label: t('panel.kind.cut') },
+		{ value: 'graveren-vector', label: t('panel.kind.engrave') },
+		{ value: 'graveren-raster', label: t('panel.kind.raster') },
 		{ value: 'markeren', label: t('operation.mark') }
 	];
 }
 
-/**
- * The same operation, without the middle dot.
- *
- * In a dropdown "Engrave · vector" reads fine, but on a card where the middle dot
- * is already the separator between thickness and operation you get
- * "3 mm · Engrave · vector" and no longer know what belongs to what.
- */
+/** The name of one operation, the same name the kind has on the layer list. */
 export function operationName(value: string): string {
-	const label = operations().find((o) => o.value === value)?.label ?? value;
-	const [main, kind] = label.split(' · ');
-	return kind ? `${main} (${kind})` : main;
+	return operations().find((o) => o.value === value)?.label ?? value;
 }
 
-/**
- * Which layer type belongs to which operation.
- *
- * Putting a cut preset on an engrave layer is not a typo but burned material:
- * 12 mm/s at 65% does something very different from 250 mm/s at 20%. We do not
- * block it — sometimes the user knows better — but we do say it.
- */
-export const OPERATION_LAYER: Record<string, string[]> = {
-	snijden: ['op cut'],
-	'graveren-vector': ['op engrave'],
-	'graveren-raster': ['op raster', 'op image'],
-	markeren: ['op engrave', 'op dots']
-};
+export { OPERATION_LAYER } from './layers.ts';
 
 /**
  * How certain is this preset?
@@ -134,7 +122,15 @@ export type SourceLabel = {
  * trap the catalogue's own confidence table fell into. Called per render, so the
  * language it answers in is the language on screen.
  */
-export function sourceLabel(source: Preset['source']): SourceLabel {
+export function sourceLabel({ source, tested }: Pick<Preset, 'source' | 'tested'>): SourceLabel {
+	if (source === 'testraster' && !tested)
+		return {
+			text: t('source.changed'),
+			tone: 'warn',
+			icon: 'pen',
+			means: t('source.changed.means'),
+			advice: t('source.changed.advice')
+		};
 	const table: Record<Preset['source'], SourceLabel> = {
 		testraster: {
 			text: t('source.verified'),

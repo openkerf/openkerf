@@ -263,8 +263,8 @@ Under "Edit path" (`path`).
 | Make a stencil… | Finds the parts a cut-out would set loose — the inside of an O — and bridges them to the sheet. Two settings, and the window says how many islands it found and how far the shortest bridge has to reach | `stencil` |
 | Add bridges (4 × 2 mm) | Small gaps in the cut, so the part stays in the sheet instead of dropping into the machine | `bridges` |
 | Remove bridges | The same row on a shape that has them: the cut closes again and the part comes loose | `bridges` |
-| Fill — for rastering | A raster layer then burns the area instead of just the outline | `fill` |
-| Remove fill | The same row on a shape that already has a fill: without a fill a shape only rasters its outline | `fill` |
+| Fill — to engrave the area | An area layer then burns the whole area instead of just the outline | `fill` |
+| Remove fill | The same row on a shape that already has a fill: without a fill an area layer burns only the outline | `fill` |
 | Edit text… | Only on text: change the words, the font and the size | `text` |
 | Insert a column | Only on text: a submenu with a row per column of the attached list, each labelled with the column's own name; picking one appends its placeholder to the text. With exactly one column there is no submenu and the row is that column, reading "Insert {column}". Greyed without a list. | `insert-column` |
 | Burn only once | In a series this shape burns on the first plate only — a jig frame, or the pockets the pieces sit in | `burn-once` |
@@ -281,8 +281,8 @@ Under "Edit path" (`path`).
 |---|---|---|
 | Layer | Submenu with a tickable row per existing layer — a shape may sit in more than one — and the three rows below | `layer` |
 | Only in the cut layer | Put it in the cut layer and take it out of the others | `layer-only-cut` |
-| Only in the engrave layer | The same, for engraving | `layer-only-engrave` |
-| Only in the raster layer | The same, for rastering | `layer-only-raster` |
+| Only in the line layer | The same, for engraving lines | `layer-only-engrave` |
+| Only in the area layer | The same, for engraving an area | `layer-only-raster` |
 | Move to another sheet | Submenu of the project's other sheets; only there when the project has more than one | `sheet` |
 
 ### At the bottom
@@ -327,9 +327,10 @@ of greyed-out reasons below.
 
 ## Right-click on a layer
 
-The same menu opens from the "…" button on a layer row in the Layers tab.
+The same menu opens from the **⋯** beside the name of the chosen layer, at the bottom of the
+Layers tab.
 
-![The Layers tab with four layers — Outline, Caption, Fine lines and Logo area — each with its number, colour, speed, power and passes. "Fine lines" is greyed and marked "does not burn". Above the list: "1 → 4 = burn order".](images/09-layers.png)
+![The Layers tab: a table of four layers — Logo area, Fine lines, Caption and Outline — each with its number in its colour, its kind, speed, power, passes and a switch. "Fine lines" is grey and marked "does not burn". Under the list the edit area of the first layer.](images/09-layers.png)
 
 | Row | What it does | |
 |---|---|---|
@@ -339,8 +340,7 @@ The same menu opens from the "…" button on a layer row in the Layers tab.
 | Visible on the canvas | Show or hide the layer while drawing; the explanation reads "Changes nothing about the job" | `layer-visible` |
 | Burn earlier | One place up in the burn order | `layer-up` |
 | Burn later | One place down in the burn order | `layer-down` |
-| Settings… | "Name, speed, power, passes, colour" | `layer-settings` |
-| Choose a material preset… | Opens the material library with this layer as the target of **Apply**: "Opens the material library with this layer as the target, so one tap puts the speed and power on it." | `layer-material` |
+| Choose a material setting… | Opens the material library with this layer as the target of **Apply**: "Opens the material library with this layer as the target, so one tap puts the speed and power on it." | `layer-material` |
 | Remove layer | Red. "The shapes stay on the bed." | `layer-remove` |
 
 ## Right-click on a row in the material library

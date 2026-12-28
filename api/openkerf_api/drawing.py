@@ -15,7 +15,16 @@ from contextlib import contextmanager
 
 from .commands import CommandRunner, plan_seconds
 from .design import _xy, operation_label
-from .edits import DesignError, _finite, _positive
+from .edits import (
+    FILLS_AN_AREA,
+    SETTING_LAYERS,
+    DesignError,
+    _finite,
+    _layer_kind,
+    _positive,
+    _takes_only,
+    interval_to_dpi,
+)
 from .palette import normalise
 from .series import require_known_columns
 # `LABEL_LAYER` is re-exported through this module rather than merely imported:
@@ -1944,7 +1953,11 @@ class Drawing:
     # Settings a layer keeps when it changes kind. Deliberately not `dpi`/`overscan`:
     # those belong to rastering and are pointless on a cut layer — the engine gives the
     # new layer its own default for those.
-    TYPE_KEEP = ("label", "speed", "power", "passes", "output", "coolant")
+    # `passes_custom` beside `passes`: without it the engine reads one pass whatever the
+    # number says (`_passes_of`), and a layer of three passes burned once after the change.
+    TYPE_KEEP = (
+        "label", "speed", "power", "passes", "passes_custom", "output", "coolant"
+    )
 
     def change_operation_type(self, operation_id: str, kind: str) -> dict:
         """
@@ -2545,10 +2558,22 @@ class Drawing:
             )
 
         colour = getattr(target, "color", None)
+        # Ask before anything is taken out. `add_reference` drops what a kind will not hold
+        # without a word, so a rectangle sent to a Dots layer left the layer it was in and
+        # arrived nowhere: still on the bed, and in no layer at all.
+        moving = [node for node in nodes if target.valid_node_for_reference(node)]
+        refused = len(nodes) - len(moving)
+        if refused and not moving:
+            raise DesignError(
+                _takes_only(target, refused),
+                code="layer.takesOnly",
+                values={"n": refused, "kind": _layer_kind(target)},
+            )
+
         assigned = 0
         removed = 0
         with self.elements.undoscope("Into one layer"):
-            for node in nodes:
+            for node in moving:
                 # The node knows itself which layers it hangs in; that is shorter than
                 # walking all the layers, and it is how `paint` does it too.
                 for reference in list(getattr(node, "_references", [])):
@@ -2569,13 +2594,19 @@ class Drawing:
         self.elements.signal("element_property_reload", nodes)
         self.elements.set_emphasis(nodes)
         self._refresh()
-        return {
+        answer = {
             "operation_id": target.id,
             "type": str(target.type),
             "assigned": assigned,
             "removed": removed,
             "created": created,
         }
+        if refused:
+            # The same shape of answer as `edits.assign`: what fits has moved, what does
+            # not is still where it was, and that may not be silent.
+            answer["refused"] = refused
+            answer["why"] = _takes_only(target, refused)
+        return answer
 
     def prune_operations(self) -> dict:
         """
@@ -2778,7 +2809,9 @@ class Drawing:
         found.sort(key=lambda f: f["name"].lower())
         return found
 
-    def estimate(self, library=None, provenance=None, sheet=None, exact=False) -> dict:
+    def estimate(
+        self, library=None, provenance=None, sheet=None, exact=False, machine_id=None
+    ) -> dict:
         """
         How long this job is going to take, before you start it.
 
@@ -2809,7 +2842,7 @@ class Drawing:
             # sheet's material, "a setting for 3 mm birch" is a statement without a
             # counterpart.
             "sheet": sheet,
-            "layers": self.job_layers(library, provenance, sheet),
+            "layers": self.job_layers(library, provenance, sheet, machine_id),
             # What hangs off the bed or off the sheet (gap C2). Here and not only on the
             # canvas: on a tablet the canvas may not be beside it, and this is the last
             # screen before burning.
@@ -3237,7 +3270,9 @@ class Drawing:
             scan *= 2
         return scan
 
-    def job_layers(self, library=None, provenance=None, sheet=None) -> list[dict]:
+    def job_layers(
+        self, library=None, provenance=None, sheet=None, machine_id=None
+    ) -> list[dict]:
         """
         Wat de machine straks gaat dóén, per layer.
 
@@ -3254,15 +3289,91 @@ class Drawing:
             except Exception:
                 presets = []
 
-        def source_of(speed, power):
+        def as_burned(setting, operation, passes) -> bool:
+            """The two numbers beside speed and power that change what the material gets."""
+            if int(setting.get("passes") or 1) != int(passes):
+                return False
+            if str(operation.type) not in FILLS_AN_AREA:
+                return True
+            interval = setting.get("interval_mm")
+            dpi = getattr(operation, "dpi", None)
+            return bool(
+                interval
+                and dpi is not None
+                and round(float(dpi)) == interval_to_dpi(interval)
+            )
+
+        def of_this_kind(setting, operation) -> bool:
+            return str(operation.type) in SETTING_LAYERS.get(setting.get("operation"), ())
+
+        def on_this_sheet(preset, operation) -> bool:
+            """
+            Is this setting about this kind of layer, on this laser, in this material?
+
+            Without a note the numbers are all that ties a layer to a setting, and 12 mm/s
+            at 65 % exists for more than one material. So everything has to be known and
+            equal; a sheet without a material fits nothing.
+            """
+            on = sheet or {}
+            return (
+                of_this_kind(preset, operation)
+                and machine_id is not None
+                and preset.get("machine_id") == machine_id
+                and on.get("material_id") is not None
+                and preset.get("material_id") == on["material_id"]
+                and on.get("thickness_mm") is not None
+                and preset.get("thickness_mm") is not None
+                and abs(float(preset["thickness_mm"]) - float(on["thickness_mm"])) <= 0.01
+            )
+
+        def by_its_numbers(operation, speed, power, passes):
+            """The setting a layer without a note seems to have, and what speaks against it."""
             if speed is None or power is None:
-                return None
-            for preset in presets:
-                if abs(float(preset["speed_mm_s"]) - float(speed)) > 0.01:
-                    continue
-                if abs(float(preset["power_percent"]) * 10 - float(power)) > 0.1:
-                    continue
-                return preset["source"]
+                return None, None
+            alike = [
+                p
+                for p in presets
+                if abs(float(p["speed_mm_s"]) - float(speed)) <= 0.01
+                and abs(float(p["power_percent"]) * 10 - float(power)) <= 0.1
+            ]
+            here = [p for p in alike if on_this_sheet(p, operation)]
+            for preset in here:
+                if preset["tested"] and as_burned(preset, operation, passes):
+                    return preset, None
+            if here:
+                return here[0], "changed"
+            return (alike[0] if alike else None), "unknown"
+
+        def by_its_note(note, operation, passes):
+            """
+            Why the numbers this layer was given are not what a machine burned, or None.
+
+            `source` alone cannot say so: it stays `testraster` when the setting is edited
+            (`library._tested`). The passes and the line spacing are the layer's own, and
+            turning either changes what the material gets.
+            """
+            if not of_this_kind(note, operation):
+                return "kind"
+            if (
+                machine_id is not None
+                and note.get("machine_id") is not None
+                and note["machine_id"] != machine_id
+            ):
+                return "machine"
+            if note.get("tested") is None:
+                # A note from before the passes, the spacing and the answer were written
+                # down. The setting knows them, as long as it is still the one this layer
+                # got: gone, or edited since, and nobody can say any more.
+                kept = next((p for p in presets if p["id"] == note.get("preset_id")), None)
+                if (
+                    kept is None
+                    or abs(float(kept["speed_mm_s"]) - float(note["speed_mm_s"])) > 0.01
+                    or abs(float(kept["power_percent"]) - float(note["power_percent"])) > 0.01
+                ):
+                    return "unknown"
+                note = kept
+            if not note.get("tested") or not as_burned(note, operation, passes):
+                return "changed"
             return None
 
         sheet_id = (sheet or {}).get("id")
@@ -3280,7 +3391,7 @@ class Drawing:
             speed = getattr(operation, "speed", None)
             power = getattr(operation, "power", None)
             passes = _passes_of(operation)
-            percent = None if power is None else round(float(power) / 10, 1)
+            percent = None if power is None else round(float(power) / 10, 2)
             operation_id = getattr(operation, "id", None)
             # This layer's own note beats guessing from the numbers: it also knows
             # *which* material those numbers belonged to.
@@ -3289,6 +3400,10 @@ class Drawing:
                 if provenance is not None
                 else None
             )
+            if entry:
+                setting, untested = entry, by_its_note(entry, operation, passes)
+            else:
+                setting, untested = by_its_numbers(operation, speed, power, passes)
             layers.append(
                 {
                     # Without an id the pre-flight cannot look up the layer colour, and
@@ -3304,7 +3419,14 @@ class Drawing:
                     # without a rasteriser, and then the table must not show a speed and a
                     # power as if something is going to happen.
                     "burns": not (str(operation.type) == "op raster" and not rasters),
-                    "source": (entry or {}).get("source") or source_of(speed, power),
+                    "source": (setting or {}).get("source"),
+                    # What the pre-flight claims or warns about; `source` is only where the
+                    # numbers came from.
+                    "tested": setting is not None and untested is None,
+                    # Why not, for a setting that does come from a board: `changed` since
+                    # the test, tested on another `kind` of layer or `machine`, or
+                    # `unknown`. Not a verdict on a setting that never was on a board.
+                    "untested": untested,
                     "preset_id": (entry or {}).get("preset_id"),
                     "material_id": (entry or {}).get("material_id"),
                     "material_name": (entry or {}).get("material_name"),
@@ -3462,6 +3584,10 @@ class Drawing:
             (p["material_name"], p["operation"], p["speed_mm_s"], p["power_percent"])
             for p in library.presets()
         }
+        # A project names the boards of the library it came from and does not bring them.
+        # `testgrid:12` over there is another board here, unless it carries the same name.
+        named = {g["id"]: g.get("uid") for g in context.get("test_grids", [])}
+        boards = {g["uid"]: g["id"] for g in library.test_grids() if g.get("uid")}
         presets = 0
         for preset in context.get("presets", []):
             key = (
@@ -3473,6 +3599,20 @@ class Drawing:
             material_id = mapping.get(preset.get("material_name"))
             if key in existing or material_id is None:
                 continue
+            source = preset.get("source") or "geimporteerd"
+            origin = preset.get("origin_id")
+            if str(origin or "").startswith("testgrid:"):
+                over_there = str(origin).split(":", 1)[1]
+                board = boards.get(
+                    named.get(int(over_there)) if over_there.isdigit() else None
+                )
+                origin = f"testgrid:{board}" if board else None
+            if source == "testraster" and not origin:
+                # Burned perhaps, but on which laser? The setting comes in without its
+                # machine, and once adopted by the one that is here it read as tested on
+                # it. With the board in this library there is something to compare with
+                # (`library._tested`); without it these are imported numbers.
+                source = "geimporteerd"
             library.add_preset(
                 material_id=material_id,
                 thickness_mm=preset.get("thickness_mm"),
@@ -3480,8 +3620,9 @@ class Drawing:
                 speed_mm_s=preset.get("speed_mm_s"),
                 power_percent=preset.get("power_percent"),
                 passes=preset.get("passes") or 1,
-                source=preset.get("source") or "geimporteerd",
-                origin_id=preset.get("origin_id"),
+                interval_mm=preset.get("interval_mm"),
+                source=source,
+                origin_id=origin,
                 note=preset.get("note") or "",
             )
             presets += 1

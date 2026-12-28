@@ -15,7 +15,7 @@ import re
 import unicodedata
 
 from . import boardcode
-from .edits import DesignError
+from .edits import DesignError, interval_to_dpi
 
 MAX_CELLS = 400  # A 20x20 sweep is already more than anyone reads off a photo.
 
@@ -1319,7 +1319,7 @@ class TestGridGenerator:
                 # The engine calls the line spacing dpi. Only a raster operation knows it;
                 # on the others it would be an ignored key.
                 if op_type == "op raster" and cell.get("interval_mm"):
-                    settings["dpi"] = int(round(25.4 / cell["interval_mm"]))
+                    settings["dpi"] = interval_to_dpi(cell["interval_mm"])
                 operation = self.elements.op_branch.add(**settings)
                 operation.add_reference(node)
                 drawn.append({**cell, "element_id": None, "operation_id": None,

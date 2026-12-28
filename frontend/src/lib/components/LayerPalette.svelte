@@ -17,10 +17,12 @@
 		LAYER_COLORS,
 		layerNamed,
 		layerNumber,
+		readable,
 		stripColours,
 		type DesignStore
 	} from '$lib/design.svelte';
 	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { layerLabel } from '$lib/layers';
 	import type { EditController } from '$lib/edits.svelte';
 
 	let {
@@ -73,7 +75,7 @@
 		const found = layerOf(colour);
 		const figures = values(colour);
 		const where = found
-			? layerNamed(found.number ?? 0, found.op.label)
+			? layerNamed(found.number ?? 0, layerLabel(found.op))
 			: figures
 				? t('palette.noLayerYetRemembered')
 				: t('palette.noLayerYetBlank');
@@ -111,7 +113,7 @@
 				class="swatch"
 				class:used={!!found}
 				class:now={colour === active}
-				style="background: {colour}; color: {inkOn(colour)}"
+				style="background: {readable(colour)}; color: {inkOn(readable(colour))}"
 				disabled={!canEdit || edits.busy}
 				aria-pressed={colour === active}
 				aria-label={t('palette.colourAria', { n: index + 1, description: describe(colour) })}
@@ -140,10 +142,10 @@
 		{#if shown}
 			{@const found = layerOf(shown)}
 			{@const figures = values(shown)}
-			<span class="dot" style="background: {shown}"></span>
+			<span class="dot" style="background: {readable(shown)}"></span>
 			<span class="who">
 				{#if found}
-					{layerNamed(found.number ?? 0, found.op.label)}
+					{layerNamed(found.number ?? 0, layerLabel(found.op))}
 				{:else if shown === active}
 					{t('palette.newWork')}
 				{:else}

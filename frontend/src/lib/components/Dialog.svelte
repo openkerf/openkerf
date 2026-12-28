@@ -1,6 +1,16 @@
 <script module lang="ts">
 	/** How many dialogs are open, counted over every instance of this component. */
 	let openDialogs = 0;
+
+	/**
+	 * Per window what had the focus when it opened, and behind that what its opener's own
+	 * window came from. "Save" in the question about unsaved work opens *Save as…* and is
+	 * gone by the time that window closes; then the focus goes to where the question came
+	 * from.
+	 */
+	const openers = new WeakMap<Element, HTMLElement[]>();
+	/** The last of those lists, for a window that opens when nothing has the focus. */
+	let lastOpeners: HTMLElement[] = [];
 </script>
 
 <script lang="ts">
@@ -76,8 +86,30 @@
 	$effect(() => {
 		if (!open) return;
 		const before = document.activeElement as HTMLElement | null;
+		const from = before?.closest('[role="dialog"]');
+		const back =
+			before && before !== document.body
+				? [before, ...((from && openers.get(from)) ?? [])]
+				: lastOpeners;
+		lastOpeners = back;
+		if (panel) openers.set(panel, back);
 		panel?.focus();
-		return () => before?.focus?.();
+		return () => {
+			// Not when the focus is already somewhere else: a question that ends in another
+			// window ("Save" on an unnamed project) has given it to that window.
+			const at = document.activeElement;
+			if (at && at !== document.body && !panel?.contains(at)) return;
+			// The first that still takes it: gone, hidden and switched off all refuse. With
+			// none left, the top bar is at least a place on the page.
+			const top = [...document.querySelectorAll<HTMLElement>('header button')].filter(
+				(button) => !button.closest('[role="dialog"]')
+			);
+			const rest = [...back, ...top];
+			for (const one of rest) {
+				one.focus();
+				if (document.activeElement === one) return;
+			}
+		};
 	});
 
 	/** Everything inside the panel that can take focus, in document order. */
