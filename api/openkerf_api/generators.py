@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import math
 
-from .edits import DesignError, _finite, _positive
+from .edits import DesignError, _finite, _positive, find_nodes
 
 #: Modules of empty material around a QR code. Two is what the public generator has
 #: always drawn and what the form still defaults to; the standard asks for four, and a
@@ -928,12 +928,7 @@ class Generators:
         from meerk40t.core.node.node import Node
         from meerk40t.core.units import UNITS_PER_MM
 
-        nodes = []
-        for element_id in ids or []:
-            node = self.elements.find_node(element_id)
-            if node is None:
-                raise DesignError(f"Element {element_id} does not exist (any more).")
-            nodes.append(node)
+        nodes = self._chosen(ids)
         if not nodes:
             raise DesignError("Choose what should be repeated first.", code="gen.needsSelection")
 
@@ -1155,12 +1150,7 @@ class Generators:
         from meerk40t.core.node.node import Node
         from meerk40t.core.units import UNITS_PER_MM
 
-        nodes = []
-        for element_id in ids or []:
-            node = self.elements.find_node(element_id)
-            if node is None:
-                raise DesignError(f"Element {element_id} does not exist (any more).")
-            nodes.append(node)
+        nodes = self._chosen(ids)
         if not nodes:
             # Its own code and not `gen.needsSelection`: that one translates as "choose what
             # should be repeated first", and nothing is being repeated here.
@@ -1444,17 +1434,21 @@ class Generators:
             raise DesignError(f"The number of {what} has to be between 1 and 500.")
         return count
 
+    def _chosen(self, ids) -> list:
+        """The nodes these ids point at; empty when nothing was chosen."""
+        ids = list(ids or [])
+        nodes = find_nodes(self.elements, ids)
+        for element_id, node in zip(ids, nodes):
+            if node is None:
+                raise DesignError(f"Element {element_id} does not exist (any more).")
+        return nodes
+
     def _selection(self, ids):
         from contextlib import contextmanager
 
         @contextmanager
         def scope():
-            nodes = []
-            for element_id in ids or []:
-                node = self.elements.find_node(element_id)
-                if node is None:
-                    raise DesignError(f"Element {element_id} does not exist (any more).")
-                nodes.append(node)
+            nodes = self._chosen(ids)
             if not nodes:
                 raise DesignError("Choose what should be repeated first.", code="gen.needsSelection")
             self.elements.set_emphasis(nodes)

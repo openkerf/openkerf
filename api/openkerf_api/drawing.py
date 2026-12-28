@@ -1688,14 +1688,13 @@ class Drawing:
         working instead of stopping an accident. The list of which is which is in
         locking.py, in words.
         """
-        from .edits import _ids
+        from .edits import _ids, find_nodes
 
-        nodes = []
-        for node_id in _ids(element_ids):
-            node = self.elements.find_node(node_id)
+        ids = _ids(element_ids)
+        nodes = find_nodes(self.elements, ids)
+        for node_id, node in zip(ids, nodes):
             if node is None:
                 raise DesignError(f"Element {node_id} does not exist (any more).")
-            nodes.append(node)
         if protect is not None:
             from .locking import refuse_locked
 

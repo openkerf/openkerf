@@ -22,7 +22,7 @@ import json
 import shutil
 from pathlib import Path
 
-from .edits import DesignError, _finite, _positive
+from .edits import DesignError, _finite, _positive, find_nodes
 
 MAX_SHEETS = 20
 
@@ -481,12 +481,11 @@ class Sheets:
                 "That is the sheet you are already working on.", code="sheet.sameSheet"
             )
 
-        nodes = []
-        for element_id in ids or []:
-            node = self.kernel.elements.find_node(element_id)
+        ids = list(ids or [])
+        nodes = find_nodes(self.kernel.elements, ids)
+        for element_id, node in zip(ids, nodes):
             if node is None:
                 raise DesignError(f"Element {element_id} does not exist (any more).")
-            nodes.append(node)
         if not nodes:
             raise DesignError(
                 "Choose what should come along first.", code="sheet.nothingSelected"

@@ -8,6 +8,7 @@ instead the snapshot carries `units_per_mm` and the frontend applies a single
 scale transform. One multiplication, no parsing.
 """
 
+import hashlib
 import math
 import re
 
@@ -146,7 +147,7 @@ def _xy(point):
         return float(point.x), float(point.y)
 
 
-def _bridges_of(node, geometry) -> dict | None:
+def _bridges_of(node, geometry, total: float | None = None) -> dict | None:
     """
     The bridges (tabs) that keep this part attached to the sheet.
 
@@ -157,6 +158,8 @@ def _bridges_of(node, geometry) -> dict | None:
 
     `path` is the contour with the gaps cut out of it, and only when there are bridges: that
     is what the canvas strokes. See `bridges.py` for why it is not `final_geometry()`.
+
+    `total` is the path length for a caller that already has it.
     """
     from .bridges import TAB_TYPES, bridged_geometry, parse_positions, path_length
 
@@ -171,9 +174,8 @@ def _bridges_of(node, geometry) -> dict | None:
         # as a string; then it is not a length yet and there is nothing to show.
         length = 0.0
     positions = parse_positions(getattr(node, "mktabpositions", ""))
-    # `float()` around the length: `Geomstr.length` gives a numpy scalar, and that is not
-    # JSON serialisable — it took the whole snapshot down with it, not just this block.
-    total = float(path_length(geometry))
+    if total is None:
+        total = path_length(geometry)
     block = {
         "count": len(positions),
         "length_mm": length / UNITS_PER_MM,
@@ -370,6 +372,8 @@ class DesignReader:
         # A callable that hands back {operation-id: {grid_id, row, column, ...}}. Grid
         # operations are folded into one row in the UI.
         self.grid_operations = grid_operations or (lambda: {})
+        # The outlines of the last snapshot; see `_outline`.
+        self._outlines: dict[bytes, tuple[str | None, float]] = {}
 
     @property
     def elements(self):
@@ -424,11 +428,15 @@ class DesignReader:
         grids = self.grid_operations()
         element_ids = {}
         elements = []
+        # Filled beside the old one and swapped in whole: routes run in threads of their
+        # own, and what is no longer on the bed drops out by not being carried over.
+        outlines = {}
         for index, node in enumerate(self.elements.elems()):
-            entry = self._element(node, node.id or f"e{index}")
+            entry = self._element(node, node.id or f"e{index}", outlines)
             if entry is not None:
                 element_ids[id(node)] = entry["id"]
                 elements.append(entry)
+        self._outlines = outlines
 
         operations = []
         for index, op in enumerate(self.elements.ops()):
@@ -482,12 +490,11 @@ class DesignReader:
             return None
         return cell
 
-    def _element(self, node, element_id) -> dict | None:
-        # One `as_geometry()` for the whole element: the path data and the bridges both come
-        # out of it, and asking twice doubles the only measurable cost in the snapshot
-        # (0.019 ms per shape, so 4 ms over 200 shapes on a poll).
+    def _element(self, node, element_id, outlines=None) -> dict | None:
+        # One `as_geometry()` for the whole element: the path data and the bridges both
+        # come out of it.
         geometry = self._geometry(node)
-        path = self._path(geometry)
+        path, length = self._outline(geometry, {} if outlines is None else outlines)
         image = _image_of(node)
         # Images have no path; without this exception they fell out of the snapshot and were
         # invisible on the canvas.
@@ -514,7 +521,7 @@ class DesignReader:
             "line": _line_of(node),
             "effect": _effect_of(node),
             "pose": _pose_of(node),
-            "bridges": _bridges_of(node, geometry),
+            "bridges": _bridges_of(node, geometry, length),
             "stroke": _color(getattr(node, "stroke", None)),
             "fill": _color(getattr(node, "fill", None)),
             "bounds": _finite(getattr(node, "bounds", None)),
@@ -546,6 +553,30 @@ class DesignReader:
             # Images and text may have no vector form; they are skipped rather
             # than breaking the whole snapshot.
             return None
+
+    def _outline(self, geometry, outlines) -> tuple[str | None, float | None]:
+        """
+        The path data and the path length, worked out once per outline.
+
+        The interface asks for the whole design after every edit, and an edit changes few
+        shapes. The key is the geometry itself and not the node: a shape that changed in
+        any way has another key, so there is nothing to invalidate and nothing to forget
+        to invalidate.
+        """
+        if geometry is None:
+            return None, None
+        from .bridges import path_length
+
+        try:
+            segments = geometry.segments[: geometry.index]
+            key = hashlib.blake2b(segments.tobytes(), digest_size=16).digest()
+        except (AttributeError, TypeError, ValueError):
+            return self._path(geometry), None
+        known = self._outlines.get(key) or outlines.get(key)
+        if known is None:
+            known = (self._path(geometry), path_length(geometry))
+        outlines[key] = known
+        return known
 
     def _path(self, geometry) -> str | None:
         """SVG path data in native units."""

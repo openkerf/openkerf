@@ -133,6 +133,29 @@ def _subpath_count(node) -> int:
         return 0
 
 
+def find_nodes(elements, ids) -> list:
+    """
+    The node behind each id, in the order asked, `None` for an id nothing carries.
+
+    One walk through the tree for the whole selection. The engine's `find_node` walks it
+    again for every id, so an edit on a selection cost the square of the design: measured
+    on moving 800 shapes, 966,000 nodes visited and 0.25 of the 0.26 s. Like `find_node`,
+    the first node with an id is the one that has it.
+    """
+    ids = list(ids)
+    # Anything that is not a string is no id; an unhashable one may not break the lookup.
+    missing = {node_id for node_id in ids if isinstance(node_id, str)}
+    found = {}
+    if missing:
+        for node in elements.flat():
+            if node.id in missing:
+                found[node.id] = node
+                missing.discard(node.id)
+                if not missing:
+                    break
+    return [found.get(node_id) if isinstance(node_id, str) else None for node_id in ids]
+
+
 class DesignEditor:
     def __init__(self, kernel, runner: CommandRunner | None = None):
         self.kernel = kernel
@@ -143,13 +166,18 @@ class DesignEditor:
         return self.kernel.elements
 
     def _node(self, node_id: str):
-        node = self.elements.find_node(node_id)
-        if node is None:
-            raise DesignError(
-                f"Element {node_id} does not exist (any more). Refresh the design.",
-            code="edit.staleElement",
-            )
-        return node
+        return self._nodes([node_id])[0]
+
+    def _nodes(self, node_ids) -> list:
+        node_ids = list(node_ids)
+        nodes = find_nodes(self.elements, node_ids)
+        for node_id, node in zip(node_ids, nodes):
+            if node is None:
+                raise DesignError(
+                    f"Element {node_id} does not exist (any more). Refresh the design.",
+                    code="edit.staleElement",
+                )
+        return nodes
 
     def _target(self, element_ids, verb: str = "changed") -> list:
         """
@@ -163,7 +191,7 @@ class DesignEditor:
         # module, and a module-level import back would be a circle.
         from .locking import refuse_locked
 
-        nodes = [self._node(node_id) for node_id in _ids(element_ids)]
+        nodes = self._nodes(_ids(element_ids))
         refuse_locked(nodes, verb)
         self.elements.set_emphasis(nodes)
         return nodes
@@ -238,7 +266,7 @@ class DesignEditor:
         operations at once.
         """
         operation = self._operation(operation_id)
-        nodes = [self._node(node_id) for node_id in _ids(element_ids)]
+        nodes = self._nodes(_ids(element_ids))
 
         added, refused = 0, []
         with self.elements.undoscope("Assign to operation"):
@@ -275,7 +303,7 @@ class DesignEditor:
 
     def unassign(self, element_ids, operation_id: str) -> dict:
         operation = self._operation(operation_id)
-        targets = {id(self._node(node_id)) for node_id in _ids(element_ids)}
+        targets = {id(node) for node in self._nodes(_ids(element_ids))}
 
         removed = 0
         with self.elements.undoscope("Remove from operation"):
@@ -303,7 +331,7 @@ class DesignEditor:
         burn the whole path *and* its pieces, so the dead references go here.
         """
         ids = _ids(element_ids)
-        nodes = [self._node(node_id) for node_id in ids]
+        nodes = self._nodes(ids)
         splitsbaar = [node for node in nodes if _subpath_count(node) > 1]
         skipped = len(nodes) - len(splitsbaar)
         if not splitsbaar:
