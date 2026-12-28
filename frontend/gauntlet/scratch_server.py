@@ -62,6 +62,9 @@ def bootstrap(root, frontend=None, ruida_emulator=False):
     from meerk40t.fill import fills
     from meerk40t.image import imagetools
     modules = [basedevice, dummydevice, core, imagetools, vectrace, param_functions, fills, cag, hershey, svg_io]
+    # The burn order of the drawing, as our plugin does at `register`.
+    from openkerf_api.burn_order import install as keep_the_burn_order
+    keep_the_burn_order()
     peer = None
     if ruida_emulator:
         # Before any Ruida device exists: the engine's own session must never be made

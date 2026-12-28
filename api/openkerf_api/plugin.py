@@ -37,6 +37,12 @@ def plugin(kernel, lifecycle=None):
 
         repair_ruida_speed()
 
+        # Without this the same drawing burns in another order after every start; see
+        # `burn_order`.
+        from .burn_order import install as keep_the_burn_order
+
+        keep_the_burn_order()
+
         # Bridges have to survive a save and an open, and without these two lines they do
         # not. `core/svg_io.py:897` only `literal_eval`s an `mk*` attribute that is in this
         # registry; MeerK40t registers both of them in `main.py:258` — its own entry point,
