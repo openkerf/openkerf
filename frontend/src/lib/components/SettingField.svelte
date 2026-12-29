@@ -21,6 +21,7 @@
 			label={field.label}
 			value={text}
 			step={field.type === 'int' ? 1 : 0.1}
+			whole={field.type === 'int'}
 			onchange={(fresh) => (value = fresh)}
 		/>
 		{#if field.tip}

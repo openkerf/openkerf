@@ -359,12 +359,13 @@ The app is a fixed frame around a stage:
   Show outline, Stop, Pause or Resume, and the language picker;
 - the **action bar** (38px) with frequent verbs as ghost icon buttons in groups split by
   20px dividers;
-- the **tool rail** on the left (56px; 84px with a word under each icon below 1200px):
-  the modes group at the top, then the windows group pushed to the bottom below a
-  hairline divider;
+- the **tool rail** on the left (84px): the modes group at the top, then the windows
+  group, each with its name under the icon, pushed to the bottom below a hairline
+  divider. Windows that do not fit the height stand under *More*, the last ones first;
 - the **context panel** on the right (360px; `clamp(280px, 38vw, 324px)` on the tablet)
   with a real tablist (Edit · Layers · Burn). Prepare job lives only in the Burn tab, as
-  that tab's single primary;
+  that tab's single primary. An adjustment with a result on the bed, the material of the
+  sheet and the notifications are pages in this panel (see *Panel page*);
 - a colour strip and the **status bar** (28px) along the bottom.
 
 The bed sits in the middle, drawn to scale with rulers in mm.
@@ -379,8 +380,8 @@ workspace (860px) or a workshop (1120px), never wider than the viewport minus 48
 **Responsive behaviour.** Desktop is 1200px and up; below 1200px, or on a coarse pointer,
 is the tablet layout. On the tablet the top-bar labels collapse to icons except the ones
 that drive the machine (Stop, Pause, Resume keep their word; Show outline becomes Outline), the
-brand mark goes, the action bar wraps onto a second row instead of scrolling, the rail
-gets its words and 12px between targets, and the pointer readout leaves the status bar.
+brand mark goes, the action bar wraps onto a second row instead of scrolling, the rail's
+modes get their words too with 12px between targets, and the pointer readout leaves the status bar.
 Between 1200 and 1499px the wordmark hides and the material name truncates at 10ch. Below
 900px the status bar wraps rather than hiding a fact; below 880px the project menu moves
 into the rail's menu with its word and Saved becomes a mark (the name stays while it has
@@ -527,8 +528,9 @@ size.
   the row's hairline, inset 16px from the tab's edges. Focus ring sits inside.
 - **Tool rail:** 40px items at 6px corners in Muted Ink; hover Raised Grey with Ink. The
   active item gets the accent tint and a teal icon while its word stays Ink for contrast.
-  Disabled items are mixed toward the panel. On the tablet the rail is 84px wide with
-  76px items, a word under each icon and 12px between targets.
+  Disabled items are mixed toward the panel. The
+  windows are 76 × 46px with a word under the icon (58px when it takes two lines). On the
+  tablet the modes have a word too, and 12px stand between targets.
 - **Action bar:** groups of ghost icon buttons with 1px gaps, split by hairline dividers,
   and a selection summary in 12px Muted Ink that hides on the tablet.
 - **Top-bar chips:** the machine and material chips are borderless 40px targets with the
@@ -546,6 +548,41 @@ A Panel White window with 10px corners, Lift 2 and a scrim behind it, sized by i
 prop (s/m/l/xl). It has a header under a rule (12px × 16px) with a Title and an icon close
 button, a body that scrolls at 16px, and a footer under a rule holding the `.ask-actions`
 row. The footer is always visible however long the question is.
+
+Every window keeps the same rules, and `tests/windows.test.ts` walks all of them:
+- the focus starts in what says `data-focus`, else in the first field, else on the first
+  button, which in a question is the way out. When it closes the focus goes back to the
+  control that opened it;
+- at most one primary button, the last one in the footer. A button inside the body, such as
+  Search beside its field, is an ordinary one;
+- a window never lies on a window. A question that comes up over one takes its place.
+
+### Panel page
+`PanelPage.svelte`: a page over the tabs' content in the right panel, for something you set
+while you look at the bed. A header with a back arrow and a Title, content that scrolls, and
+for an adjustment a footer under a rule: one help line that says in words what the bed shows,
+or the refusal in its place, and then `.ask-actions` with Cancel and the primary (Apply, or
+Place for a new text).
+- The tabs stay in sight, and the page never lies over the bed.
+- Focus as in a dialog. Enter in a field applies. Escape closes the page and leaves the
+  selection. Another tab, another tool or the back arrow closes it as well, and none of them
+  applies.
+- Closing goes back to the tab it was opened from.
+- What takes effect at once (material, notifications) has no footer, only the way back.
+- One page at a time. The values you typed are there again when it opens again.
+
+### Picture on the bed (signature)
+What an adjustment will give, drawn on the bed before it is applied (`EditPreview.svelte`):
+a dashed Coolant Teal line of 5 by 3px over a thin solid one in the same colour, so that
+small letters stay letters. The shapes it takes the place of fade to 25%; the selection frame and
+handles go while it is there. It takes no pointer and is hidden from a screen reader, which
+gets the line in the footer.
+- It comes from the server, along the same code as the edit itself, and never from arithmetic
+  of the interface.
+- It is only a picture: it is not saved, not estimated and not burned, and it is not in undo.
+- It follows a value that has been still for 120ms. The last picture stays until the new one
+  is there; after 400ms the footer says "Working out the result…".
+- `tests/panel-page-live.test.ts` compares its coordinates with the shape after Apply.
 
 ### Fold
 `details.fold`: a CSS triangle marker on the left that turns 90° when open, sentence case,
@@ -618,8 +655,8 @@ One word for one thing, on every screen, in the handbook and in the refusals of 
 | where you draw | bed | bed |
 | the box in the machine | controller | besturing |
 | tracing the outline without burning | Show outline | Omtrek tonen |
-| to 0,0 of the bed | To the corner of the bed | Naar de hoek van het bed |
-| to the zero point of the work | To the zero point | Naar het nulpunt |
+| to 0,0 of the bed | Corner of the bed | Hoek van het bed |
+| to the zero point of the work | Zero point | Nulpunt |
 | moving the head step by step | move | verplaatsen |
 
 Where the material stands beside it, a material setting is a *setting* (*instelling*). A
@@ -661,6 +698,8 @@ Dutch is written as Dutch, not translated word for word.
 - **Do** give a control with its own height `min-height: max(<its own>, var(--target-min))`
   so it reaches 44px under 1200px or on a coarse pointer.
 - **Do** keep Stop and Pause labelled at every width.
+- **Do** make an adjustment with a result on the bed a panel page with a picture, not a
+  dialog over the bed.
 - **Do** pick a dialog width from `--dialog-s/m/l/xl` through the `size` prop.
 - **Do** pair every status colour with an icon or a word.
 
@@ -669,6 +708,8 @@ Dutch is written as Dutch, not translated word for word.
 - **Don't** lift, scale or shift anything on hover or focus.
 - **Don't** fade a disabled control with opacity. Drain it to Raised Grey and Muted Ink.
 - **Don't** show any machine state other than offline or unknown in grey.
+- **Don't** open a window on top of a window, or put a primary button in its body.
+- **Don't** let anything suggest that a picture on the bed will be burned before it is applied.
 - **Don't** let a dialog or anything else cover the stop button.
 - **Don't** run the kerf animation anywhere but the progress of a running job.
 - **Don't** put a coloured stripe on the side of a box; use a notice with its tint, edge

@@ -6,7 +6,7 @@
 	import Dialog from './Dialog.svelte';
 	import NameField from './NameField.svelte';
 	import Notice from './Notice.svelte';
-	import { t } from '$lib/i18n/index.svelte';
+	import { again, t } from '$lib/i18n/index.svelte';
 	import { cleanName, type ProjectsStore } from '$lib/projects.svelte';
 
 	let {
@@ -42,7 +42,7 @@
 
 <Dialog title={copy ? t('nameProject.copy.title') : t('nameProject.title')} bind:open size="s">
 	<div class="stack">
-		{#if projects.error}<Notice tone="danger" live>{projects.error}</Notice>{/if}
+		{#if projects.error}<Notice tone="danger" live>{again(projects.error)}</Notice>{/if}
 		<p>{copy ? t('nameProject.copy.body', { name: projects.shown }) : t('nameProject.body')}</p>
 		{#if ready}
 			<label class="field-label">

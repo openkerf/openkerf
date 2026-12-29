@@ -95,6 +95,8 @@ top of it; Dutch is the first. `frontend/src/lib/i18n/README.md` explains how to
 ## Where a new thing goes
 
 - a **value** you set and read back → the context panel on the right
+- an **adjustment with a result on the bed** (corners, offset, text) → a page in the context
+  panel (`PanelPage.svelte`), with the result as a picture on the bed until it is applied
 - a **verb on the selection** → the right-click menu (and a shortcut)
 - a **frequent verb** (align, group, mirror, undo) → also the action bar
 - a **mode** (what the next click does) → the tool rail

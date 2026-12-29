@@ -6,7 +6,7 @@
  * which is why every action here reports back through `onSwitched`.
  */
 
-import { apiError, t } from './i18n/core.ts';
+import { apiError, noAnswer, t } from './i18n/core.ts';
 
 export type Sheet = {
 	id: string;
@@ -78,7 +78,7 @@ export class SheetStore {
 			this.sheets = (await response.json()).sheets;
 			return true;
 		} catch (e) {
-			this.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			this.error = noAnswer(e);
 			return false;
 		} finally {
 			this.busy = false;

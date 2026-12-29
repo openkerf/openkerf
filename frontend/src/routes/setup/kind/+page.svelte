@@ -16,7 +16,7 @@
 	import Notice from '$components/Notice.svelte';
 	import EmptyState from '$components/EmptyState.svelte';
 	import { KINDS, kindOfMachine, type CatalogFamily, type ScanResult, type Finding } from '$lib/machines.svelte';
-	import { i18n, t, type MessageKey } from '$lib/i18n/index.svelte';
+	import { again, i18n, t, type MessageKey } from '$lib/i18n/index.svelte';
 	import { noteText } from '$lib/i18n/core.ts';
 	import { createStore } from '$lib/setup.svelte';
 
@@ -141,7 +141,7 @@
 <svelte:head><title>{t('setup.head.kind')}</title></svelte:head>
 
 <section class="setup">
-	{#if store.error}<Notice tone="danger" live>{store.error}</Notice>{/if}
+	{#if store.error}<Notice tone="danger" live>{again(store.error)}</Notice>{/if}
 
 	<h1 class="title">{t('setup.whatKind')}</h1>
 	<p>{t('setup.whatKind.body')}</p>

@@ -45,18 +45,18 @@ The rail on the left holds eight tools; one is active at a time.
 | **Line** | The first click sets the start, the second the end. The line follows the pointer in between. |
 | **Point: one spot, for a Dots layer** | One click, one spot, and no size to give it. It lands in a **Dots** layer — the only kind that burns a point — and the tool stays in hand, because points are placed in rows for perforating or for drill marks. Escape or the Select tool ends it. |
 | **Pen: click for a corner, drag for a curve, Enter to finish** | Click for a corner, press and pull for a curve. Enter or a double-click finishes it open; clicking back on the first point closes it; Escape cancels the line. |
-| **Text** | Click the bed and the **Place text** window opens, with the text itself, **Height (mm)**, **Letter spacing** and **Alignment**. |
+| **Text** | Click the bed and the page **Place text** opens in the panel, with the text itself, **Height (mm)**, **Letter spacing** and **Alignment**. The bed shows the text while you type. |
 | **Measure** | Two clicks; the distance in millimetres stays on the bed until you start again. |
 
-At the foot of the rail, below a line, sit **Place image** and the buttons that open a
-window of their own: **Generators: repeats, boxes, codes and more**, **Search
-clipart in public collections**, **Series: one design with different text on each copy**, **Test
-grid** and the material library. The tools at the top are modes — what the next click on
+At the foot of the rail, below a line, stand the buttons that open a window, each with its
+name under it: **Material**, **Test grid**, **On the machine** (with a Ruida), **Image**,
+**Generators**, **Clipart** and **Series**. When the window is too low for all of them, the last
+ones go under **More**. The tools at the top are modes — what the next click on
 the bed does, with the chosen one tinted; the buttons at the foot open something and leave
 the mode as it was.
 
-On a tablet the rail keeps **Select** and **Rectangle** at the top and **Material** and
-**Test grid** at the foot, each with its word under it. Everything else is under
+On a tablet the rail keeps **Select** and **Rectangle** at the top and **Material**,
+**Test grid** and, with a Ruida, **On the machine** at the foot, each with its word under it. Everything else is under
 **More**: the other tools (with a tick on the one in hand), **Place image**,
 **Generators**, **Search clipart** and **Series**, and a **File** group with **Add a
 design…** and **Export** — below 880 px wide the whole project menu. It is the same menu as
@@ -70,6 +70,9 @@ button is dimmed and its tooltip reads, for example, "Rectangle: enter the acces
 code first".
 
 ## Selecting: an outline is a line, not a surface
+
+**Double-click a text** to change it. Anywhere on the text will do, between the lines of a
+letter as well; see [Text](shapes-and-generators.md#text).
 
 This is the part that surprises people who come from a drawing program.
 
@@ -241,20 +244,19 @@ second pass scorches the edge, on thick material it simply costs the time. They 
 themselves — an SVG exported twice, a paste that landed back where it came from, an import on
 top of work that was already there, a generator run twice with the same numbers.
 
-**Remove duplicates…** looks for them. It is in the right-click menu on a shape (then it
+**Remove duplicates** takes them away. It is in the right-click menu on a shape (then it
 searches the selection) and in the right-click menu on the empty bed (then it searches the
-whole sheet). It opens **Shapes on top of each other** with the count first:
+whole sheet). It does so at once, and a message over the bed says how many went, with
+**Undo** beside it:
 
-> 3 shapes lie on top of another one, in 2 places. The oldest one stays in each place.
+> 3 duplicates removed.
 
-![The window "Shapes on top of each other": the sentence counting three shapes in two
-places, the line about a duplicate burning twice, and the buttons Cancel and Remove
-3.](images/32-duplicates.png)
+![The bed after Remove duplicates: a rectangle and a circle left, both selected, and over the top of the bed a green message "3 duplicates removed." with the links Undo and Close. The panel on the right reads "2 shapes".](images/32-duplicates.png)
 
-Looking and removing are two steps on purpose, because removing changes nothing you can see:
-the drawing looks identical afterwards, so the number in the question and the number in the
-note ("3 duplicates removed.") are the only evidence you get. With nothing to remove it says
-so — "No shapes lie on top of each other." — and offers no button.
+The drawing looks identical afterwards, so that number is the evidence you get. What stayed is
+selected, which shows you where the duplicates were. One **Undo** brings all of them back.
+With nothing to remove it says "No shapes lie on top of each other.", and when the ones on top
+are locked: "The shapes on top of each other are locked, so they stay."
 
 What counts as the same shape is what the laser cannot tell apart: the same kind of shape,
 and the same points rounded to a tenth of a millimetre. That tolerance is a decision —
@@ -262,7 +264,7 @@ exports round differently, and two outlines 0.02 mm apart are one line as far as
 kerf is concerned. The layer and the colour are deliberately *not* part of the comparison:
 two identical outlines in two layers burn twice, which is exactly the mistake being looked
 for. Shapes without an outline to compare (an image, a group) are counted as not compared and
-the dialog says how many.
+the message says how many.
 
 The shape that was there first stays, which in a drawing means the one you had before the
 import laid a copy on top of it. A locked shape always stays, whatever its place in the
@@ -410,12 +412,14 @@ them — and it is what **Make a stencil…** does to any shape.
 Select the shape — or all the shapes, if the design is drawn as separate outlines nested in
 one another — and take **Make a stencil…** from the right-click menu. The whole selection is
 looked at together, because whether a ring is one path with two contours or two shapes drawn
-inside one another is a drawing decision and not a stencil one. The window says what it found
-before you set anything, because the numbers only mean something together:
+inside one another is a drawing decision and not a stencil one. It opens a page in the panel,
+and the bed shows the cut with its bridges while you set the numbers. The page says what it found:
 
-> 4 islands would fall out. 8 bridges go in. The shortest bridge is 3.6 mm long.
+> 4 islands would fall out. 8 bridges go in.
 
-![The word OpenKerf on the bed as outlined lettering, cut as a stencil: the counter of the O, of the p and of both e's each hang on two bridges. Each bridge is a break in the inner line, a break in the outer line at the same place, and two short cuts across the letter's stroke joining their ends, so the bridge stands out as a little tongue of material. The n, K, r and f are untouched, because nothing in them would fall out.](images/45-stencil.png)
+> The shortest bridge is 3.6 mm long.
+
+![The word OpenKerf on the bed with the page Make a stencil open in the panel on the right. The page has Bridge width (mm) at 3 and Bridges per island at 2, the line "The shortest bridge is 3.6 mm long.", and at its foot "4 islands would fall out." and "8 bridges go in." with Cancel and Apply. On the bed the result is drawn over the letters as a dashed line in the accent colour: the inside of the O, of the p and of both e's each hang on two bridges, where the inner and the outer line are broken at the same place and two short cuts join their ends. The n, K, r and f are untouched, because nothing in them would fall out.](images/45-stencil.png)
 
 Two settings, and both are worth understanding rather than accepting:
 
@@ -425,7 +429,7 @@ Two settings, and both are worth understanding rather than accepting:
 
 The crossing figure beside them is the one that decides whether the width is sane. On 60 mm
 Arial lettering the stroke of an **O** is 3.6 mm, so a 3 mm bridge is very nearly the whole
-thickness of the letter — and the window says so: *The bridge is wider than the gap, so it
+thickness of the letter — and the page says so: *The bridge is wider than the gap, so it
 will look like a solid block.*
 
 **What a bridge is here, and why it is four cuts.** A gap in the island's own outline would
@@ -457,8 +461,8 @@ millimetre and a half from the end of one contour therefore spills onto the next
 a word the next contour is the next letter: the crossing cut is then drawn across the word
 and a nick is taken out of a letter that was never part of the bridge. So a bridge keeps one
 bridge width clear of both ends of its contour, and a counter smaller than about two bridge
-widths has nowhere to put one. When that happens the window says it, because it is the one
-fault here that cannot be seen on the drawing — the shape looks finished and the island
+widths has nowhere to put one. When that happens the page says it, because it is the one
+fault here that is easy to miss on the drawing — the shape looks finished and the island
 still drops out:
 
 > One island is too small for this bridge width and will fall out. Try a narrower
@@ -477,8 +481,8 @@ still drops out:
 - Too much bridge for the contour is refused with the arithmetic, exactly as it is for
   ordinary bridges.
 
-**Nothing has been cut out of cardboard yet.** The geometry is exact and the window says so
-too: 3 mm is a starting point, not a measurement. How narrow a bridge may be before it tears
+**Nothing has been cut out of cardboard yet.** The geometry is exact, but
+3 mm is a starting point, not a measurement. How narrow a bridge may be before it tears
 under a spray can is a thing you find on a scrap.
 
 ## Snapping, and what Alt does to it
@@ -514,7 +518,7 @@ view.
 A right-click on a shape is about that shape; a right-click on empty bed is about the view and the whole design. It
 gives, in this order: **Paste here** ("The top left corner lands where you clicked"), **Select all** and **Deselect**;
 then, under the heading **View**, the four zoom states — **Show everything**, **Show the selection**, **Show the whole
-bed** and **100 % (actual size)**; then two switches, **Snap** and **Show layer numbers**; then **Remove duplicates…**,
+bed** and **100 % (actual size)**; then two switches, **Snap** and **Show layer numbers**; then **Remove duplicates**,
 which searches the whole sheet (see [Shapes lying on top of each other](#shapes-lying-on-top-of-each-other)); and at the
 bottom **Move design to bed**, which pulls the whole design back inside the bed, "Also what lies off screen, where you
 cannot click it". That last one is the only way to reach a shape you have dragged out of sight and can no longer click.
@@ -610,12 +614,17 @@ layers of the sheet you were on — their kind, colour, name, speed, power and p
 empty, so the next import onto it lands in the layers you already set up. It takes that
 sheet's material and thickness as well: the next sheet is usually the next piece of the same material; change it in the sheet's editor if it is not.
 
+With more than one sheet, the right-click menu on a shape has **Move to another sheet**. A
+shape you move, or copy and paste there, burns as it did: it comes in all its layers, with
+their kind, speed, power and passes. A layer that is the same on that sheet takes it;
+otherwise the layer comes along. A shape in no layer stays in none.
+
 Click the tab you are already on and a small editor opens under it, with:
 
 - **Name**
 - **Width** and **Height** in millimetres
 - **Material** — the button shows the material and thickness of this sheet, or "not
-  entered". It opens the same material window as the chip in the top bar; the choice is
+  entered". It opens the same material page as the chip in the top bar; the choice is
   made in one place only.
 - **Remove sheet**, and **Done** to close the editor.
 

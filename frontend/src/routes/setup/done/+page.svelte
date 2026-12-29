@@ -16,7 +16,7 @@
 	import StarterOffer from '$components/StarterOffer.svelte';
 	import Notice from '$components/Notice.svelte';
 	import Why from '$components/Why.svelte';
-	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { again, i18n, t } from '$lib/i18n/index.svelte';
 	import { createStore } from '$lib/setup.svelte';
 	import { needsAddress } from '$lib/machines.svelte';
 	import { SheetStore } from '$lib/sheets.svelte';
@@ -152,7 +152,7 @@
 						{t('setup.sheetToBed')}
 					</button>
 				</div>
-				{#if sheets.error}<Notice tone="danger" live>{sheets.error}</Notice>{/if}
+				{#if sheets.error}<Notice tone="danger" live>{again(sheets.error)}</Notice>{/if}
 			</div>
 		{:else if sheetAnswer === 'adjusted' && sheets.active}
 			<div class="after">

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from '$lib/i18n/index.svelte';
+	import { again, t } from '$lib/i18n/index.svelte';
 	import Dialog from './Dialog.svelte';
 	import Notice from './Notice.svelte';
 	import type { CameraStore } from '$lib/camera.svelte';
@@ -29,6 +29,9 @@
 	// camera sees it, not in the already straightened one.
 	$effect(() => {
 		if (!open) {
+			// Every way out but Save gives the straightened image back, Escape and a click
+			// beside the window too.
+			if (ready) void camera.setCorrected(Boolean(camera.state.calibrated));
 			ready = false;
 			return;
 		}
@@ -73,18 +76,13 @@
 		}
 	}
 
-	async function cancel() {
-		// Back to how it was: the corrected image if there is a calibration.
-		await camera.setCorrected(Boolean(camera.state.calibrated));
-		open = false;
-	}
 </script>
 
 <Dialog title={t('calibrate.title')} bind:open size="l">
 	<p class="help lead">{t('calibrate.lead')}</p>
 
 	{#if camera.error}
-		<div class="error"><Notice tone="danger" live>{camera.error}</Notice></div>
+		<div class="error"><Notice tone="danger" live>{again(camera.error)}</Notice></div>
 	{/if}
 
 	<!-- Which camera. Only with more than one, because a choice of one is not a choice.
@@ -157,7 +155,7 @@
 	</div>
 
 	{#snippet footer()}
-		<button class="btn" onclick={cancel}>{t('common.cancel')}</button>
+		<button class="btn" onclick={() => (open = false)}>{t('common.cancel')}</button>
 		<button class="btn" onclick={() => camera.resetCalibration()}>{t('calibrate.clear')}</button>
 		<button class="btn primary" disabled={camera.busy} title={camera.busy ? t('reason.busy') : undefined} onclick={save}>{t('common.save')}</button>
 	{/snippet}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import {
 		phaseBody,
 		phaseTitle,
@@ -7,6 +7,7 @@
 		jobBusy,
 		jobPhase,
 		headIsHeld,
+		panelJob,
 		isStalled,
 		pastEstimate,
 		progressFromEstimate,
@@ -20,12 +21,13 @@
 		type Job
 	} from '$lib/api';
 	import { screen } from '$lib/screen.svelte';
-	import { i18n, t, type MessageKey } from '$lib/i18n/index.svelte';
+	import { again, i18n, keep, t, type MessageKey } from '$lib/i18n/index.svelte';
 	import { noteText, type Note } from '$lib/i18n/core.ts';
 	import { isGridLayer, layerLabel } from '$lib/layers';
 	import type { Controller, Position } from '$lib/control.svelte';
 	import type { SeriesStore } from '$lib/series.svelte';
 	import { connection } from '$lib/connection.svelte';
+	import { gridRun } from '$lib/gridrun.svelte';
 	import { shown } from '$lib/shown.svelte';
 	import { inkOn, layerNumber, type Design } from '$lib/design.svelte';
 	import JobPreview from './JobPreview.svelte';
@@ -306,7 +308,7 @@
 	function disarm() {
 		if (!preflight) return;
 		preflight = false;
-		changedSince = t('job.changedSince');
+		changedSince = keep(() => t('job.changedSince'));
 	}
 	$effect(() => {
 		void shown.work;
@@ -649,7 +651,7 @@
 	}
 
 	async function confirmStart() {
-		if (!actions?.start || blocked || seriesRunning || device?.connection?.state === 'disconnected') return;
+		if (!actions?.start || blocked || seriesRunning || gridOff || device?.connection?.state === 'disconnected') return;
 		if (await control.start(preparedWork)) preflight = false;
 		else if (control.changed) {
 			// Said here, where the next press is, and not in the message that lies over it.
@@ -704,6 +706,34 @@
 	let empty = $derived(nothingBurns);
 
 	/**
+	 * A test grid on its way (`$lib/gridrun.svelte`): the window that drew it leads here,
+	 * because this is the one place a job starts. The check opens by itself, as soon as it
+	 * is about what is on the bed now; that press was the first of the two.
+	 */
+	$effect(() => {
+		if (!gridRun.asked || !designLoaded || empty || busyWithWork) return;
+		if (reading || !overview || preparedWork !== shown.work) return;
+		untrack(() => {
+			gridRun.asked = false;
+			arm();
+			toGrid();
+		});
+	});
+	/**
+	 * The focus goes to the check and not to *Start now*: Enter would burn. The window it
+	 * came from, or the button that left the other shapes out, is gone by then.
+	 */
+	let gridPlace = $state<HTMLElement | null>(null);
+	async function toGrid() {
+		await tick();
+		gridPlace?.focus();
+	}
+	/** A grid that runs off the bed misses squares, and then the whole board says nothing. */
+	let gridOff = $derived(
+		gridRun.id !== null && gridRun.phase === 'check' && (bounds?.outside_bed ?? 0) > 0
+	);
+
+	/**
 	 * The phase, from one source (`jobPhase` in `$lib/api.ts`).
 	 *
 	 * Before this, this panel read `job.running` and the top bar read the machine
@@ -714,6 +744,8 @@
 	 */
 	let phase = $derived(jobPhase(device, job, empty));
 	let busyWithWork = $derived(jobBusy(phase));
+	/** Burning or paused, and not ours: the panel of the machine started it. */
+	let fromPanel = $derived(panelJob(device, job) !== null);
 	let machineOpen = $state(false);
 	$effect(() => {
 		if (busyWithWork) machineOpen = false;
@@ -915,6 +947,14 @@
 		uploaded = null;
 		uploadOpen = true;
 	}
+	let sendOff = $derived(
+		uploadOff ??
+			(control.busy !== null
+				? t('reason.busy')
+				: uploadName === ''
+					? t('reason.needsName')
+					: undefined)
+	);
 	async function sendToMachine() {
 		// The name that comes back, not the one that went in: the machine's copy of the
 		// rule is the one that counts, and reporting our own would be a screen agreeing
@@ -923,6 +963,15 @@
 		uploaded = result?.name ?? null;
 	}
 </script>
+
+{#snippet putBack()}
+	{#if gridRun.leftOut.length}
+		<p class="flat">
+			{t('job.grid.leftOut')}
+			<button class="link" onclick={() => gridRun.putBack()}>{t('job.grid.putBack')}</button>
+		</p>
+	{/if}
+{/snippet}
 
 <div class="section">
 	<!-- The heading said "Controls", and that is true: these are controls. But it
@@ -967,6 +1016,15 @@
 		</div>
 	{/if}
 
+	{#if gridRun.id !== null && gridRun.phase === 'burned'}
+		<!-- It is through: back to where the grid came from, for the photo. -->
+		<Notice tone="ok" live>
+			<p class="grid-line">{t('job.grid.burned', { name: gridRun.name })}</p>
+			{@render putBack()}
+			<button class="btn primary" onclick={() => gridRun.read()}>{t('job.grid.read')}</button>
+		</Notice>
+	{/if}
+
 	{#if !busyWithWork && phase !== 'done'}
 		<!--
 			The preparation is always there, not only after a click.
@@ -980,6 +1038,25 @@
 			"Start now" fires — and nothing disappears from view on that first tap.
 		-->
 		<div class="preflight" class:none={empty}>
+			{#if !empty && gridRun.id !== null && gridRun.phase === 'check'}
+				<div class="grid-check" tabindex="-1" bind:this={gridPlace}>
+					<Notice tone="info">
+						<p class="flat">{t('job.grid.check', { name: gridRun.name })}</p>
+						{@render putBack()}
+					</Notice>
+					{#if gridRun.others.shapes}
+						<Notice tone="warn" live>
+							<p class="grid-line">{t('job.grid.others', { n: gridRun.others.shapes })}</p>
+							{#if gridRun.others.layers.length}
+								<button class="btn" onclick={() => gridRun.leaveOut()}>{t('job.grid.only')}</button>
+							{/if}
+						</Notice>
+					{/if}
+				</div>
+				{#if gridOff}
+					<Notice tone="danger" live>{t('grid.block.outsideBed', { n: bounds?.outside_bed ?? 0 })}</Notice>
+				{/if}
+			{/if}
 			{#if !empty}
 				<!-- *What* is being burned, first. Always a line, even without material:
 				     saying nothing reads as "not needed", and then you run a birch preset on
@@ -1089,7 +1166,7 @@
 						</div>
 					{/if}
 					{#if changedSince && !preflight}
-						<Notice tone="warn" live>{changedSince}</Notice>
+						<Notice tone="warn" live>{again(changedSince)}</Notice>
 					{/if}
 					<div class="pf-actions">
 					{#if preflight}
@@ -1099,11 +1176,13 @@
 						<button
 							class="btn primary big"
 							onclick={confirmStart}
-							disabled={!actions?.start || blocked || catchingUp || seriesRunning || device?.connection?.state === 'disconnected'}
+							disabled={!actions?.start || blocked || catchingUp || seriesRunning || gridOff || device?.connection?.state === 'disconnected'}
 							title={device?.connection?.state === 'disconnected' ? t('job.notResponding') : seriesRunning
 								? t('api.series.runGoing')
 								: connection.online
-									? undefined
+									? gridOff
+										? t('job.grid.off')
+										: undefined
 									: blockedReason}
 						>
 							{control.busy === 'start' ? t('job.starting') : t('job.startNow')}
@@ -1113,8 +1192,10 @@
 						     primary on this tab — and beside it, quiet, the arrow with the other
 						     thing you can do with a ready job: send it to the machine's memory. -->
 						<div class="pf-split">
+							<!-- With a burned grid waiting, reading it is the one thing to do here. -->
 							<button
-								class="btn primary big"
+								class="btn big"
+								class:primary={gridRun.phase !== 'burned'}
 								disabled={!actions?.start || blocked || seriesRunning}
 								aria-busy={estimating}
 								title={seriesRunning ? t('api.series.runGoing') : blockedReason}
@@ -1260,6 +1341,8 @@
 				{/if}
 				{#if job}
 					<span class="current-job mono" title={job.label}>{job.label}</span>
+				{:else if fromPanel}
+					<span class="current-job whole">{t('job.fromPanel')}</span>
 				{/if}
 			</div>
 
@@ -1302,7 +1385,10 @@
 					title={!connection.online
 						? `${t('transport.noServer')} ${t('transport.noServer.stop')}`
 						: `${blockedReason ?? t('job.stop.now')} · ${STOP_KEY}\n${t('job.keysHere')}`}
-					onclick={() => control.stop()}
+					onclick={() => {
+						gridRun.stopped();
+						control.stop();
+					}}
 				>
 					<!-- One key, not two glued together. -->
 					{connection.online ? t('transport.stop') : t('transport.stop.onMachine')}
@@ -1333,6 +1419,7 @@
 				<p class="help">{t('job.lastKnown.ago', { ago: i18n.ago(heardAt) })}</p>
 			{/if}
 			<p class="help">{phaseBody(phase)}</p>
+			{#if fromPanel}<p class="help">{t('job.fromPanel.body')}</p>{/if}
 			<!-- Where there is no pointer the tooltips cannot be read, and the part only
 			     they carry — the keys stop working outside this window — is the part you
 			     discover at the wrong moment. -->
@@ -1426,19 +1513,45 @@
 				</button>
 			</div>
 
-			<!-- To a point instead of in a direction (gap J6). -->
+			<!-- To a point instead of in a direction (gap J6). The two fixed places stand
+			     side by side under one heading, each with its own numbers: they move the
+			     head to two different spots, and read as one word they were mixed up. -->
 			{#if control.capabilities?.motion?.move}
+				<p class="label-section">{t('job.headTo')}</p>
+				<div class="places">
+					<div>
+						<button
+							class="btn mini"
+							aria-describedby="place-corner"
+							disabled={movingOff}
+							title={movingBlocked ?? t('job.toOrigin.title')}
+							onclick={() => control.moveTo(0, 0)}>{t('job.toOrigin')}</button
+						>
+						<span class="help mono" id="place-corner">{size(0)},&#8239;{size(0)} mm</span>
+					</div>
+					<div>
+						<button
+							class="btn mini"
+							aria-describedby="place-zero"
+							disabled={movingOff || !control.origin}
+							title={movingBlocked ??
+								(control.origin ? t('job.origin.goTitle') : t('job.toZero.none'))}
+							onclick={() =>
+								control.origin && control.moveTo(control.origin.x_mm, control.origin.y_mm)}
+							>{t('job.toZero')}</button
+						>
+						{#if control.origin}
+							<span class="help mono" id="place-zero"
+								>{size(control.origin.x_mm)},&#8239;{size(control.origin.y_mm)} mm</span
+							>
+						{:else}
+							<span class="help" id="place-zero">{t('job.toZero.off')}</span>
+						{/if}
+					</div>
+				</div>
 				<details class="fold machine-group points">
 					<summary>{t('job.toPoint')}<span class="group-value mono">{posities.length}</span></summary>
 					<div class="puntrij">
-						<button
-							class="btn mini"
-							disabled={movingOff}
-							title={movingBlocked ?? t('job.toOrigin.title')}
-							onclick={() => control.moveTo(0, 0)}
-						>
-							{t('job.toOrigin')}
-						</button>
 						{#each posities as place (place.name)}
 							<span class="place">
 								<button
@@ -1528,15 +1641,6 @@
 							{control.origin ? t('job.origin.reset') : t('job.origin.set')}
 						</button>
 						{#if control.origin}
-							<button
-								class="btn mini"
-								disabled={movingOff}
-								title={movingBlocked ?? t('job.origin.goTitle')}
-								onclick={() =>
-									control.origin && control.moveTo(control.origin.x_mm, control.origin.y_mm)}
-							>
-								{t('job.toZero')}
-							</button>
 							<button
 								class="btn mini"
 								title={t('job.origin.clearTitle')}
@@ -1728,28 +1832,33 @@
 				value={fieldText}
 				disabled={Boolean(uploadOff)}
 				title={uploadOff ?? t('job.upload.name')}
+				aria-describedby="upload-limit"
 				oninput={nameTyped}
 				oncompositionend={nameTyped}
+				onkeydown={(e) => {
+					if (e.key === 'Enter' && !e.isComposing && !sendOff) sendToMachine();
+				}}
 			/>
 		</label>
-		<button
-			class="btn primary"
-			disabled={Boolean(uploadOff) || control.busy !== null || uploadName === ''}
-			title={uploadOff ??
-				(control.busy !== null
-					? t('reason.busy')
-					: uploadName === ''
-						? t('reason.needsName')
-						: t('job.upload.why'))}
-			onclick={sendToMachine}
-		>
-			{control.busy === 'upload' ? t('job.upload.sending') : t('job.upload.send')}
-		</button>
+		<p class="help" id="upload-limit">{t('job.upload.limit')}</p>
 	</div>
 	{#if uploaded}
 		<!-- `role="status"`: the answer to something that went well. -->
 		<Notice tone="ok" live>{t('job.upload.done', { name: uploaded })}</Notice>
 	{/if}
+	{#snippet footer()}
+		<button class="btn" onclick={() => (uploadOpen = false)}
+			>{uploaded ? t('common.close') : t('common.cancel')}</button
+		>
+		<button
+			class="btn primary"
+			disabled={Boolean(sendOff)}
+			title={sendOff ?? t('job.upload.why')}
+			onclick={sendToMachine}
+		>
+			{control.busy === 'upload' ? t('job.upload.sending') : t('job.upload.send')}
+		</button>
+	{/snippet}
 </Dialog>
 
 <style>
@@ -1761,6 +1870,9 @@
 	.section > :global(.notice) {
 		margin-bottom: var(--space-3);
 	}
+	.grid-line { margin: 0 0 var(--space-2); }
+	.flat { margin: 0; }
+	.grid-check { display: grid; gap: var(--space-2); outline: none; }
 	.dialog-text {
 		margin: 0 0 var(--space-4);
 		font-size: var(--text-sm);
@@ -2045,6 +2157,8 @@
 		font-size: var(--text-xs);
 		color: var(--text-2);
 	}
+	/* Not a file name but a sentence of ours: on a second line rather than cut off. */
+	.current-job.whole { white-space: normal; }
 	.now-bar {
 		height: 8px;
 		border-radius: var(--radius-dot);
@@ -2210,6 +2324,17 @@
 		gap: var(--space-2);
 		margin: var(--space-2) 0;
 	}
+	/* The name on the button, where it is under it: two places, read apart before one is
+	   pressed. */
+	.places {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: var(--space-2);
+		margin: var(--space-2) 0;
+	}
+	.places > div { display: grid; gap: var(--space-1); justify-items: center; }
+	.places .btn { width: 100%; padding-inline: var(--space-2); }
+	.places .help { margin: 0; }
 	/* Name and cross are one thing with two targets, joined by a hairline. */
 	.place {
 		display: inline-flex;
@@ -2294,15 +2419,15 @@
 
 	/* ── Sending it to the machine ─────────────────────────────────────────── */
 	.pf-uploadrow {
-		display: flex;
-		align-items: flex-end;
-		gap: var(--space-2);
+		display: grid;
+		justify-items: start;
+		gap: var(--space-1);
 		margin: var(--space-3) 0;
 	}
 	/* The eight characters as the machine writes them: a fixed pitch, spaced out. The
 	   capitals themselves are a `style:` on the field — shown, not stored. */
 	.pf-uploadrow input {
-		width: 11ch;
+		width: 16ch;
 		font-family: var(--font-mono);
 		letter-spacing: 0.08em;
 	}

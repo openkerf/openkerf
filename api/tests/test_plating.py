@@ -240,6 +240,25 @@ def test_a_whole_tag_goes_and_not_only_its_name(client):
     assert len(client.get("/api/design").json()["elements"]) == 14
 
 
+def test_a_tag_with_a_hatch_stays_one_group_and_every_copy_gets_the_hatch(kernel, client):
+    """The outline in its hatch counted as loose, so the first tag got a group round its group."""
+    a_plate(client)
+    a_list(client, NAMES[:4])
+    outline, _name = a_tag(client, width=100, height=60)
+    hatched = client.post("/api/design/effect", json={"ids": [outline], "effect": "hatch"})
+    assert hatched.status_code < 300, hatched.text
+
+    client.post("/api/series/plate", json={"gap_mm": 5, "margin_mm": 10})
+
+    design = client.get("/api/design").json()
+    groups = [element["group_id"] for element in design["elements"]]
+    assert sorted(map(groups.count, set(groups))) == [2, 2, 2, 2]
+    tree = [node.type for node in kernel.elements.elems_nodes()]
+    assert (tree.count("group"), tree.count("effect hatch")) == (4, 4)
+    (layer,) = (one for one in design["operations"] if one["label"] == "Hatch")
+    assert len(layer["element_ids"]) == 4
+
+
 def test_filling_moves_the_piece_into_the_corner_of_its_margin(client):
     """
     A grid grows to the right and downwards, so a piece drawn in the middle of the plate

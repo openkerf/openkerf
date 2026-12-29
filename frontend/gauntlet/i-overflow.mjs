@@ -89,7 +89,7 @@ async function open(path) {
  * Open the material library, which is where the offer of starting settings lives.
  *
  * It is a window, so it needs a hand like Series does. Worth its own screen because
- * this round put two new things in it — the offer at the top and the ⋯ on every
+ * this round put two new things in it — the offer (behind *More* now) and the ⋯ on every
  * material row — and because the offer's sentences are the longest in the app: they
  * name a machine, a wattage and a licence in one line.
  */
@@ -106,6 +106,9 @@ async function openLibrary(page) {
 	// the buttons inside the fieldset *write* the machine's kind and wattage, and the
 	// primary one opens the test-grid window. Neither belongs in a measurement that may
 	// be pointed at somebody's real library.
+	await page.locator('[role=dialog] .bar button[aria-haspopup=menu]').click().catch(() => {});
+	await page.locator('[role=menuitem]').first().click().catch(() => {});
+	await page.waitForTimeout(500);
 	const look = page.locator('section.offer > .buttons > button.btn:not(.primary)').first();
 	if (await look.count()) {
 		await look.click().catch(() => {});

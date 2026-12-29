@@ -1,16 +1,26 @@
 # Shapes, text, images and generators
 
-Editing existing text opens Edit text; creating text opens Place text. The stencil window reports the preview result once, with general instructions under How stencils work. When bridges can be created, it reminds you to test their width on scrap material.
-
 The drawing tools on the left give you a rectangle, a circle, a line and a pen path with curves in it. Everything else that puts geometry on the bed is on this page: text, images, clipart from public collections, and the eight generators that compute a shape out of a handful of numbers.
 
 The second half covers what you do to geometry once it is there — combining, offsetting, splitting, rounding corners, filling, hatching and nesting. Those all live in the right-click menu on a shape, so they read as one set.
 
+## Looking before you apply
+
+**Corners**, **Offset**, **Make a stencil** and text are pages in the panel on the right, beside the bed. While you set the numbers, the bed shows the result as a dashed line and the shape it replaces stands faded under it. The line above the buttons says the same in words, for example `3 shapes get round corners of 5 mm.`
+
+That line on the bed is a picture and nothing more. It is not in your project, not in the time and not in the job until you press **Apply** (or **Place** for a new text), and one undo takes it back after that.
+
+- Enter in a field applies.
+- **Cancel**, the back arrow, Escape, another tab and another tool all close the page and change nothing. The numbers you typed are there again the next time.
+- Select another shape while the page is open and the picture moves to that one. With nothing selected **Apply** is off and the line reads `Select a shape first`.
+- When a selected shape cannot be changed it stays as it is, and the page names it with the reason before you apply.
+- A large selection can take a moment: the last picture stays, with `Working out the result…` under it.
+
 ## Text
 
-Pick **Text** in the tool rail and click the bed. The window **Place text** opens, and where you clicked is where the text lands.
+Pick **Text** in the tool rail and click the bed. The page **Place text** opens in the panel, and where you clicked is where the text lands. A small cross marks the spot, and you can type at once. Click somewhere else to move it there.
 
-![The Place text window over the bed: a Text field reading "Made on the 5030", a Height (mm) field set to 10 and a Letter spacing field set to 1, an Alignment menu on Left, and below them a font list headed "Font (186 available)" with a search box. Default is picked; the rows below it — Academy Engraved LET, Andale Mono, Apple Braille — each show "Made on the 5030" on the right in that font. At the bottom a link "Add a font" and the buttons Cancel and Place.](images/20-text.png)
+![The page Place text in the panel on the right, with an arrow back beside its title: the field Text reading "Made on the 5030", Height (mm) 10, Letter spacing 1, Alignment on Left and a closed fold "Font: Default". On the bed the same words stand in the accent colour, larger than the lettering that is already there. At the foot of the page “Made on the 5030” comes at X 270.7 and Y 182.8 mm., with Cancel and Place.](images/20-text.png)
 
 Four fields decide the shape:
 
@@ -19,9 +29,9 @@ Four fields decide the shape:
 - **Letter spacing** — the space between the letters, as a factor. 1 is the font's own spacing.
 - **Alignment** — **Left**, **Centred** or **Right**, relative to the point you clicked.
 
-The font list is the useful part. The name sits on the left in the interface typeface and the sample on the right in the font itself, filled with your own text — so a symbol font or an alphabet you cannot read still shows a name you can find again. The heading counts what was found (`Font (188 available)` on the machine in the picture); the search box filters on name. Sixty rows show at a time, and below them the line `{n} more. Type to search.` **Default** at the top leaves the choice to MeerK40t.
+The font stands on a line of its own, for example `Font: Default`. Open it for the list, which is the useful part. The name sits on the left in the interface typeface and the sample on the right in the font itself, filled with your own text — so a symbol font or an alphabet you cannot read still shows a name you can find again. The heading counts what was found (`Font (188 available)` on the machine in the picture); the search box filters on name. Sixty rows show at a time, and below them the line `{n} more. Type to search.` **Default** at the top leaves the choice to MeerK40t.
 
-Text is placed as geometry, but MeerK40t keeps the wording, so you can come back to it: right-click the text and choose **Edit text…**. The same window opens with your values filled in and the button reads **Update** instead of **Place**.
+Text is placed as geometry, but MeerK40t keeps the wording, so you can come back to it: double-click the text, or right-click it and choose **Edit text…**. The same page opens as **Edit text** with your values filled in, the bed shows the change, and the button reads **Apply** instead of **Place**.
 
 ### Variables in text
 
@@ -37,7 +47,7 @@ The whole of it — the list, the window, the run at the machine, and a jig that
 
 ### Fonts the app cannot see
 
-MeerK40t reads `.ttf` and keeps its list in a cache, so a freshly installed font — or an `.otf` — is not in the list. The link **Add a font** opens a second list of fonts that are on your computer but unseen, with the explanation: `The engine only reads .ttf files. These are on your computer but are not seen; importing makes a usable copy of one.` Clicking one makes a usable copy and picks it. Fonts whose file has since been deleted are dropped from the list rather than shown, because they can only fail.
+MeerK40t reads `.ttf` and keeps its list in a cache, so a freshly installed font — or an `.otf` — is not in the list. The link **Add a font** opens a second list of fonts that are on your computer but unseen, with the explanation: `OpenKerf can only use .ttf fonts. For these fonts on your computer it makes a copy that works.` Clicking one makes a usable copy and picks it. Fonts whose file has since been deleted are dropped from the list rather than shown, because they can only fail.
 
 ### When it goes wrong
 
@@ -258,9 +268,15 @@ When it goes wrong: `Combining left nothing over, so nothing was changed. Do the
 
 ### Offset
 
-**Edit path → Offset…** opens a small window. One field, **Distance**, in millimetres, with the direction spelled out beside the number, because a minus sign is the input and "inward" is the meaning: `{mm} mm {direction}`. The window explains the result — `A new path appears beside the shape. The shape itself stays.` — and the button repeats what you asked for before you press it.
+**Edit path → Offset…** opens a page in the panel with one field, **Distance**, in millimetres. `A negative distance goes inward. The shape itself stays.` The bed shows the new path, and the line above the buttons says which side it is on: `A new path, {mm} mm outside the shape.` or `A new path, {mm} mm inside the shape.`
 
-This is the operation for kerf compensation and for a border round a shape. An empty or zero distance shows `Enter a distance. A negative one goes inward.` If MeerK40t produces nothing: `No outline is left at this distance. Try a smaller one.`
+`The new path burns once you put it in a layer.` After **Apply** it is the selection, so one click on a colour under the bed does that.
+
+This is the operation for kerf compensation and for a border round a shape. An empty or zero distance shows `Enter a distance other than 0 mm`. Further inward than the middle of the shape there is nothing left: `No outline is left at this distance. Try a smaller one.`
+
+The distance is measured from the filled shape. Parts that overlap or touch each other count as one, and get one path around the whole. A line that is in the path twice counts once. A part is a hole only when it lies wholly inside another; its edge then moves the other way. A line that is not closed gets a line beside it, on one side.
+
+Every new path is checked against the shape before you get it: nothing nearer than the distance, no part left out. A shape for which that does not work out gets no path, and the page names it: `This outline cannot be drawn accurately at this distance. Try another distance.`
 
 ### Simplify
 
@@ -276,16 +292,18 @@ Afterwards you get `{n} separate shapes made.` A single-piece shape refuses with
 
 ### Corners
 
-**Corners…** opens a window with the drawing beside the numbers, because "5 mm" tells you nothing about how round that corner becomes.
+**Corners…** opens a page in the panel, and the bed shows the corners at their real size, because "5 mm" tells you nothing about how round that corner becomes.
 
-Two styles, **Round** and **Chamfer**, plus a **Size** in millimetres. Which style you pick changes what the shape *is* afterwards, and the window says so:
+Two styles, **Round** and **Chamfer**, plus a **Size** in millimetres. Which style you pick changes what the shape *is* afterwards, and the page says so:
 
 - Round on a rectangle: `It stays a rectangle, so you can change the radius later.`
 - Chamfer, or round on anything else: `The shape becomes a path: you can then no longer change width and height separately. You can undo this.`
 
-The button names both the count and the size, for example `3 shapes: Round the corners, 5 mm`.
+The line above the buttons names both the count and the size: `{n} shapes get round corners of {mm} mm.`
 
-When it goes wrong: corners it cannot do are skipped and counted — `{n} corners were skipped: a side is too short, or an arc meets there.` When not one of them can be done: `No corner can be changed: there are no straight sides, or the size is too big for them. Choose a smaller size.`
+The largest radius that fits on a rectangle is half its short side. A larger one is refused with the largest that does fit: `A corner radius of {size} mm does not fit in a rectangle of {width} × {height} mm. Use at most {max} mm.` With several shapes selected, the ones it fits on do change and the others are named.
+
+When it goes wrong: corners it cannot do are skipped and counted, on the page before you apply and in the **Edit** tab afterwards: `{n} corners were skipped: a side is too short, or an arc meets there.` Shapes with no corner to change are named: `Not changed, because the sides are not straight or are too short: {shapes}.` When not one of them can be done: `No corner can be changed: there are no straight sides, or the size is too big for them. Choose a smaller size.`
 
 ### Fill
 
@@ -299,7 +317,16 @@ One thing an estimate will not tell you: filling does not change the time. An ar
 
 **Edit path → Hatch** fills a shape with lines the head follows; **Wobble** makes the cut wander along its path. Both behave differently from the rest of this list: they are not a property of the shape but an effect that refers to it. A shape that is part of one says so in the panel: `Part of the effect {label}`.
 
-Mind the settings it burns with. On a shape in a cut or line layer the effect takes the speed and power of that layer. On a shape in an area layer, or in no layer, it gets a layer of its own at **20 mm/s and 100%** — the tooltip says so: `Fills the shape with lines. From an area layer: 20 mm/s, 100%.` That layer burns and is in the estimate, but it does not stand in the Layers tab yet. Put the shape in a line layer first, and the effect burns with values you chose.
+The lines get a layer of their own, called **Hatch** or **Wobble**. The tooltip says so: `Fills the shape with lines, in a layer of their own.` When the shape is in a line engrave or area layer, the new layer starts at the speed and power of that one; with shapes in several of those, at the weakest. Otherwise it starts at 100 mm/s and 20%, which is weak on purpose. The **Edit** tab says which it became: `The hatch is in its own layer “{layer}”: {speed} mm/s, {power}%.` or `The wobble is in its own layer “{layer}” and replaces the outline: {speed} mm/s, {power}%.` Set both on the **Layers** tab before you burn. The layer has a colour of its own, is in the table on the **Burn** tab, and you can switch it off or remove it like any other.
+
+- A **hatch** comes beside the outline: the shape stays in its own layer and burns there too.
+- A **wobble** takes the place of the outline: the shape moves to the Wobble layer and no longer burns in its old one. If a wobbled piece has to come loose, cut it with a second shape.
+
+A second hatch goes into the layer of the first, with the speed and power that has by then. A copy of a shape takes its hatch or wobble along, also to another sheet. In a group with other shapes only the shape itself keeps it. When two shapes were hatched together, they go into a group together: `One of these shapes shares a hatch or wobble with a shape that is not selected. Select that one too, then group them.` A shape can have one of the two: `A shape can have one hatch or wobble, and this one has one already. Remove that layer first, then try again.`
+
+Removing the layer removes the effect. A hatched shape is then as it was before. A wobbled one is in no layer after that, so put it back in one.
+
+The bed shows only the shape. To see the lines, open **Show cut path**.
 
 ### Nest
 

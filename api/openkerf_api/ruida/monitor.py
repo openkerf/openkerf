@@ -234,6 +234,8 @@ class Monitor:
         self._thread: threading.Thread | None = None
         self._next = 0
         self._card_due = True
+        #: Set while the status word is known; see `wait_for_the_status`.
+        self._told = threading.Event()
         self.polls = self.answers = self.failures = 0
         #: Acknowledged reads that got no answer; counted in `failures` as well.
         self.unanswered = 0
@@ -282,10 +284,28 @@ class Monitor:
             return
         # A new connection is a new question: what the last one saw does not carry over.
         self.second_client.reset()
+        self._forget_the_status()
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, name="ruida-monitor",
                                         daemon=True)
         self._thread.start()
+
+    def _forget_the_status(self) -> None:
+        """
+        Without a line nobody knows what the controller is doing, so the next question is
+        that one.
+
+        Measured before this: a job at the panel, disconnect, the job ends, connect. For
+        0.2 to 0.4 s the old "running" came back, and refused a move.
+        """
+        with self._lock:
+            self._readings.pop(MEM_MACHINE_STATUS, None)
+            self._told.clear()
+        self._next = 0
+
+    def wait_for_the_status(self, seconds: float) -> bool:
+        """Whether the controller has said what it is doing; waits that long for it."""
+        return self._told.wait(seconds)
 
     @property
     def paused(self) -> bool:
@@ -351,7 +371,10 @@ class Monitor:
         session = self.session
         with self._gate:
             # The engine's rule: only while connected and nothing else is on the line.
-            if self._paused.is_set() or not session.connected or session.busy:
+            if not session.connected:
+                self._forget_the_status()
+                return
+            if self._paused.is_set() or session.busy:
                 return
             address = self._address()
             try:
@@ -370,6 +393,8 @@ class Monitor:
             return
         with self._lock:
             self._readings[bytes(reply[2:4])] = Reading(value, time.monotonic())
+            if bytes(reply[2:4]) == MEM_MACHINE_STATUS:
+                self._told.set()
         self.answers += 1
 
     def _run(self) -> None:

@@ -10,7 +10,7 @@
  * `state` is exactly what `/api/machine/rotary` answered.
  */
 
-import { apiError, t } from './i18n/core.ts';
+import { apiError, noAnswer, t } from './i18n/core.ts';
 import { ROTARY_OFF, type RotaryState } from './rotary.ts';
 
 class RotaryStore {
@@ -62,7 +62,7 @@ class RotaryStore {
 			this.state = { ...ROTARY_OFF, ...(await response.json()) };
 			return true;
 		} catch (e) {
-			this.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			this.error = noAnswer(e);
 			return false;
 		} finally {
 			this.busy = false;

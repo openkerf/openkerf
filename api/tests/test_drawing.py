@@ -536,20 +536,23 @@ def test_passes_multiply_the_estimate(client):
     )
 
 
-def test_an_outline_in_a_raster_layer_costs_nothing(kernel, drawing, client):
+def test_an_outline_in_a_raster_layer_costs_as_much_as_an_area(kernel, drawing, client):
     """
-    A raster layer burns the area, and an outlined shape does not have one.
+    An area layer scans the whole box of a shape, also when it only has a line.
 
-    Working on the bounding box would report eight minutes here for work that does
-    not happen: the real plan gives zero cutcode for such a layer (measured).
+    This was 0 s here: true while the engine had no rasteriser, and `rasterizer.py` gave it
+    one. The reader saw 80 s for a job of 411 s.
     """
     kernel.console("rect 20mm 20mm 60mm 40mm\n")
     kernel.console("element* cut -s 12 -p 650\n")
-    zonder = client.get("/api/job/estimate").json()["seconds"]
+    without = client.get("/api/job/estimate").json()["seconds"]
 
     kernel.console("element* raster -s 100 -p 300\n")
 
-    assert client.get("/api/job/estimate").json()["seconds"] == zonder
+    quick = client.get("/api/job/estimate").json()["seconds"]
+    exact = client.get("/api/job/estimate?exact=1").json()["seconds"]
+    assert exact > without + 100
+    assert quick == pytest.approx(exact, rel=0.05)
 
 
 # ------------------------------------------------------ tekst bijwerken

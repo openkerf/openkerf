@@ -395,7 +395,11 @@
 			travel: mm(answer.travel_mm ?? 0)
 		})}</p>
 	{:else if frame}
+		<!-- The drawing with its player left, the numbers right: all of it in one look, at
+		     both sizes. Stacked it was 168 px too long at 1440 and 264 at 1024, and then the
+		     drawing scrolls away from the clock you are reading it by. -->
 		<div class="cp">
+		<div class="picture">
 			<svg
 				viewBox="{frame.x} {frame.y} {frame.w} {frame.h}"
 				preserveAspectRatio="xMidYMid meet"
@@ -509,7 +513,9 @@
 				{t('cutpath.rate', { n: i18n.number(Math.max(1, Math.round(rate)), 0) })}
 			</p>
 
-			<!-- The numbers under the picture. The travel share is the one that answers
+		</div>
+		<div class="numbers">
+			<!-- The numbers beside the picture. The travel share is the one that answers
 			     "is my order any good": a third of the clock spent travelling is an
 			     order problem, and no drawing says that as fast as one percentage. -->
 			<dl class="sums">
@@ -594,14 +600,29 @@
 				</p>
 			{/if}
 		</div>
+		</div>
 	{/if}
 </Dialog>
 
 <style>
+	/* The window is at most `min(80vh, 760px)` high (Dialog); what is left for the picture
+	   is that without its title, its padding, the player and the line under it. */
+	.cp {
+		--room: calc(min(80vh, 760px) - 7rem);
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 16.5rem;
+		gap: var(--space-4);
+		align-items: start;
+	}
+	/* A long list of layers scrolls beside the drawing, not the drawing with it. */
+	.numbers {
+		max-height: var(--room);
+		overflow-y: auto;
+	}
 	svg {
 		display: block;
 		width: 100%;
-		max-height: 58vh;
+		height: calc(var(--room) - 6rem);
 		background: var(--surface-2);
 		border-radius: var(--radius-field);
 	}
@@ -687,8 +708,8 @@
 	.sums {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-2) var(--space-6);
-		margin: var(--space-3) 0 0;
+		gap: var(--space-3) var(--space-6);
+		margin: 0;
 	}
 	/* Each sum is a little column of its own. Without this the browser lays the
 	   `dt`s out as one line and the `dd`s underneath, and the screen read "On the
@@ -712,9 +733,9 @@
 	}
 	.legend {
 		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2) var(--space-4);
-		margin: var(--space-3) 0 0;
+		flex-direction: column;
+		gap: var(--space-2);
+		margin: var(--space-4) 0 0;
 		padding: 0;
 		list-style: none;
 		font-size: var(--text-xs);
@@ -724,7 +745,10 @@
 		align-items: center;
 		gap: var(--space-1h);
 	}
+	.legend .name { min-width: 0; overflow-wrap: break-word; }
+	.legend .spec { margin-inline-start: auto; white-space: nowrap; }
 	.swatch {
+		flex: none;
 		width: 14px;
 		height: 4px;
 		border-radius: var(--radius-sharp);
@@ -764,12 +788,14 @@
 		/* The number is in the sentence itself — the contour's place in the cut order,
 		   which is the thing being named. A marker beside it would number it twice. */
 		list-style: none;
-		/* The list can be long (one line per contour); it gets its own scroll instead
-		   of pushing the honesty note off the dialog. */
-		max-height: 30vh;
-		overflow-y: auto;
 		margin: var(--space-2) 0 0;
 		padding-left: 0;
 		line-height: 1.6;
+	}
+	/* Too narrow for two columns: under each other, and the window scrolls. */
+	@media (max-width: 760px) {
+		.cp { grid-template-columns: minmax(0, 1fr); }
+		.numbers { max-height: none; }
+		svg { height: 45vh; }
 	}
 </style>

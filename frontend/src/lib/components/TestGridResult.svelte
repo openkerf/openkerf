@@ -3,8 +3,10 @@
 	import EmptyState from './EmptyState.svelte';
 	import Icon from './Icon.svelte';
 	import Notice from './Notice.svelte';
-	import { i18n, t } from '$lib/i18n/index.svelte';
-	import { apiError } from '$lib/i18n/core.ts';
+	import type { Foot } from './TestGridWindow.svelte';
+	import { again, i18n, keep, t } from '$lib/i18n/index.svelte';
+	import { apiError, withMark } from '$lib/i18n/core.ts';
+	import { gridName } from '$lib/gridrun.svelte';
 	import { operationName } from '$lib/library.svelte';
 	import type { LibraryStore } from '$lib/library.svelte';
 
@@ -61,7 +63,8 @@
 	function axisValue(cell: Cell, as: Grid['row_axis']) {
 		const value = cell[CEL_SLEUTEL[as]];
 		if (value === null || value === undefined) return '';
-		return as === 'power' ? `${value}%` : `${value} ${EENHEID[as]}`;
+		const said = withMark(String(value));
+		return as === 'power' ? `${said}%` : `${said} ${EENHEID[as]}`;
 	}
 
 	/** The two quantities that distinguish this square, one after the other. */
@@ -73,15 +76,12 @@
 	let {
 		library,
 		canEdit = false,
-		focusGrid = null,
-		scrollTo = null
+		focusGrid = null
 	}: {
 		library: LibraryStore;
 		canEdit?: boolean;
 		/** Net gegenereerd grid: daar wil je meteen naartoe. */
 		focusGrid?: number | null;
-		/** A stamp: somebody came in here to read a board, so put that way in in view. */
-		scrollTo?: number | null;
 	} = $props();
 
 	let grids = $state<Grid[]>([]);
@@ -125,22 +125,8 @@
 		return `${cell.row}-${cell.column}`;
 	}
 
-	/**
-	 * "7X4MQB2K" → "7X4M QB2K", the way it is engraved on the plank.
-	 *
-	 * The same halving as `boardcode.human` (api/openkerf_api/boardcode.py), because this
-	 * is the one string a reader compares by eye: they hold a board with `7X4M QB2K` in
-	 * its caption and have to find that line in a list. Written differently on the two
-	 * sides, the comparison is work.
-	 */
-	function nameOf(uid: string | null | undefined) {
-		if (!uid || uid.length !== 8) return null;
-		return `${uid.slice(0, 4)} ${uid.slice(4)}`;
-	}
-
-	/** One line per board, and the board's own name first when it has one. */
+	/** One line per board, and its name first: that is what stands on the wood. */
 	function lineFor(g: Grid) {
-		const name = nameOf(g.uid);
 		// `operationName` and not the raw value: `snijden` is a value in the database and
 		// not a word for a reader, and this list printed it as-is in an English
 		// interface. The translation already existed one import away.
@@ -150,7 +136,7 @@
 			operationName(g.operation)
 		].join(' · ');
 		const photo = g.photo_path ? t('result.withPhoto') : t('result.waitingPhoto');
-		return name ? `${name} · ${rest} ${photo}` : `${rest} ${photo}`;
+		return `${gridName(g.id, g.uid)} · ${rest} ${photo}`;
 	}
 
 	// A list of thirty-two boards is not a choice. What a reader has in hand is one of
@@ -165,6 +151,7 @@
 		return grids.filter((g) => {
 			const haystack = [
 				g.uid ?? '',
+				`#${g.id}`,
 				g.material_name ?? '',
 				g.operation,
 				g.thickness_mm === null ? '' : `${g.thickness_mm}mm`,
@@ -255,14 +242,14 @@
 					body: JSON.stringify({ corners: points })
 				});
 				if (!response.ok) {
-					saveError = t('result.align.failed');
+					saveError = keep(() => t('result.align.failed'));
 					return;
 				}
 				saveError = null;
 				const bijgewerkt: Grid = await response.json();
 				grids = grids.map((g) => (g.id === id ? bijgewerkt : g));
 			} catch {
-				saveError = t('result.align.failedOffline');
+				saveError = keep(() => t('result.align.failedOffline'));
 			}
 		}, 400);
 	}
@@ -403,19 +390,66 @@
 	 * sentence stands, because those four send the reader four different ways, and the
 	 * list below is then exactly the fallback they need.
 	 */
-	// The way in has to be *seen* to be a way in. This panel sits under the drawing form
-	// in one long dialog, so a reader arriving from the material library would otherwise
-	// land on the form for a board they have already burned.
-	let doorway = $state<HTMLElement | null>(null);
-	$effect(() => {
-		if (scrollTo === null || !doorway) return;
-		// `start` rather than `center`, because this panel is the last thing in a long
-		// dialog: centring asks for a scroll past the end, and what you get is whatever
-		// the end happens to be. Measured with the scroll settled (it is smooth, so a
-		// measurement taken straight after the click reads the animation and not the
-		// result): the block lands at 707-793 in a scrolling area of 144-809, whole.
-		doorway.scrollIntoView({ block: 'start', behavior: 'smooth' });
-	});
+	/** The two hidden file fields: which one a button opens is what the button is about. */
+	let readInput = $state<HTMLInputElement | null>(null);
+	let photoInput = $state<HTMLInputElement | null>(null);
+
+	/** Where this is in the four steps; the window shows them. */
+	export function step(): number {
+		return grid?.photo_path && !aligning ? 4 : 3;
+	}
+
+	/**
+	 * The buttons at the foot of the window: one main button per moment. First the photo,
+	 * then its corners, then the square.
+	 */
+	export function foot(): Foot {
+		if (!canEdit) return {};
+		if (!grid)
+			return {
+				main: {
+					label: t('library.readBoard'),
+					off: reading ? t('reason.stillReading') : undefined,
+					run: () => readInput?.click()
+				}
+			};
+		if (!grid.photo_path)
+			return {
+				main: {
+					label: t('library.addPhoto'),
+					off: busy ? t('reason.busy') : undefined,
+					run: () => photoInput?.click()
+				}
+			};
+		if (aligning)
+			return {
+				main: {
+					label: t('result.alignDone'),
+					run: () => {
+						aligning = false;
+						saveAlignment();
+					}
+				}
+			};
+		return {
+			side: { label: t('result.align'), run: () => (aligning = true) },
+			main: {
+				label: busy
+					? t('common.busy')
+					: picked.length
+						? t('result.makePresets', { n: picked.length })
+						: t('result.makePreset'),
+				off: busy
+					? t('reason.busy')
+					: grid.material_id === null
+						? t('result.gridNoMaterial')
+						: picked.length === 0
+							? t('result.noneChosen')
+							: undefined,
+				run: makePresets
+			}
+		};
+	}
 
 	let reading = $state(false);
 	let readError = $state<string | null>(null);
@@ -440,12 +474,12 @@
 			const body = await response.json().catch(() => null);
 			if (!response.ok) {
 				const detail = typeof body?.detail === 'string' ? body.detail : null;
-				readError = apiError(response, detail ?? t('result.read.failed'));
+				readError = apiError(response, detail ?? (() => t('result.read.failed')));
 				return;
 			}
 			await load();
 			openId = body?.id ?? null;
-			readFound = nameOf(body?.uid) ?? null;
+			readFound = body?.id ? gridName(body.id, body.uid) : null;
 			photoStamp = Date.now();
 			// A photograph that has just arrived is not under the overlay yet, and the
 			// alignment is the step between "this is the board" and "that square".
@@ -482,7 +516,7 @@
 				// carries board names, because a translation without them says less.
 				const body = await response.json().catch(() => null);
 				const detail = typeof body?.detail === 'string' ? body.detail : null;
-				error = apiError(response, detail ?? t('error.photoFailed'));
+				error = apiError(response, detail ?? (() => t('error.photoFailed')));
 				return;
 			}
 			await load();
@@ -514,7 +548,7 @@
 			});
 			const data = await response.json().catch(() => null);
 			if (!response.ok) {
-				error = apiError(response, data?.detail ?? t('error.presetFailed'));
+				error = apiError(response, data?.detail ?? (() => t('error.presetFailed')));
 				return;
 			}
 			made = cells.length;
@@ -527,9 +561,50 @@
 </script>
 
 <div class="resultaat">
-	<div class="head">
-		<h2 class="title">{t('result.title')}</h2>
-		{#if grids.length}
+	<!-- `display: none` and not `hidden`: a phone opens its camera for these two. -->
+	<input
+		bind:this={readInput}
+		class="photo-field"
+		type="file"
+		accept="image/*"
+		capture="environment"
+		tabindex="-1"
+		aria-label={t('library.readBoard')}
+		disabled={reading}
+		title={reading ? t('reason.stillReading') : undefined}
+		onchange={readBoardFromPhoto}
+	/>
+	<input
+		bind:this={photoInput}
+		class="photo-field"
+		type="file"
+		accept="image/*"
+		capture="environment"
+		tabindex="-1"
+		aria-label={t('library.addPhoto')}
+		onchange={uploadPhoto}
+	/>
+
+	{#if !grid && grids.length && canEdit}
+		<!-- Step 3 begins with a photograph, not with a list: the code on the plank says
+		     which board it is, so the reader should not have to. -->
+		<EmptyState center title={t('result.title')} text={t('result.read.how')} />
+	{/if}
+
+	{#if reading}<p class="help" role="status">{t('result.read.busy')}</p>{/if}
+	{#if readFound}
+		<Notice tone="ok" live>{t('result.read.found', { name: readFound })}</Notice>
+	{/if}
+	{#if readError}
+		<Notice tone="danger" live>
+			<span>{again(readError)}</span>
+			<span>{t('result.read.orPick')}</span>
+		</Notice>
+	{/if}
+
+	{#if grids.length}
+		<div class="head">
+			{#if !grid}<p class="label-section">{t('result.orList')}</p>{/if}
 			<div class="finding">
 				<!-- The filter before the list, because a list of thirty-two boards is not a
 				     choice: type the name off the caption, or the material. -->
@@ -537,7 +612,8 @@
 					class="sift"
 					type="search"
 					bind:value={filter}
-					placeholder={t('result.sift')}
+					placeholder={t('result.sift.short')}
+					title={t('result.sift')}
 					aria-label={t('result.sift')}
 				/>
 				<select class="picker" bind:value={openId} aria-label={t('result.pickGrid')}>
@@ -549,47 +625,26 @@
 						<option value={g.id}>{lineFor(g)}</option>
 					{/each}
 				</select>
+				{#if grid && canEdit}
+					<button
+						class="btn"
+						disabled={reading}
+						title={reading ? t('reason.stillReading') : t('library.readBoard.how')}
+						onclick={() => readInput?.click()}>{t('library.readBoard')}</button
+					>
+				{/if}
 			</div>
 			{#if filter.trim() && shown.length === 0}
 				<p class="help">{t('result.sift.none', { what: filter.trim() })}</p>
 			{/if}
-		{/if}
-	</div>
-
-	{#if canEdit}
-		<!-- Step 3 begins with a photograph, not with a list: the code on the plank says
-		     which board it is, so the reader should not have to. -->
-		<div class="reading card inset" bind:this={doorway}>
-			<label class="btn primary file">
-				{t('library.readBoard')}
-				<input
-					type="file"
-					accept="image/*"
-					capture="environment"
-					disabled={reading}
-					title={reading ? t('reason.stillReading') : undefined}
-					onchange={readBoardFromPhoto}
-				/>
-			</label>
-			<p class="help">{t('result.read.how')}</p>
 		</div>
-		{#if reading}<p class="help" role="status">{t('result.read.busy')}</p>{/if}
-		{#if readFound}
-			<Notice tone="ok" live>{t('result.read.found', { name: readFound })}</Notice>
-		{/if}
-		{#if readError}
-			<Notice tone="danger" live>
-				<span>{readError}</span>
-				<span>{t('result.read.orPick')}</span>
-			</Notice>
-		{/if}
 	{/if}
 
 	{#if grids.length === 0}
 		<p class="help">{t('result.noGrids')}</p>
 	{/if}
 
-	{#if error}<Notice tone="danger" live>{error}</Notice>{/if}
+	{#if error}<Notice tone="danger" live>{again(error)}</Notice>{/if}
 	{#if made}
 		<Notice tone="ok" live>
 			{t('result.saved', {
@@ -604,16 +659,7 @@
 			<!-- No photo: then no grid of empty squares over nothing. Say what has to
 			     happen and how. -->
 			<div class="geenfoto card inset">
-				<EmptyState center title={t('result.burnFirst')} text={t('result.burnFirst.how')}>
-					{#snippet action()}
-						{#if canEdit}
-							<label class="btn primary big file">
-								{t('library.addPhoto')}
-								<input type="file" accept="image/*" capture="environment" onchange={uploadPhoto} />
-							</label>
-						{/if}
-					{/snippet}
-				</EmptyState>
+				<EmptyState center title={t('result.burnFirst')} text={t('result.burnFirst.how')} />
 			</div>
 		{:else}
 			<div class="podium" bind:this={podium}>
@@ -688,20 +734,8 @@
 			</div>
 
 			<div class="onderbalk">
-				<button
-					class="btn"
-					aria-pressed={aligning}
-					onclick={() => {
-						aligning = !aligning;
-						if (!aligning) saveAlignment();
-					}}
-				>{aligning ? t('result.alignDone') : t('result.align')}</button>
-
 				{#if canEdit}
-					<label class="btn file">
-						{t('result.otherPhoto')}
-						<input type="file" accept="image/*" capture="environment" onchange={uploadPhoto} />
-					</label>
+					<button class="btn" onclick={() => photoInput?.click()}>{t('result.otherPhoto')}</button>
 				{/if}
 
 				<div class="choice">
@@ -725,32 +759,9 @@
 						<span class="help">{t('result.noneChosen')}</span>
 					{/if}
 				</div>
-
-				{#if canEdit}
-					<button
-						class="btn primary"
-						disabled={busy || picked.length === 0 || grid.material_id === null}
-						title={busy
-							? t('reason.busy')
-							: grid.material_id === null
-								? t('result.gridNoMaterial')
-								: picked.length === 0
-									? t('reason.noneYet')
-									: undefined}
-						onclick={makePresets}
-					>
-						{#if busy}
-							{t('common.busy')}
-						{:else if picked.length}
-							{t('result.makePresets', { n: picked.length })}
-						{:else}
-							{t('result.makePreset')}
-						{/if}
-					</button>
-				{/if}
 			</div>
 
-			{#if saveError}<Notice tone="danger" live>{saveError}</Notice>{/if}
+			{#if saveError}<Notice tone="danger" live>{again(saveError)}</Notice>{/if}
 
 			{#if usedCells.length}
 				<!-- Gap M4: the provenance said "row 2, column 3" and nothing was marked on
@@ -788,11 +799,8 @@
 	.resultaat {
 		display: grid;
 		gap: var(--space-3);
-		margin-top: var(--space-6);
-		padding-top: var(--space-4);
-		border-top: 1px solid var(--line);
 	}
-	.head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+	.head { display: grid; gap: var(--space-2); }
 	.picker {
 		flex: 1;
 		min-width: 16rem;
@@ -801,18 +809,9 @@
 	/* The filter and the list are one control: narrowing and choosing in that order. */
 	.finding { display: flex; align-items: center; gap: var(--space-2); flex: 1; flex-wrap: wrap; }
 	.sift {
-		width: 11rem;
+		width: 13rem;
 	}
-
-	/* The way in that comes before the list, so it reads as the first step and not as
-	   an alternative to choosing. */
-	.reading {
-		display: flex;
-		align-items: baseline;
-		gap: var(--space-3);
-		flex-wrap: wrap;
-	}
-	.reading .help { max-width: 52ch; }
+	.finding .picker { flex: 1; min-width: 12rem; text-overflow: ellipsis; }
 
 	.geenfoto {
 		padding: var(--space-4);
@@ -833,11 +832,11 @@
 		box-shadow: var(--lift-1);
 		/* The action bar has to stay on screen: a photo that fills the whole dialog
 		   pushes "Make preset" below the fold, and then the flow ends nowhere. */
-		max-height: 46vh;
+		max-height: min(46vh, calc(min(80vh, 760px) - 19rem));
 		display: grid;
 		place-items: center;
 	}
-	.podium img { display: block; max-width: 100%; max-height: 46vh; }
+	.podium img { display: block; max-width: 100%; max-height: min(46vh, calc(min(80vh, 760px) - 19rem)); }
 	.podium svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 	.podium svg.aligning { pointer-events: none; }
 
@@ -949,13 +948,7 @@
 		font-family: var(--font-mono);
 	}
 
-	/* Aligning is a mode that is on: the chosen tint, as a chip that is on. */
-	.btn[aria-pressed='true'] {
-		background: var(--accent-tint);
-		border-color: var(--accent-edge);
-	}
-	.btn.file { position: relative; cursor: pointer; }
-	.btn.file input { position: absolute; width: 0; height: 0; opacity: 0; }
+	.photo-field { display: none; }
 
 	@media (max-width: 720px) {
 		.onderbalk .btn { flex: 1; }

@@ -120,7 +120,9 @@ test('the way in never claims the server is away', async (t) => {
 		}, 5);
 	});
 	await pressAltP();
-	await page.waitForSelector('[role="dialog"] svg', { timeout: 30000 });
+	// The drawing itself: the cross in the title is an `svg` too, and that one is there
+	// before anything has been worked out.
+	await page.waitForSelector('[role="dialog"] svg[role="img"]', { timeout: 30000 });
 	const seen: string[] = await page.evaluate(() => {
 		clearInterval((window as unknown as { __timer: number }).__timer);
 		return (window as unknown as { __seen: string[] }).__seen;

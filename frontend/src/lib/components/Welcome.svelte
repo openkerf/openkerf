@@ -15,14 +15,14 @@
 	// This list is the same series as the step bar in the wizard, and counts as far.
 	// It used to say "3 questions" here against "Step 1 of 5" further on, and then
 	// you immediately no longer know which is which.
-	const VRAAGT = [
+	const VRAAGT = $derived([
 		{ head: t('setup.step.kind'), hint: t('welcome.asks.kind') },
 		{ head: t('setup.step.model'), hint: t('welcome.asks.model') },
 		{ head: t('setup.step.name'), hint: t('welcome.asks.name') },
 		{ head: t('welcome.asks.workarea'), hint: t('welcome.asks.workarea.body') }
-	];
+	]);
 
-	const DAARNA = [t('welcome.after.design'), t('job.frame'), t('welcome.after.cut')];
+	const DAARNA = $derived([t('welcome.after.design'), t('job.frame'), t('welcome.after.cut')]);
 </script>
 
 <main>

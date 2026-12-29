@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import type { MessageKey } from '$lib/i18n/core';
-	import { apiError } from '$lib/i18n/core';
-	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { apiError, noAnswer } from '$lib/i18n/core';
+	import { again, i18n, keep, t } from '$lib/i18n/index.svelte';
 	import Dialog from './Dialog.svelte';
 	import FontPicker from './FontPicker.svelte';
 	import GeneratorPreview from './GeneratorPreview.svelte';
@@ -421,7 +421,7 @@
 			preview = data;
 		} catch (e) {
 			if (mijn === round)
-				previewError = t('error.network', { message: e instanceof Error ? e.message : e });
+				previewError = noAnswer(e);
 		} finally {
 			if (mijn === round) previewPending = false;
 		}
@@ -463,7 +463,7 @@
 			return;
 		}
 		if (unfinished) {
-			previewError = t('gen.incomplete');
+			previewError = keep(() => t('gen.incomplete'));
 			return;
 		}
 		previewPending = true;
@@ -529,7 +529,7 @@
 		<p class="help warn said">{t('gen.needsSelection')}</p>
 	{/if}
 	{#if error}
-		<div class="said"><Notice tone="danger" live>{error}</Notice></div>
+		<div class="said"><Notice tone="danger" live>{again(error)}</Notice></div>
 	{/if}
 	{#if notice}
 		<div class="said"><Notice tone="info" live>{notice}</Notice></div>
@@ -541,8 +541,8 @@
 		{#if !blocked}<p class="help lead">{t('gen.grid.lead')}</p>{/if}
 		<div class="fields">
 			<div class="pair">
-				<NumberField label={t('gen.columns')} step={1} min={1} bind:value={grid.columns} />
-				<NumberField label={t('gen.rows')} step={1} min={1} bind:value={grid.rows} />
+				<NumberField label={t('gen.columns')} step={1} whole min={1} bind:value={grid.columns} />
+				<NumberField label={t('gen.rows')} step={1} whole min={1} bind:value={grid.rows} />
 			</div>
 			<div class="pair">
 				<NumberField label={t('gen.gapX')} unit="mm" step={0.5} bind:value={grid.gap_x_mm} />
@@ -573,7 +573,7 @@
 		<p class="help lead">{t('gen.radial.lead')}</p>
 		<div class="fields">
 			<div class="pair">
-				<NumberField label={t('gen.count')} step={1} min={2} bind:value={radial.repeats} />
+				<NumberField label={t('gen.count')} step={1} whole min={2} bind:value={radial.repeats} />
 				<NumberField label={t('gen.radius')} unit="mm" step={1} bind:value={radial.radius_mm} />
 			</div>
 			<label class="check"
@@ -585,7 +585,7 @@
 		<p class="help lead">{t('gen.polygon.lead')}</p>
 		<div class="fields">
 			<div class="pair">
-				<NumberField label={t('gen.corners')} step={1} min={3} bind:value={polygon.corners} />
+				<NumberField label={t('gen.corners')} step={1} whole min={3} bind:value={polygon.corners} />
 				<NumberField label={t('gen.radius')} unit="mm" step={1} bind:value={polygon.radius_mm} />
 			</div>
 			<div class="pair">
@@ -722,7 +722,7 @@
 					bind:value={focus.z_from_mm}
 				/>
 				<NumberField label={t('gen.focus.to')} unit="mm" step={0.5} bind:value={focus.z_to_mm} />
-				<NumberField label={t('gen.focus.marks')} step={1} min={2} bind:value={focus.marks} />
+				<NumberField label={t('gen.focus.marks')} step={1} whole min={2} bind:value={focus.marks} />
 			</div>
 			<!-- Which way is which. "+2" on the board says nothing by itself, and the sign
 			     convention is the same one the drop per pass uses — one rule, not two. -->
@@ -789,7 +789,7 @@
 	</div>
 
 	<!-- The shape beside the form that makes it. -->
-	<GeneratorPreview kind={tab} values={currentValues} {preview} failure={previewError}>
+	<GeneratorPreview kind={tab} values={currentValues} {preview} failure={again(previewError)}>
 		{#if current.needsSelection}
 			{t('gen.preview.sketch')}
 		{:else if !voorbeeldbaar}
@@ -802,7 +802,7 @@
 	{#snippet footer()}
 		{#if buttonTail}<p class="output-summary" role="status">{buttonTail.replace(/^ — /, '')}</p>{/if}
 		<button class="btn primary" disabled={actionBlocked}
-			title={busy ? t('reason.busy') : blocked ? t('reason.pickShape') : previewError ?? (previewPending ? t('gen.preview.calculating') : !voorbeeldbaar ? t('reason.needsText') : undefined)}
+			title={busy ? t('reason.busy') : blocked ? t('reason.pickShape') : again(previewError) ?? (previewPending ? t('gen.preview.calculating') : !voorbeeldbaar ? t('reason.needsText') : undefined)}
 			onclick={() => run(opdracht())}>
 			{t(actionKey, { n: n(grid.columns) * n(grid.rows), tail: '' })}
 		</button>

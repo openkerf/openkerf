@@ -264,6 +264,12 @@ LATE = {
         lambda ids: {"ids": ids, "bridge_mm": 1, "per_island": 2},
         "drawing", "make_stencil",
     ),
+    "corners": (
+        "/api/design/corners", lambda ids: {"ids": ids, "size_mm": 2}, "drawing", "corners"
+    ),
+    "an outline": (
+        "/api/design/offset", lambda ids: {"ids": ids, "distance_mm": 2}, "drawing", "offset"
+    ),
 }
 
 
@@ -279,9 +285,9 @@ def test_a_change_that_is_only_one_by_what_it_asks_waits_too(client, server, hel
     ordering, _ = beside(lambda: client.post("/api/projects/Other/open"))
     assert started.wait(5)
     changing, changed = beside(lambda: client.post(path, json=body(ids)))
-    # Looking does not wait: the colour for new work, and the numbers of a stencil.
+    # Looking does not wait: the colour for new work, and the picture of an edit.
     before = time.monotonic()
-    looked = client.post(path, json={**body([]), "preview": True} | ({"ids": ids} if "stencil" in path else {}))
+    looked = client.post(path, json={**body([]), "preview": True} | ({} if "palette" in path else {"ids": ids}))
     assert looked.headers.get("X-OpenKerf-Error") not in ("project.bedChanged", "project.stillBusy")
     assert time.monotonic() - before < 1
     assert changing.is_alive(), "it did not wait"

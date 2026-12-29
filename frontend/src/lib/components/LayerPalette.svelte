@@ -292,10 +292,13 @@
 		white-space: nowrap;
 	}
 	/* The closing sentence gives way first — it is explanation, not control — and below
-	   1200px it is not there at all. */
+	   1200px it is not there at all. It takes the room that is left and asks for none:
+	   with a width of its own it went to a second line as soon as a shape was selected,
+	   and then the bed changed size between the two presses of a double-click. */
 	.closing {
+		flex: 1 1 0;
 		min-width: 0;
-		margin-left: auto;
+		text-align: right;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

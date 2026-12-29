@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { i18n, t } from '$lib/i18n/index.svelte';
-	import { apiError } from '$lib/i18n/core.ts';
+	import { again, i18n, keep, noAnswer, t } from '$lib/i18n/index.svelte';
+	import { apiError, typed } from '$lib/i18n/core.ts';
+	import { windowForms } from '$lib/window-forms.svelte';
+	import Dialog from './Dialog.svelte';
 	import NumberField from './NumberField.svelte';
 	import Menu from './Menu.svelte';
 	import StarterOffer from './StarterOffer.svelte';
@@ -29,18 +31,30 @@
 	import { drawnLayers, layerNamed, type DesignOperation } from '$lib/design.svelte';
 	import { kindKey, layerLabel } from '$lib/layers';
 
+	/**
+	 * One window, one task: find the setting for what is in the machine and give it to a
+	 * layer. Materials left, the settings of one right, one main button at the foot. What
+	 * you do now and then (starting values, import and export, machine profiles) is behind
+	 * *More*, each a view of its own with a way back; it used to be five folds above and
+	 * under the list.
+	 *
+	 * The page mounts it on every opening, so it always opens at the settings.
+	 */
 	let {
+		open = $bindable(),
 		library,
 		operations,
 		canEdit = false,
 		sheetMaterialId = null,
 		sheetMaterialName = null,
+		sheetThicknessMm = null,
 		targetLayer = null,
 		onApplied,
 		onMakeGrid,
 		onReadBoard,
 		token = ''
 	}: {
+		open: boolean;
 		library: LibraryStore;
 		operations: DesignOperation[];
 		canEdit?: boolean;
@@ -49,6 +63,7 @@
 		 *  machine, not for everything you have ever burned. */
 		sheetMaterialId?: number | null;
 		sheetMaterialName?: string | null;
+		sheetThicknessMm?: number | null;
 		/** The layer Apply should point at, when this window was opened from one. */
 		targetLayer?: string | null;
 		onApplied?: () => void;
@@ -67,14 +82,104 @@
 	let query = $state('');
 	let adding = $state(false);
 	let newMaterial = $state('');
-	let draft = $state({
-		material_id: null as number | null,
-		operation: 'snijden',
-		thickness_mm: '3',
-		speed_mm_s: '',
-		power_percent: ''
-	});
+	/** The new setting; it stays until it is saved, also when the window closes. */
+	const draft = $derived(windowForms.preset);
 	let targetOperation = $state<string>('');
+
+	let starter = $state<ReturnType<typeof StarterOffer> | null>(null);
+
+	type View = 'settings' | 'new' | 'starters' | 'exchange' | 'profiles';
+	let view = $state<View>('settings');
+	/** The setting the main button is about. */
+	let picked = $state<number | null>(null);
+	let backButton = $state<HTMLButtonElement | null>(null);
+	let moreButton = $state<HTMLButtonElement | null>(null);
+	let newForm = $state<HTMLElement | null>(null);
+
+	/**
+	 * Another view, and the focus with it: the control that led here is gone, and a focus
+	 * on nothing means Escape no longer closes the window.
+	 */
+	async function show(next: View) {
+		if (next === 'new') windowForms.openPreset(startOfDraft());
+		// It was about what stood here.
+		library.error = null;
+		view = next;
+		await tick();
+		if (next === 'settings') moreButton?.focus();
+		else if (next === 'new') newForm?.querySelector<HTMLElement>('select, input')?.focus();
+		else backButton?.focus();
+	}
+
+	/** A setting is typed in for the layer and the sheet somebody is working on. */
+	function startOfDraft() {
+		const material = materialId ?? sheetMaterialId;
+		const mm = thickness ?? (material === sheetMaterialId ? sheetThicknessMm : null);
+		return {
+			material_id: material,
+			operation:
+				Object.keys(OPERATION_LAYER).find((one) =>
+					OPERATION_LAYER[one].includes(chosenOperation?.type ?? '')
+				) ?? 'snijden',
+			thickness_mm: mm === null ? '' : String(mm),
+			speed_mm_s: '',
+			power_percent: ''
+		};
+	}
+
+	/** Why it cannot be saved yet. */
+	let draftOff = $derived.by(() => {
+		if (library.busy) return t('reason.busy');
+		if (!draft || draft.material_id === null) return t('reason.needsMaterial');
+		if (!draft.speed_mm_s || !draft.power_percent) return t('library.manual.needsNumbers');
+		const speed = typed(draft.speed_mm_s);
+		const power = typed(draft.power_percent);
+		const mm = draft.thickness_mm === '' ? 0 : typed(draft.thickness_mm);
+		if (speed === null || speed <= 0) return t('library.manual.speed');
+		if (power === null || power <= 0 || power > 100) return t('library.manual.power');
+		return mm === null || mm < 0 ? t('field.first') : undefined;
+	});
+
+	$effect(() => () => {
+		library.error = null;
+	});
+
+	function moreMenu(): MenuList {
+		return [
+			{
+				items: [
+					{ id: 'starters', label: t('library.startingPoints'), run: () => show('starters') },
+					{
+						id: 'photo',
+						label: t('library.boardPhoto'),
+						off: canEdit ? undefined : t('reason.needsToken'),
+						explain: t('library.readBoard.how'),
+						run: () => onReadBoard?.()
+					}
+				]
+			},
+			{
+				items: [
+					{ id: 'exchange', label: t('library.exchange'), run: () => show('exchange') },
+					{
+						id: 'profiles',
+						label: t('library.profiles', { n: library.machines.length }),
+						run: () => show('profiles')
+					}
+				]
+			}
+		];
+	}
+
+	function openMore(event: MouseEvent) {
+		const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+		rowMenu = {
+			label: t('common.more'),
+			list: moreMenu(),
+			x: box.right - 300,
+			y: box.bottom + 4
+		};
+	}
 
 	// Opened from a layer's own menu: then Apply points at that layer and not at
 	// whichever one happens to be first. Guarded on the layer still existing, because
@@ -154,7 +259,7 @@
 						label: chosenOperation
 							? t('library.menu.applyTo', { n: layerNumber })
 							: t('library.menu.apply'),
-						off: chosenOperation ? undefined : t('library.menu.needsLayer'),
+						off: useOff(preset),
 						run: () => apply(preset)
 					}
 				]
@@ -567,7 +672,8 @@
 	}
 
 	async function createPreset() {
-		const target = draft.material_id ?? materialId;
+		if (!draft || draftOff) return;
+		const target = draft.material_id;
 		if (target === null) return;
 		const created = await library.addPreset({
 			material_id: target,
@@ -576,7 +682,14 @@
 			speed_mm_s: Number(draft.speed_mm_s),
 			power_percent: Number(draft.power_percent)
 		});
-		if (created) draft = { ...draft, speed_mm_s: '', power_percent: '' };
+		if (created) {
+			windowForms.preset = null;
+			// Shown where it now stands, and chosen: it was typed in to be used.
+			materialId = target;
+			query = '';
+			picked = created.id ?? null;
+			show('settings');
+		}
 	}
 
 	/**
@@ -595,7 +708,7 @@
 		}
 		const report = await library.contribution(preset.id);
 		if (!report) {
-			shareError = library.error ?? t('library.share.failed');
+			shareError = library.error ?? keep(() => t('library.share.failed'));
 			return;
 		}
 		sharing = { preset: preset.id, report };
@@ -638,7 +751,7 @@
 		if (Object.keys(answers).length > 0 || !report?.ready) {
 			report = await library.offerContribution(preset.id, answers);
 			if (!report) {
-				shareError = library.error ?? t('library.share.failed');
+				shareError = library.error ?? keep(() => t('library.share.failed'));
 				return;
 			}
 			sharing = { preset: preset.id, report };
@@ -695,7 +808,11 @@
 	async function apply(preset: Preset) {
 		const target = chosenOperation;
 		if (!target) return;
-		if (await library.applyTo(preset.id, target.id)) onApplied?.();
+		if (await library.applyTo(preset.id, target.id)) {
+			onApplied?.();
+			// That was the task: back to the drawing, where the layer now shows it.
+			open = false;
+		}
 	}
 
 	/**
@@ -734,7 +851,7 @@
 			if (response.ok) await library.load();
 			else library.error = apiError(response, (await response.json().catch(() => null))?.detail);
 		} catch (e) {
-			library.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			library.error = noAnswer(e);
 		} finally {
 			busyPhoto = null;
 		}
@@ -745,6 +862,7 @@
 	type Suggestion = ImportPreview['merge']['materials']['similar'][number];
 
 	let preview = $state<ImportPreview | null>(null);
+	let starterFoot = $derived(view === 'starters' && !preview ? starter?.foot() : undefined);
 	let fileName = $state('');
 	let mode = $state<'merge' | 'replace'>('merge');
 	let clashWinner = $state<'mine' | 'file'>('mine');
@@ -830,6 +948,7 @@
 				library.presets.length - visibleFor < outcome.presets.added;
 			ready = outcome;
 			preview = null;
+			show('settings');
 			toTop('ready');
 		}
 	}
@@ -886,6 +1005,25 @@
 		return !toegestaan || toegestaan.includes(layer.type);
 	}
 
+	/** Why this setting cannot go to the chosen layer; the button and the menu say the same. */
+	function useOff(preset: Preset | null): string | undefined {
+		if (library.busy) return t('reason.busy');
+		if (!chosenOperation) return t('library.menu.needsLayer');
+		if (!preset) return t('library.use.pick');
+		if (!pastBij(preset, chosenOperation)) return t('library.use.otherKind');
+		return undefined;
+	}
+
+	/** The settings that are on the screen now; what is chosen has to be one of them. */
+	let listed = $derived(
+		materialId !== null
+			? zichtbarePresets
+			: recent.length
+				? recent
+				: groepen.flatMap((group) => group.presets)
+	);
+	let chosen = $derived(listed.find((preset) => preset.id === picked) ?? null);
+
 	/** What kind of layer it is, in the words of the layer list and not by its own name. */
 	function kindName(type: string | undefined): string {
 		return type ? t(kindKey(type)).toLowerCase() : '';
@@ -907,7 +1045,7 @@
 	{/if}
 {/snippet}
 
-{#snippet addMaterial(label: string, big: boolean)}
+{#snippet addMaterial(big: boolean)}
 	<!--
 		The trigger and the field it summons, in one place.
 
@@ -936,6 +1074,7 @@
 					}
 				}}
 			/>
+			{#if !big}
 			<div class="addbuttons">
 				<button
 					class="btn ghost mini"
@@ -945,15 +1084,16 @@
 					}}>{t('common.cancel')}</button
 				>
 				<button
-					class={big ? 'btn primary' : 'btn primary mini'}
+					class="btn mini"
 					disabled={library.busy || !newMaterial.trim()} title={library.busy ? t('reason.busy') : t('reason.needsName')}
 					onclick={createMaterial}>{t('common.save')}</button
 				>
 			</div>
+			{/if}
 		</div>
-	{:else}
-		<button class={big ? 'btn primary' : 'btn ghost mini add'} onclick={() => (adding = true)}>
-			<Icon name="plus" />{label}
+	{:else if !big}
+		<button class="btn ghost mini add" onclick={() => (adding = true)}>
+			<Icon name="plus" />{t('library.newMaterial')}
 		</button>
 	{/if}
 {/snippet}
@@ -965,6 +1105,7 @@
 	<article
 		class="preset"
 		class:open={off}
+		class:chosen={picked === preset.id}
 		role="presentation"
 		oncontextmenu={(e) => canEdit && opendMenu(e, preset)}
 	>
@@ -980,10 +1121,16 @@
 			there is to know about a setting is still there, but only when you ask.
 		-->
 		<div class="row">
-			<div class="wat">
+			<button
+				class="pickrow"
+				aria-pressed={picked === preset.id}
+				onclick={() => (picked = preset.id)}
+			>
+			<span class="wat">
 				<span class="size mono">
-					{#if preset.thickness_mm !== null}{preset.thickness_mm} mm{:else}—{/if}
+					{#if preset.thickness_mm !== null}{i18n.number(preset.thickness_mm)} mm{:else}—{/if}
 				</span>
+				<span class="kind">
 				<span class="operation">
 					{#if showMaterial}<span class="mat">{preset.material_name}</span> · {/if}
 					{operationLabel(preset.operation)}
@@ -1006,9 +1153,10 @@
 						{t('library.mismatch.tag')}
 					</span>
 				{/if}
-			</div>
+				</span>
+			</span>
 
-			<div class="values mono">
+			<span class="values mono">
 				<span title={t('library.speed')}>{i18n.number(preset.speed_mm_s)}<small>mm/s</small></span>
 				<span title={t('library.power')}>{i18n.number(preset.power_percent)}<small>%</small></span>
 				{#if preset.passes > 1}<span title={t('library.passes')}
@@ -1017,7 +1165,7 @@
 				{#if preset.interval_mm && preset.operation === 'graveren-raster'}
 					<span title={t('library.interval')}>{i18n.number(preset.interval_mm)}<small>mm</small></span>
 				{/if}
-			</div>
+			</span>
 
 			<!-- The source as one badge, with the full explanation in the tooltip and in
 			     the provenance. The paragraph that spelled this out on every card was
@@ -1026,6 +1174,7 @@
 				{@render sourceIcon(source.icon)}
 				{source.text}
 			</span>
+			</button>
 
 			{#if preset.grid_photo}
 				<button
@@ -1046,24 +1195,7 @@
 			{/if}
 
 			{#if canEdit}
-				<!-- One button that finishes the task, and the rest behind a menu. There
-				     used to be four buttons on every row — apply, provenance, edit, remove
-				     — and then the button you want 95 % of the time is one of four. -->
-				<button
-					class="btn primary mini doe"
-					disabled={library.busy || !chosenOperation}
-					title={chosenOperation
-						? past
-							? t('library.apply.title', { n: layerNumber })
-							: t('library.apply.mismatch', {
-									operation: operationLabel(preset.operation).toLowerCase(),
-									n: layerNumber
-								})
-						: t('library.menu.needsLayer')}
-					onclick={() => apply(preset)}
-				>
-					{t('library.menu.apply')}
-				</button>
+				<!-- Using it is the window's one main button; the rest is behind a menu. -->
 				<button
 					class="btn ghost icon meer"
 					aria-label={t('library.more.aria')}
@@ -1082,7 +1214,7 @@
 			<div class="zekerweg" role="alert">
 				<span>
 					{t('library.drop.ask', {
-						thickness: preset.thickness_mm !== null ? `${preset.thickness_mm} mm ` : '',
+						thickness: preset.thickness_mm !== null ? `${i18n.number(preset.thickness_mm)} mm ` : '',
 						operation: operationLabel(preset.operation).toLowerCase(),
 						material: preset.material_name
 					})}
@@ -1173,7 +1305,7 @@
 						{t('library.share.close')}
 					</button>
 					<button
-						class="btn primary mini"
+						class="btn mini"
 						disabled={library.busy || !handleDraft.trim()} title={library.busy ? t('reason.busy') : t('reason.needsName')}
 						onclick={() => offer(preset)}
 					>
@@ -1364,6 +1496,7 @@
 				<NumberField
 					label={t('library.passes')}
 					step={1}
+					whole
 					min={1}
 					value={String(preset.passes)}
 					onchange={(v) => saveEdit(preset, { passes: Number(v) })}
@@ -1405,6 +1538,133 @@
 	</article>
 {/snippet}
 
+{#snippet foot()}
+	{#if preview}
+		<button class="btn" onclick={() => (preview = null)}>{t('common.cancel')}</button>
+		<button
+			class="btn"
+			class:primary={mode !== 'replace'}
+			class:danger={mode === 'replace'}
+			disabled={library.busy || (mode === 'replace' && !wipeConfirmed)}
+			title={library.busy ? t('reason.busy') : wipeConfirmed ? undefined : t('import.wipe.confirm')}
+			onclick={importeren}
+		>
+			{mode === 'replace' ? t('import.doReplace') : t('import.merge')}
+		</button>
+	{:else if view === 'starters'}
+		<button
+			class="btn primary"
+			disabled={Boolean(starterFoot?.off)}
+			title={starterFoot?.off}
+			onclick={starterFoot?.run}>{starterFoot?.label}</button
+		>
+	{:else if view === 'new'}
+		{#if draftOff && draft?.speed_mm_s && draft.power_percent}
+			<span class="reason help warn" role="status">{draftOff}</span>
+		{/if}
+		<button class="btn" onclick={() => show('settings')}>{t('common.cancel')}</button>
+		<button
+			class="btn primary"
+			disabled={Boolean(draftOff)}
+			title={draftOff}
+			onclick={createPreset}
+		>
+			{t('common.save')}
+		</button>
+	{:else if renaming !== null}
+		<button class="btn" onclick={closeQuestion}>{t('common.cancel')}</button>
+		<button
+			class="btn primary"
+			disabled={library.busy || !renameTo.trim()}
+			title={library.busy ? t('reason.busy') : renameTo.trim() ? undefined : t('reason.needsName')}
+			onclick={saveRename}>{t('common.save')}</button
+		>
+	{:else if merging !== null}
+		<button class="btn" onclick={closeQuestion}>{t('common.cancel')}</button>
+		<button
+			class="btn primary"
+			disabled={library.busy || mergeInto === null}
+			title={library.busy ? t('reason.busy') : mergeInto === null ? t('reason.needsMaterial') : undefined}
+			onclick={doMerge}>{t('library.material.merge.confirm')}</button
+		>
+	{:else if removing !== null}
+		<button class="btn" onclick={closeQuestion}>{t('library.material.remove.keep')}</button>
+		<button
+			class="btn danger"
+			disabled={library.busy || !usage}
+			title={library.busy ? t('reason.busy') : usage ? undefined : t('reason.notLoaded')}
+			onclick={doRemove}
+		>
+			{usage && wouldGoWith(usage).length
+				? t('library.material.remove.confirmAll')
+				: t('library.material.menu.remove')}
+		</button>
+	{:else if library.materials.length === 0}
+		{#if adding}
+			<button
+				class="btn"
+				onclick={() => {
+					adding = false;
+					newMaterial = '';
+				}}>{t('common.cancel')}</button
+			>
+			<button
+				class="btn primary"
+				disabled={library.busy || !newMaterial.trim()}
+				title={library.busy ? t('reason.busy') : newMaterial.trim() ? undefined : t('reason.needsName')}
+				onclick={createMaterial}>{t('common.save')}</button
+			>
+		{:else}
+			<button class="btn primary" onclick={() => (adding = true)}>
+				<Icon name="plus" />{t('library.welcome.first')}
+			</button>
+		{/if}
+	{:else}
+		<!-- Which layer it goes to, beside the button that says it: with one layer there is
+		     nothing to choose and the button's own words are enough. -->
+		{#if layers.length > 1}
+			<label class="target">
+				<span>{t('library.applyTo')}</span>
+				<select bind:value={targetOperation}>
+					{#each layers as op, index (op.id)}
+						<option value={op.id}>{layerNamed(index + 1, layerLabel(op))}</option>
+					{/each}
+				</select>
+			</label>
+		{/if}
+		<span class="reason help" class:warn={chosen && useOff(chosen)}>
+			{#if chosen && chosenOperation && !pastBij(chosen, chosenOperation)}
+				{t('library.mismatch.title', {
+					operation: operationLabel(chosen.operation).toLowerCase(),
+					n: layerNumber,
+					layerKind: kindName(chosenOperation.type)
+				})}
+			{:else if !chosen && chosenOperation}
+				{t('library.use.pick')}
+			{/if}
+		</span>
+		<button
+			class="btn primary use"
+			disabled={Boolean(useOff(chosen))}
+			title={useOff(chosen) ?? t('library.apply.title', { n: layerNumber })}
+			onclick={() => chosen && apply(chosen)}
+		>
+			<span>{chosenOperation
+				? t('library.use', { layer: layerLabel(chosenOperation) })
+				: t('library.menu.apply')}</span>
+		</button>
+	{/if}
+{/snippet}
+
+<Dialog
+	title={t('library.title')}
+	bind:open
+	size="xl"
+	steady
+	footer={canEdit && (preview || view === 'settings' || view === 'new' || starterFoot)
+		? foot
+		: undefined}
+>
 {#if preview}
 	<!-- The import preview takes over the whole dialog. This is the moment
 	     where the decision falls; going on browsing beside it through the library you
@@ -1413,7 +1673,7 @@
 	<section class="wissel" bind:this={wisselEl}>
 		<header class="wisselkop">
 			<h2 class="title">{t('import.title')}</h2>
-			<p class="source">
+			<p class="from">
 				<span class="mono">{fileName}</span>
 				{#if preview.exported_at}
 					<span aria-hidden="true">·</span>
@@ -1610,571 +1870,31 @@
 		{/if}
 
 		{#if library.error}
-			<div class="failure"><Notice tone="danger" live>{library.error}</Notice></div>
+			<div class="failure"><Notice tone="danger" live>{again(library.error)}</Notice></div>
 		{/if}
 
-		<!-- The shared ask row: the way out first, the answer last. Replacing wipes the
-		     library, so then the answer is the danger button rather than the primary. The
-		     library sits inside a dialog it does not own, so the row is its own. -->
-		<div class="actions ask-actions">
-			<button class="btn" onclick={() => (preview = null)}>{t('common.cancel')}</button>
-			<button
-				class="btn"
-				class:primary={mode !== 'replace'}
-				class:danger={mode === 'replace'}
-				disabled={library.busy || (mode === 'replace' && !wipeConfirmed)}
-				title={library.busy ? t('reason.busy') : wipeConfirmed ? undefined : t('import.wipe.confirm')}
-				onclick={importeren}
-			>
-				{mode === 'replace' ? t('import.doReplace') : t('import.merge')}
-			</button>
-		</div>
 	</section>
-{:else}
-
-{#if ready}
-	<!-- What actually happened, in the same words as the preview. -->
-	<div class="ready" bind:this={readyEl}><Notice tone="ok" live>
-		<strong>
-			{ready.mode === 'replace' ? t('import.done.replaced') : t('import.done.merged')}
-		</strong>
-		<span>
-			{t('import.addedPresets', { n: ready.presets.added })}{ready.presets.updated
-				? `, ${t('import.done.updated', { n: ready.presets.updated })}`
-				: ''}{ready.presets.skipped
-				? `, ${t('import.done.skipped', { n: ready.presets.skipped })}`
-				: ''} · {count(ready.test_grids, 'testGrids')}.
-		</span>
-		{#if hidden && library.activeMachine}
-			<span class="help">{t('import.done.hidden', { machine: library.activeMachine.name })}</span>
-		{/if}
-		<button class="btn ghost mini close" onclick={() => (ready = null)}>{t('common.close')}</button>
-	</Notice></div>
-{/if}
-
-{#if canEdit && library.activeMachine && library.coverage && library.coverage.unattached > 0}
-	<!-- Settings that belong to no machine show up under every machine, because the
-	     query that fetches them reads `machine_id = ? OR machine_id IS NULL`. Attaching
-	     them to this one says they were measured here, and only the reader knows whether
-	     that is true — so this is a count and a button, never a step that runs by
-	     itself. -->
-	<div class="strays"><Notice tone="warn">
-		<p>
-			{t('library.strays', { n: library.coverage.unattached })}
-			{#if library.coverage.unattached_grids}
-				{t('library.strays.grids', { n: library.coverage.unattached_grids })}
-			{/if}
-		</p>
-		<p class="help">{t('library.strays.why', { machine: library.activeMachine.name })}</p>
-		<button class="btn mini close" disabled={library.busy} title={library.busy ? t('reason.busy') : undefined} onclick={() => library.adoptStrays()}>
-			{t('library.strays.adopt', { machine: library.activeMachine.name })}
+{:else if view !== 'settings'}
+	<div class="viewhead">
+		<button class="btn ghost" bind:this={backButton} onclick={() => show('settings')}>
+			<span class="turn"><Icon name="chevron-right" /></span>{t('library.back')}
 		</button>
-	</Notice></div>
-{/if}
-
-{#if undone}
-	<!-- What taking an import back actually took. One press made it and one press undid
-	     it, and neither of the two is silent. -->
-	<div class="ready"><Notice tone="ok" live>
-		<span>{t('library.batch.undone', { n: undone.presets })}</span>
-		{#if undone.kept_materials.length}
-			<span class="help">{t('library.batch.kept', { n: undone.kept_materials.length })}</span>
-		{/if}
-		<button class="btn ghost mini close" onclick={() => (undone = null)}>{t('common.close')}</button>
-	</Notice></div>
-{/if}
-
-<!-- Filters over an empty collection are furniture: three controls with nothing
-     to control, above a window saying there is nothing. With an empty library they
-     disappear and the invitation has the floor. -->
-{#if library.materials.length > 0}
-<div class="kopblok">
-	<div class="bar">
-	<input
-		class="search"
-		type="search"
-		bind:value={query}
-		placeholder={t('library.search')}
-		aria-label={t('library.searchAria')}
-	/>
-	<!-- There used to be an "All materials" dropdown here. It did exactly what the
-	     list on the left does, and two controls for one choice mainly raises the
-	     question which of the two is the real one. The list won: it also shows how
-	     many settings a material has, and which material is on the sheet.
-
-	     "New material" used to stand here too, at the far right of this bar, while the
-	     field it opened appeared at the far left of the body. It now sits at the foot of
-	     the list of materials, with its field in the same spot. -->
-</div>
-
-<div class="context">
-	<!-- The two narrowings belong together: together they say "this is what goes
-	     with this laser and this sheet". Apart, at the two ends of the bar, it reads
-	     as two loose settings. -->
-	<div class="filters">
-	{#if sheetMaterialId !== null && sheetMaterialName}
-		<!-- The same switch as "only this machine", because it is the same kind of
-		     narrowing: a preset holds for one laser on one material. Switching it off
-		     shows the rest — this filter is a starting point, not a wall. -->
-		<label class="bereik">
-			<input
-				type="checkbox"
-				checked={materialId === sheetMaterialId}
-				onchange={(e) => (materialId = e.currentTarget.checked ? sheetMaterialId : null)}
-			/>
-			<span
-				>{t('library.onlyMaterial', { material: sheetMaterialName })}
-				<span class="help block-line">{t('library.onlyMaterial.why')}</span></span
-			>
-		</label>
+		<h3 class="title">
+			{#if view === 'new'}{t('library.manual')}
+			{:else if view === 'starters'}{t('library.startingPoints')}
+			{:else if view === 'exchange'}{t('library.exchange')}
+			{:else}{t('library.profiles', { n: library.machines.length })}{/if}
+		</h3>
+	</div>
+	{#if library.error}
+		<div class="failure"><Notice tone="danger" live>{again(library.error)}</Notice></div>
 	{/if}
-	{#if library.activeMachine}
-		<!-- A preset holds for one laser on one material. By default you see those of
-		     the machine that is on now; the rest is one checkbox away. -->
-		<label class="bereik">
-			<input
-				type="checkbox"
-				checked={library.onlyThisMachine}
-				onchange={() => library.toggleScope()}
-			/>
-			<span>{t('library.onlyMachine', { machine: library.activeMachine.name })}</span>
-		</label>
-	{/if}
-	</div>
-	<!-- The target used to appear only with two or more layers. But "Apply" must
-	     always say *onto what*, even with one layer: otherwise the button is a
-	     promise without an address, and then the warning that the operation does not
-	     match has nowhere to land either. -->
-	{#if layers.length}
-		<label class="target">
-			<span>{t('library.applyTo')}</span>
-			{#if layers.length > 1}
-				<select bind:value={targetOperation}>
-					{#each layers as op, index (op.id)}
-						<option value={op.id}>{layerNamed(index + 1, layerLabel(op))}</option>
-					{/each}
-				</select>
-			{:else}
-				<strong>{layerNamed(1, layerLabel(layers[0]))}</strong>
-			{/if}
-		</label>
-	{/if}
-	</div>
-</div>
-{/if}
-
-<div class="library-tools">
-	<details class="fold starter-disclosure">
-		<summary>{t('library.startingPoints')}</summary>
-		<StarterOffer door onTestGrid={() => onMakeGrid?.(null)} onChanged={() => library.load()} />
-	</details>
-	{#if canEdit}
-		<details class="fold photo-disclosure">
-			<summary>{t('library.boardPhoto')}</summary>
-			<p class="help">{t('library.readBoard.how')}</p>
-			<button class="btn" onclick={() => onReadBoard?.()}>{t('library.readBoard')}</button>
-		</details>
-	{/if}
-	<details class="fold">
-	<summary>{t('library.exchange')}</summary>
-	<p class="help">{t('library.exchange.body')}</p>
-	<div class="uitknoppen">
-		<button
-			class="btn"
-			disabled={library.busy || library.materials.length === 0}
-			title={library.materials.length === 0 ? t('library.export.nothing') : undefined}
-			onclick={() => library.exportBundle()}
-		>
-			{t('library.export')}
-		</button>
-		{#if canEdit}
-			<label class="btn file">
-				{t('library.import')}
-				<input
-					type="file"
-					accept=".openkerf-lib,application/zip"
-					onchange={(e) => {
-						const f = e.currentTarget.files?.[0];
-						e.currentTarget.value = '';
-						if (f) pickFile(f);
-					}}
-				/>
-			</label>
-		{/if}
-	</div>
-</details>
-</div>
-
-<!-- Only sensible when there is something to apply. With an empty library this
-     explanation about layers sat *above* the message that there are no materials
-     yet: "you have nothing" twice, in the wrong order, and the answer to a question
-     you had not asked yet. -->
-{#if canEdit && layers.length === 0 && library.materials.length > 0}
-	<!-- Say once why "Apply" cannot work, not on every card again. -->
-	<div class="nolayer"><Notice tone="info">{t('library.noLayer')}</Notice></div>
-{/if}
-
-{#if shareError}
-	<div class="failure"><Notice tone="danger" live>{shareError}</Notice></div>
-{/if}
-{#if library.error}
-	<div class="failure"><Notice tone="danger" live>{library.error}</Notice></div>
-{/if}
-
-{#if library.materials.length === 0}
-	<!-- An empty library used to be one grey paragraph at the bottom of a window
-	     full of filters with nothing to filter. This is the first thing a new user
-	     sees here, so it takes the shape of an invitation: what this is, why it is
-	     worth it, and the two ways in. -->
-	<div class="welcome">
-	<EmptyState title={t('library.welcome.title')} text={t('library.welcome.body')}>
-		{#snippet action()}
-		<div class="wegen">
-			{#if canEdit}
-				{@render addMaterial(t('library.welcome.first'), true)}
-			{/if}
-			{#if library.activeMachine}
-				<!-- It points at the offer at the top of this window, and only when there is
-				     a machine for that offer to be about. Measured before this: the sentence
-				     said "Or fetch one from the Presetariat" 275 px below the button that
-				     does exactly that, and named a window that no longer exists — the last
-				     place in the interface that still treated the catalogue as somewhere you
-				     go. With no machine active neither surface renders, and then the sentence
-				     would point at nothing. -->
-				<p class="help">{t('library.welcome.presetariat')}</p>
-			{/if}
-		</div>
-		{/snippet}
-	</EmptyState>
-	</div>
-{:else if groepen.length === 0}
-	<!-- Nothing found is not a dead end as long as you can throw the search away
-	     without having to look for the field. -->
-	<EmptyState
-		title={t('library.nothingFound', { query })}
-		text={t('library.nothingFound.body', { materials: count(library.materials.length, 'materials') })}
-	>
-		{#snippet action()}
-			<button class="btn" onclick={() => (query = '')}>{t('library.clearSearch')}</button>
-		{/snippet}
-	</EmptyState>
-{:else}
-	<!--
-		Two panes instead of one long column.
-
-		The task is "find the setting for what is in the machine". That is picking a
-		material first and then pointing at one row. In the old layout *all* materials
-		were stacked with *all* settings expanded, so step one was scrolling and step
-		two was scrolling again. Now the left says what you have and the right says
-		what goes with it — the shape LightBurn and xTool both use for it, and the
-		shape that fits the question.
-	-->
-	<div class="tweeluik">
-		<nav class="materials" aria-label={t('library.materials')}>
-			<ul>
-				<!-- Recently used is the first row and not a separate section with
-				     duplicate cards: it is a *choice* in the same list. -->
-				{#if recent.length}
-					<li>
-						<button
-							class="listrow matrij"
-							aria-current={materialId === null && !query.trim() ? 'true' : undefined}
-							onclick={() => {
-								materialId = null;
-								query = '';
-							}}
-						>
-							<span class="matname">{t('library.recent')}</span>
-							<span class="mataantal mono">{recent.length}</span>
-						</button>
-					</li>
-				{/if}
-				{#each groepen as group (group.materialId)}
-					<li class="matregel">
-						<button
-							class="listrow matrij"
-							aria-current={materialId === group.materialId ? 'true' : undefined}
-							onclick={() => (materialId = group.materialId)}
-							oncontextmenu={(e) => openMaterialMenu(e, group)}
-						>
-							<span class="matname">{group.name}</span>
-							{#if group.materialId === sheetMaterialId}
-								<!-- What is in the machine is the reason you are here; that belongs in
-								     the list and not only in a filter checkbox. -->
-								<span class="badge ligt" title={t('library.onSheet.title')}>{t('library.onSheet')}</span>
-							{/if}
-							<span class="mataantal mono">{group.presets.length}</span>
-						</button>
-						{#if canEdit}
-							<!-- The same ⋯ a setting row has, in the same place on the row. Renaming,
-							     merging and removing a material had no button anywhere, and one of
-							     the two lists in this window did have a menu — which is why a reader
-							     could reasonably conclude that a material could not be removed at
-							     all. Beside the button, not inside it: a button in a button is not a
-							     button. -->
-							<button
-								class="btn ghost icon meer"
-								aria-label={t('library.material.more.aria', { material: group.name })}
-								aria-haspopup="menu"
-								title={t('library.more.title')}
-								onclick={(e) => openMaterialMenu(e, group)}
-							>
-								<Icon name="more" />
-							</button>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-			{#if canEdit}
-				<!-- Adding a material at the foot of the list of materials: the one place
-				     where a reader looking for "one more material" is already looking. -->
-				{@render addMaterial(t('library.newMaterial'), false)}
-			{/if}
-		</nav>
-
-		<div class="settings">
-			{#if materialId === null}
-				{#if recent.length}
-					<h2 class="label-section head">{t('library.recent')}</h2>
-					{#each recent as preset (preset.id)}
-						{@render card(preset, true)}
-					{/each}
-					<p class="help pick">{t('library.pickMaterial')}</p>
-				{:else}
-					{#each groepen as group (group.materialId)}
-						{#each group.presets as preset (preset.id)}
-							{@render card(preset, true)}
-						{/each}
-					{/each}
-				{/if}
-			{:else}
-				{@const group = groepen.find((g) => g.materialId === materialId)}
-				{#if group}
-					<div class="materiaalkop">
-						<h2 class="label-section head">{group.name}</h2>
-						{#if canEdit && zichtbarePresets.length > 0}
-							<button class="btn ghost mini" onclick={() => onMakeGrid?.(group.materialId)}>
-								{t('library.makeGrid')}
-							</button>
-						{/if}
-					</div>
-
-					{#if renaming === group.materialId}
-						<!-- Renaming where the name is read, with the settings it belongs to still
-						     below it: this is the difference between a typo you can correct and a
-						     second material beside the first, which is how this library came to
-						     hold two names for one board. -->
-						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-						<div
-							class="vraag card inset"
-							role="group"
-							bind:this={askEl}
-							onkeydown={(e) => {
-								if (e.key !== 'Escape') return;
-								// Not up to the window: Escape here means "never mind this question".
-								// Without the stop it reaches the dialog's panel and closes the whole
-								// library, half-typed answer and all. The block is a container and not a
-								// control, which is what the a11y note above is about.
-								e.stopPropagation();
-								closeQuestion();
-							}}
-						>
-							<label class="field-label">
-								<span>{t('library.material.name')}</span>
-								<input
-									type="text"
-									bind:value={renameTo}
-									onkeydown={(e) => e.key === 'Enter' && saveRename()}
-								/>
-							</label>
-							<label class="field-label">
-								<span>{t('library.material.synonyms')}</span>
-								<input
-									type="text"
-									bind:value={alsoCalled}
-									placeholder={t('library.material.synonyms.placeholder')}
-								/>
-							</label>
-							<p class="help">{t('library.material.synonyms.why')}</p>
-							<div class="ask-actions">
-								<button class="btn" onclick={() => (renaming = null)}>
-									{t('common.cancel')}
-								</button>
-								<button
-									class="btn primary"
-									disabled={library.busy || !renameTo.trim()} title={library.busy ? t('reason.busy') : t('reason.needsName')}
-									onclick={saveRename}>{t('common.save')}</button
-								>
-							</div>
-						</div>
-					{/if}
-
-					{#if merging === group.materialId}
-						<!-- A merge keeps both sides' work: the settings, the boards, the recipes
-						     and the photographs move over, and the old name stays as a name the
-						     other material answers to — so the next import that still uses it lands
-						     on the right board. -->
-						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-						<div
-							class="vraag card inset"
-							role="group"
-							bind:this={askEl}
-							onkeydown={(e) => {
-								if (e.key !== 'Escape') return;
-								// Not up to the window: Escape here means "never mind this question".
-								e.stopPropagation();
-								closeQuestion();
-							}}
-						>
-							<p>{t('library.material.merge.body', { material: group.name })}</p>
-							<label class="field-label">
-								<span>{t('library.material.merge.pick')}</span>
-								<select bind:value={mergeInto}>
-									<option value={null}>{t('library.material.merge.choose')}</option>
-									{#each library.materials.filter((m) => m.id !== group.materialId) as other (other.id)}
-										<option value={other.id}>{other.name}</option>
-									{/each}
-								</select>
-							</label>
-							<div class="ask-actions">
-								<button class="btn" onclick={() => (merging = null)}>
-									{t('common.cancel')}
-								</button>
-								<button
-									class="btn primary"
-									disabled={library.busy || mergeInto === null}
-									title={library.busy ? t('reason.busy') : t('reason.needsMaterial')}
-									onclick={doMerge}>{t('library.material.merge.confirm')}</button
-								>
-							</div>
-						</div>
-					{/if}
-
-					{#if removing === group.materialId}
-						<!-- The counts are read before the question is asked. Removing a material
-						     is `preset` CASCADE, `grid_recipe` CASCADE and `test_grid.material_id`
-						     SET NULL: measured on a copy of this library, one press took six
-						     settings — two of them measured, with photographs — orphaned two boards
-						     and answered "removed: 6". So the question names what would go, and the
-						     button says that it takes all of it. -->
-						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-						<div
-							class="vraag card inset"
-							role="group"
-							bind:this={askEl}
-							onkeydown={(e) => {
-								if (e.key !== 'Escape') return;
-								e.stopPropagation();
-								closeQuestion();
-							}}
-						>
-							{#if !usage}
-								<p>{t('common.busy')}</p>
-							{:else}
-								<Notice tone="danger" live>
-									{#if wouldGoWith(usage).length}
-										{t('library.material.remove.carries', {
-											material: group.name,
-											what: i18n.list(wouldGoWith(usage))
-										})}
-									{:else}
-										{t('library.material.remove.empty', { material: group.name })}
-									{/if}
-								</Notice>
-							{/if}
-							{#if usage?.sheets}
-								<p class="help">{t('library.material.remove.sheet', { n: usage.sheets })}</p>
-							{/if}
-							<div class="ask-actions">
-								<button
-									class="btn"
-									onclick={() => {
-										removing = null;
-										usage = null;
-									}}>{t('library.material.remove.keep')}</button
-								>
-								<button
-									class="btn danger"
-									disabled={library.busy || !usage}
-									title={library.busy ? t('reason.busy') : t('reason.notLoaded')}
-									onclick={doRemove}
-								>
-									{usage && wouldGoWith(usage).length
-										? t('library.material.remove.confirmAll')
-										: t('library.material.menu.remove')}
-								</button>
-							</div>
-						</div>
-					{/if}
-
-					{#if thicknesses.length > 1}
-						<!-- Thickness is the second question everyone asks and the first you can
-						     tick off. As a filter and not as a heading, because you sometimes want
-						     the neighbouring thickness in view. -->
-						<div class="thicknesses" role="group" aria-label={t('library.thickness')}>
-							<button class="chip" aria-pressed={thickness === null} onclick={() => (thickness = null)}>
-								{t('library.allThicknesses')}
-							</button>
-							{#each thicknesses as d (d)}
-								<button class="chip" aria-pressed={thickness === d} onclick={() => (thickness = d)}>
-									{d === null ? t('library.noThickness') : `${i18n.number(d)} mm`}
-								</button>
-							{/each}
-						</div>
-					{/if}
-
-					{#if zichtbarePresets.length === 0}
-						<!-- The empty state's shape — what is missing, and the one thing that
-						     fills it — without its title face: the sentence is two sentences
-						     long, and set at title weight it shouted over the pane. -->
-						<div class="empty">
-							<p class="help">
-								{group.presets.length === 0
-									? t('library.noPresets', { material: group.name })
-									: t('library.noneForThickness', { thickness: thickness })}
-							</p>
-							{#if canEdit}
-								<button class="btn primary" onclick={() => onMakeGrid?.(group.materialId)}>
-									{t('library.makeGrid')}
-								</button>
-							{/if}
-						</div>
-					{:else}
-						{#each zichtbarePresets as preset (preset.id)}
-							{@render card(preset, false)}
-						{/each}
-					{/if}
-				{:else}
-					<!-- A material is chosen and the search hides everything it has. There used
-					     to be no `{:else}` here at all, so the pane was simply blank: no list, no
-					     reason, and the search field far above with a term in it. -->
-					{@const chosen = library.materials.find((m) => m.id === materialId)}
-					<div class="empty">
-						<p class="help">
-							{chosen
-								? t('library.filteredOut', { material: chosen.name, query })
-								: t('library.pickMaterial')}
-						</p>
-						<button class="btn" onclick={() => (query = '')}>{t('library.clearSearch')}</button>
-					</div>
-				{/if}
-			{/if}
-		</div>
-	</div>
-{/if}
-
-{#if canEdit && library.materials.length}
-	<details class="fold vouw">
-		<summary>{t('library.manual')}</summary>
-		<div class="grid">
+	{#if view === 'new' && draft}
+		<div class="grid" bind:this={newForm}>
 			<label class="field-label wide">
 				<span>{t('library.material')}</span>
 				<select bind:value={draft.material_id}>
-					<option value={null}
-						>{materialId === null
-							? t('library.pickMaterialOption')
-							: t('library.filteredMaterial')}</option
-					>
+					<option value={null}>{t('library.pickMaterialOption')}</option>
 					{#each library.materials as material (material.id)}
 						<option value={material.id}>{material.name}</option>
 					{/each}
@@ -2212,25 +1932,35 @@
 			/>
 		</div>
 		<p class="help manual-note">{t('library.manual.note')}</p>
+	{:else if view === 'starters'}
+		<StarterOffer bind:this={starter} door onTestGrid={() => onMakeGrid?.(null)} onChanged={() => library.load()} />
+	{:else if view === 'exchange'}
+	<p class="help">{t('library.exchange.body')}</p>
+	<div class="uitknoppen">
 		<button
 			class="btn"
-			disabled={library.busy ||
-				!draft.speed_mm_s ||
-				!draft.power_percent ||
-				(draft.material_id ?? materialId) === null}
-			title={library.busy
-				? t('reason.busy')
-				: (draft.material_id ?? materialId) === null
-					? t('reason.needsMaterial')
-					: t('library.manual.needsNumbers')}
-			onclick={createPreset}
+			disabled={library.busy || library.materials.length === 0}
+			title={library.materials.length === 0 ? t('library.export.nothing') : undefined}
+			onclick={() => library.exportBundle()}
 		>
-			{t('common.save')}
+			{t('library.export')}
 		</button>
-	</details>
-
-	<details class="fold vouw">
-		<summary>{t('library.profiles', { n: library.machines.length })}</summary>
+		{#if canEdit}
+			<label class="btn file">
+				{t('library.import')}
+				<input
+					type="file"
+					accept=".openkerf-lib,application/zip"
+					onchange={(e) => {
+						const f = e.currentTarget.files?.[0];
+						e.currentTarget.value = '';
+						if (f) pickFile(f);
+					}}
+				/>
+			</label>
+		{/if}
+	</div>
+	{:else}
 		<Why>{t('library.profiles.why')}</Why>
 		{#if library.machines.length}
 			<ul class="profiles">
@@ -2350,42 +2080,463 @@
 				{/each}
 			</ul>
 		{/if}
-	</details>
+	{/if}
+{:else}
+
+{#if ready}
+	<!-- What actually happened, in the same words as the preview. -->
+	<div class="ready" bind:this={readyEl}><Notice tone="ok" live>
+		<strong>
+			{ready.mode === 'replace' ? t('import.done.replaced') : t('import.done.merged')}
+		</strong>
+		<span>
+			{t('import.addedPresets', { n: ready.presets.added })}{ready.presets.updated
+				? `, ${t('import.done.updated', { n: ready.presets.updated })}`
+				: ''}{ready.presets.skipped
+				? `, ${t('import.done.skipped', { n: ready.presets.skipped })}`
+				: ''} · {count(ready.test_grids, 'testGrids')}.
+		</span>
+		{#if hidden && library.activeMachine}
+			<span class="help">{t('import.done.hidden', { machine: library.activeMachine.name })}</span>
+		{/if}
+		<button class="btn ghost mini close" onclick={() => (ready = null)}>{t('common.close')}</button>
+	</Notice></div>
 {/if}
 
-<!-- Decision B7. Outside the block above, because importing into an empty library
-     is precisely the ordinary reason to be here: a new computer. -->
+{#if canEdit && library.activeMachine && library.coverage && library.coverage.unattached > 0}
+	<!-- Settings that belong to no machine show up under every machine, because the
+	     query that fetches them reads `machine_id = ? OR machine_id IS NULL`. Attaching
+	     them to this one says they were measured here, and only the reader knows whether
+	     that is true — so this is a count and a button, never a step that runs by
+	     itself. -->
+	<div class="strays"><Notice tone="warn">
+		<p>
+			{t('library.strays', { n: library.coverage.unattached })}
+			{#if library.coverage.unattached_grids}
+				{t('library.strays.grids', { n: library.coverage.unattached_grids })}
+			{/if}
+		</p>
+		<p class="help">{t('library.strays.why', { machine: library.activeMachine.name })}</p>
+		<button class="btn mini close" disabled={library.busy} title={library.busy ? t('reason.busy') : undefined} onclick={() => library.adoptStrays()}>
+			{t('library.strays.adopt', { machine: library.activeMachine.name })}
+		</button>
+	</Notice></div>
+{/if}
+
+{#if undone}
+	<!-- What taking an import back actually took. One press made it and one press undid
+	     it, and neither of the two is silent. -->
+	<div class="ready"><Notice tone="ok" live>
+		<span>{t('library.batch.undone', { n: undone.presets })}</span>
+		{#if undone.kept_materials.length}
+			<span class="help">{t('library.batch.kept', { n: undone.kept_materials.length })}</span>
+		{/if}
+		<button class="btn ghost mini close" onclick={() => (undone = null)}>{t('common.close')}</button>
+	</Notice></div>
+{/if}
+
+<!-- Filters over an empty collection are furniture: three controls with nothing
+     to control, above a window saying there is nothing. With an empty library they
+     disappear and the invitation has the floor. -->
+<div class="kopblok">
+	<div class="bar">
+	{#if library.materials.length > 0}
+	<input
+		class="search"
+		type="search"
+		bind:value={query}
+		placeholder={t('library.search')}
+		aria-label={t('library.searchAria')}
+	/>
+	{:else}
+	<span class="search"></span>
+	{/if}
+	{#if canEdit && library.materials.length > 0}
+		<button class="btn" onclick={() => show('new')}>
+			<Icon name="plus" />{t('library.newSetting')}
+		</button>
+	{/if}
+	<button class="btn" aria-haspopup="menu" bind:this={moreButton} onclick={openMore}>
+		{t('common.more')}<Icon name="chevron-down" />
+	</button>
+	</div>
+
+{#if library.materials.length > 0 && ((sheetMaterialId !== null && sheetMaterialName) || library.activeMachine)}
+<div class="context">
+	<!-- The two narrowings belong together: together they say "this is what goes
+	     with this laser and this sheet". Apart, at the two ends of the bar, it reads
+	     as two loose settings. -->
+	<div class="filters">
+	{#if sheetMaterialId !== null && sheetMaterialName}
+		<!-- The same switch as "only this machine", because it is the same kind of
+		     narrowing: a preset holds for one laser on one material. Switching it off
+		     shows the rest — this filter is a starting point, not a wall. -->
+		<label class="bereik">
+			<input
+				type="checkbox"
+				checked={materialId === sheetMaterialId}
+				onchange={(e) => (materialId = e.currentTarget.checked ? sheetMaterialId : null)}
+			/>
+			<span
+				>{t('library.onlyMaterial', { material: sheetMaterialName })}
+				<span class="help block-line">{t('library.onlyMaterial.why')}</span></span
+			>
+		</label>
+	{/if}
+	{#if library.activeMachine}
+		<!-- A preset holds for one laser on one material. By default you see those of
+		     the machine that is on now; the rest is one checkbox away. -->
+		<label class="bereik">
+			<input
+				type="checkbox"
+				checked={library.onlyThisMachine}
+				onchange={() => library.toggleScope()}
+			/>
+			<span>{t('library.onlyMachine', { machine: library.activeMachine.name })}</span>
+		</label>
+	{/if}
+	</div>
+	</div>
+{/if}
+</div>
+
+<!-- Only sensible when there is something to apply. With an empty library this
+     explanation about layers sat *above* the message that there are no materials
+     yet: "you have nothing" twice, in the wrong order, and the answer to a question
+     you had not asked yet. -->
+{#if canEdit && layers.length === 0 && library.materials.length > 0}
+	<!-- Say once why "Apply" cannot work, not on every card again. -->
+	<div class="nolayer"><Notice tone="info">{t('library.noLayer')}</Notice></div>
+{/if}
+
+{#if shareError}
+	<div class="failure"><Notice tone="danger" live>{again(shareError)}</Notice></div>
+{/if}
+{#if library.error}
+	<div class="failure"><Notice tone="danger" live>{again(library.error)}</Notice></div>
+{/if}
+
+{#if library.materials.length === 0}
+	<!-- An empty library used to be one grey paragraph at the bottom of a window
+	     full of filters with nothing to filter. This is the first thing a new user
+	     sees here, so it takes the shape of an invitation: what this is, why it is
+	     worth it, and the two ways in. -->
+	<div class="welcome">
+	<EmptyState title={t('library.welcome.title')} text={t('library.welcome.body')}>
+		{#snippet action()}
+		<div class="wegen">
+			{#if canEdit}
+				{@render addMaterial(true)}
+			{/if}
+			{#if library.activeMachine}
+				<!-- It points at the offer at the top of this window, and only when there is
+				     a machine for that offer to be about. Measured before this: the sentence
+				     said "Or fetch one from the Presetariat" 275 px below the button that
+				     does exactly that, and named a window that no longer exists — the last
+				     place in the interface that still treated the catalogue as somewhere you
+				     go. With no machine active neither surface renders, and then the sentence
+				     would point at nothing. -->
+				<p class="help">{t('library.welcome.presetariat')}</p>
+			{/if}
+		</div>
+		{/snippet}
+	</EmptyState>
+	</div>
+{:else if groepen.length === 0}
+	<!-- Nothing found is not a dead end as long as you can throw the search away
+	     without having to look for the field. -->
+	<EmptyState
+		title={t('library.nothingFound', { query })}
+		text={t('library.nothingFound.body', { materials: count(library.materials.length, 'materials') })}
+	>
+		{#snippet action()}
+			<button class="btn" onclick={() => (query = '')}>{t('library.clearSearch')}</button>
+		{/snippet}
+	</EmptyState>
+{:else}
+	<!--
+		Two panes instead of one long column.
+
+		The task is "find the setting for what is in the machine". That is picking a
+		material first and then pointing at one row. In the old layout *all* materials
+		were stacked with *all* settings expanded, so step one was scrolling and step
+		two was scrolling again. Now the left says what you have and the right says
+		what goes with it — the shape LightBurn and xTool both use for it, and the
+		shape that fits the question.
+	-->
+	<div class="tweeluik">
+		<nav class="materials" aria-label={t('library.materials')}>
+			<ul>
+				<!-- Recently used is the first row and not a separate section with
+				     duplicate cards: it is a *choice* in the same list. -->
+				{#if recent.length}
+					<li>
+						<button
+							class="listrow matrij"
+							aria-current={materialId === null && !query.trim() ? 'true' : undefined}
+							onclick={() => {
+								materialId = null;
+								query = '';
+							}}
+						>
+							<span class="matname">{t('library.recent')}</span>
+							<span class="mataantal mono">{recent.length}</span>
+						</button>
+					</li>
+				{/if}
+				{#each groepen as group (group.materialId)}
+					<li class="matregel">
+						<button
+							class="listrow matrij"
+							aria-current={materialId === group.materialId ? 'true' : undefined}
+							onclick={() => (materialId = group.materialId)}
+							oncontextmenu={(e) => openMaterialMenu(e, group)}
+						>
+							<span class="matname">{group.name}</span>
+							{#if group.materialId === sheetMaterialId}
+								<!-- What is in the machine is the reason you are here; that belongs in
+								     the list and not only in a filter checkbox. -->
+								<span class="badge ligt" title={t('library.onSheet.title')}>{t('library.onSheet')}</span>
+							{/if}
+							<span class="mataantal mono">{group.presets.length}</span>
+						</button>
+						{#if canEdit}
+							<!-- The same ⋯ a setting row has, in the same place on the row. Renaming,
+							     merging and removing a material had no button anywhere, and one of
+							     the two lists in this window did have a menu — which is why a reader
+							     could reasonably conclude that a material could not be removed at
+							     all. Beside the button, not inside it: a button in a button is not a
+							     button. -->
+							<button
+								class="btn ghost icon meer"
+								aria-label={t('library.material.more.aria', { material: group.name })}
+								aria-haspopup="menu"
+								title={t('library.more.title')}
+								onclick={(e) => openMaterialMenu(e, group)}
+							>
+								<Icon name="more" />
+							</button>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+			{#if canEdit}
+				<!-- Adding a material at the foot of the list of materials: the one place
+				     where a reader looking for "one more material" is already looking. -->
+				{@render addMaterial(false)}
+			{/if}
+		</nav>
+
+		<div class="settings">
+			{#if materialId === null}
+				{#if recent.length}
+					<h2 class="label-section head">{t('library.recent')}</h2>
+					{#each recent as preset (preset.id)}
+						{@render card(preset, true)}
+					{/each}
+					<p class="help pick">{t('library.pickMaterial')}</p>
+				{:else}
+					{#each groepen as group (group.materialId)}
+						{#each group.presets as preset (preset.id)}
+							{@render card(preset, true)}
+						{/each}
+					{/each}
+				{/if}
+			{:else}
+				{@const group = groepen.find((g) => g.materialId === materialId)}
+				{#if group}
+					<div class="materiaalkop">
+						<h2 class="label-section head">{group.name}</h2>
+						{#if canEdit && zichtbarePresets.length > 0}
+							<button class="btn ghost mini" onclick={() => onMakeGrid?.(group.materialId)}>
+								{t('library.makeGrid')}
+							</button>
+						{/if}
+					</div>
+
+					{#if renaming === group.materialId}
+						<!-- Renaming where the name is read, with the settings it belongs to still
+						     below it: this is the difference between a typo you can correct and a
+						     second material beside the first, which is how this library came to
+						     hold two names for one board. -->
+						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+						<div
+							class="vraag card inset"
+							role="group"
+							bind:this={askEl}
+							onkeydown={(e) => {
+								if (e.key !== 'Escape') return;
+								// Not up to the window: Escape here means "never mind this question".
+								// Without the stop it reaches the dialog's panel and closes the whole
+								// library, half-typed answer and all. The block is a container and not a
+								// control, which is what the a11y note above is about.
+								e.stopPropagation();
+								closeQuestion();
+							}}
+						>
+							<label class="field-label">
+								<span>{t('library.material.name')}</span>
+								<input
+									type="text"
+									bind:value={renameTo}
+									onkeydown={(e) => e.key === 'Enter' && saveRename()}
+								/>
+							</label>
+							<label class="field-label">
+								<span>{t('library.material.synonyms')}</span>
+								<input
+									type="text"
+									bind:value={alsoCalled}
+									placeholder={t('library.material.synonyms.placeholder')}
+								/>
+							</label>
+							<p class="help">{t('library.material.synonyms.why')}</p>
+						</div>
+					{/if}
+
+					{#if merging === group.materialId}
+						<!-- A merge keeps both sides' work: the settings, the boards, the recipes
+						     and the photographs move over, and the old name stays as a name the
+						     other material answers to — so the next import that still uses it lands
+						     on the right board. -->
+						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+						<div
+							class="vraag card inset"
+							role="group"
+							bind:this={askEl}
+							onkeydown={(e) => {
+								if (e.key !== 'Escape') return;
+								// Not up to the window: Escape here means "never mind this question".
+								e.stopPropagation();
+								closeQuestion();
+							}}
+						>
+							<p>{t('library.material.merge.body', { material: group.name })}</p>
+							<label class="field-label">
+								<span>{t('library.material.merge.pick')}</span>
+								<select bind:value={mergeInto}>
+									<option value={null}>{t('library.material.merge.choose')}</option>
+									{#each library.materials.filter((m) => m.id !== group.materialId) as other (other.id)}
+										<option value={other.id}>{other.name}</option>
+									{/each}
+								</select>
+							</label>
+						</div>
+					{/if}
+
+					{#if removing === group.materialId}
+						<!-- The counts are read before the question is asked. Removing a material
+						     is `preset` CASCADE, `grid_recipe` CASCADE and `test_grid.material_id`
+						     SET NULL: measured on a copy of this library, one press took six
+						     settings — two of them measured, with photographs — orphaned two boards
+						     and answered "removed: 6". So the question names what would go, and the
+						     button says that it takes all of it. -->
+						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+						<div
+							class="vraag card inset"
+							role="group"
+							bind:this={askEl}
+							onkeydown={(e) => {
+								if (e.key !== 'Escape') return;
+								e.stopPropagation();
+								closeQuestion();
+							}}
+						>
+							{#if !usage}
+								<p>{t('common.busy')}</p>
+							{:else}
+								<Notice tone="danger" live>
+									{#if wouldGoWith(usage).length}
+										{t('library.material.remove.carries', {
+											material: group.name,
+											what: i18n.list(wouldGoWith(usage))
+										})}
+									{:else}
+										{t('library.material.remove.empty', { material: group.name })}
+									{/if}
+								</Notice>
+							{/if}
+							{#if usage?.sheets}
+								<p class="help">{t('library.material.remove.sheet', { n: usage.sheets })}</p>
+							{/if}
+						</div>
+					{/if}
+
+					{#if thicknesses.length > 1}
+						<!-- Thickness is the second question everyone asks and the first you can
+						     tick off. As a filter and not as a heading, because you sometimes want
+						     the neighbouring thickness in view. -->
+						<div class="thicknesses" role="group" aria-label={t('library.thickness')}>
+							<button class="chip" aria-pressed={thickness === null} onclick={() => (thickness = null)}>
+								{t('library.allThicknesses')}
+							</button>
+							{#each thicknesses as d (d)}
+								<button class="chip" aria-pressed={thickness === d} onclick={() => (thickness = d)}>
+									{d === null ? t('library.noThickness') : `${i18n.number(d)} mm`}
+								</button>
+							{/each}
+						</div>
+					{/if}
+
+					{#if zichtbarePresets.length === 0}
+						<!-- The empty state's shape — what is missing, and the one thing that
+						     fills it — without its title face: the sentence is two sentences
+						     long, and set at title weight it shouted over the pane. -->
+						<div class="empty">
+							<p class="help">
+								{group.presets.length === 0
+									? t('library.noPresets', { material: group.name })
+									: t('library.noneForThickness', { thickness: thickness })}
+							</p>
+							{#if canEdit}
+								<button class="btn" onclick={() => onMakeGrid?.(group.materialId)}>
+									{t('library.makeGrid')}
+								</button>
+							{/if}
+						</div>
+					{:else}
+						{#each zichtbarePresets as preset (preset.id)}
+							{@render card(preset, false)}
+						{/each}
+					{/if}
+				{:else}
+					<!-- A material is chosen and the search hides everything it has. There used
+					     to be no `{:else}` here at all, so the pane was simply blank: no list, no
+					     reason, and the search field far above with a term in it. -->
+					{@const chosen = library.materials.find((m) => m.id === materialId)}
+					<div class="empty">
+						<p class="help">
+							{chosen
+								? t('library.filteredOut', { material: chosen.name, query })
+								: t('library.pickMaterial')}
+						</p>
+						<button class="btn" onclick={() => (query = '')}>{t('library.clearSearch')}</button>
+					</div>
+				{/if}
+			{/if}
+		</div>
+	</div>
+{/if}
 
 {/if}
 
 {#if rowMenu}
 	<Menu menu={rowMenu.list} label={rowMenu.label} x={rowMenu.x} y={rowMenu.y} onClose={() => (rowMenu = null)} />
 {/if}
+</Dialog>
 
 <style>
-	/*
-	 * The three occasional tools — starting points, reading a board photo, and
-	 * exchanging the library — as folds stacked one under the other, not side by side.
-	 *
-	 * Side by side they read as tabs that were not tabs: three summaries on one line, and
-	 * opening one dropped its content under the row with the other two summaries still
-	 * standing beside an empty space. Real tabs would not fit either: each of these is
-	 * visited now and then — once per machine, once per board photo, once per new
-	 * computer — and tabs keep one panel open all the time, which would push the material
-	 * list, the thing you open this window for every time, further down. Stacked folds
-	 * cost one quiet line each while shut, open at the full width of the window, and
-	 * can be open together when that helps.
-	 */
-	.library-tools {
-		display: grid;
-		gap: var(--space-1);
-		padding: var(--space-2) 0 var(--space-3);
-		border-bottom: 1px solid var(--line);
-		margin-bottom: var(--space-3);
+	/* A view of its own: the way back, then what it is. */
+	.viewhead {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		margin-bottom: var(--space-4);
 	}
-	.library-tools details[open] > summary { margin-bottom: var(--space-2); }
-	.library-tools details > :not(summary) { margin-left: var(--space-4); }
-	.library-tools .help { margin-bottom: var(--space-2); }
+	/* The word stands on the window's edge; the button's own room goes over it. */
+	.viewhead .btn { margin-left: calc(-1 * var(--space-3)); }
+	.viewhead .title { margin: 0; }
+	.turn { display: inline-flex; transform: scaleX(-1); }
 
 	/* Search has to stay reachable while you scroll through twenty materials; the
 	   window itself is the scroll container, so this sticks to its top. */
@@ -2393,7 +2544,7 @@
 		position: sticky;
 		top: calc(-1 * var(--space-4));
 		z-index: 2;
-		margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) 0;
+		margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) var(--space-3);
 		padding: var(--space-4) var(--space-4) 0;
 		background: var(--surface-1);
 	}
@@ -2403,6 +2554,7 @@
 		align-items: center;
 	}
 	.search { flex: 1; min-width: 0; }
+	.bar .btn { flex: none; }
 	.context {
 		display: flex;
 		align-items: center;
@@ -2413,6 +2565,11 @@
 		padding-bottom: var(--space-2);
 		border-bottom: 1px solid var(--line);
 	}
+	/* The foot: the layer left, why not in the middle, the one main button right. */
+	.reason { flex: 1; min-width: 12em; max-width: none; margin: 0; }
+	.use { max-width: 24rem; }
+	.use span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.target select { max-width: 16rem; }
 	.target {
 		display: flex;
 		align-items: center;
@@ -2440,7 +2597,7 @@
 	.pick { margin-top: var(--space-2); }
 	/* An empty library: the empty state *is* the screen here, not a footnote under it. */
 	.welcome { padding: var(--space-2) 0; }
-	.wegen { display: grid; justify-items: start; gap: var(--space-3); }
+	.wegen { display: grid; width: 100%; justify-items: start; gap: var(--space-3); }
 	.empty { display: grid; justify-items: start; gap: var(--space-3); padding: var(--space-2) 0; }
 	.empty .help { font-size: var(--text-sm); }
 
@@ -2470,7 +2627,8 @@
 		padding-inline: var(--space-2);
 	}
 	.matname { grid-column: 1; min-width: 0; overflow-wrap: break-word; }
-	.matrij .mataantal { grid-column: 2; grid-row: 1 / span 2; }
+	.matrij .mataantal { grid-column: 2; }
+	.matrij:has(.ligt) .mataantal { grid-row: 1 / span 2; }
 	.matrij .ligt { grid-column: 1; justify-self: start; }
 	.mataantal { font-size: var(--text-xs); color: var(--text-2); }
 	/* The row and its menu side by side: the menu button is a sibling of the row button
@@ -2483,6 +2641,7 @@
 		gap: var(--space-2);
 		margin-top: var(--space-2);
 	}
+	.wegen .addrow { width: min(24rem, 100%); }
 	.addbuttons {
 		display: flex;
 		justify-content: flex-end;
@@ -2573,35 +2732,54 @@
 		box-shadow: var(--lift-1);
 	}
 
+	.preset.chosen {
+		border-color: var(--accent-edge);
+		background: var(--accent-tint);
+	}
+
 	.row {
 		display: flex;
 		align-items: center;
-		gap: var(--space-3);
-		min-height: 40px;
-		margin: var(--space-2) 0;
+		gap: var(--space-2);
 	}
-	.wat { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--space-2); }
+	/* The whole line is the thing you choose: what it is for, how hard, and whether it
+	   was measured. Its columns are the row's, so the numbers stand under each other. */
+	.pickrow {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+		grid-template-columns: minmax(9rem, 1fr) auto auto;
+		align-items: center;
+		gap: var(--space-1) var(--space-4);
+		min-height: max(44px, var(--target-min));
+		padding: var(--space-2) 0;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.wat { min-width: 0; display: grid; grid-template-columns: 4.6em minmax(0, 1fr); align-items: baseline; }
+	.kind { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); }
 	/* The thickness in a column of its own with a fixed width: that is what the eye
 	   runs along when you are looking for "3 mm", and then the numbers have to line
 	   up under each other. */
 	.size {
-		flex: none;
-		width: 4.4em;
 		font-weight: 600;
 		font-size: var(--text-sm);
 	}
+	/* Whole words: a name takes a second line before it is cut in two. */
 	.operation {
 		min-width: 0;
-		white-space: normal;
-		overflow-wrap: break-word;
 		font-size: var(--text-sm);
 	}
 	.operation .mat { font-weight: 500; }
 	.values {
-		flex: none;
 		display: flex;
 		gap: var(--space-3);
 		font-size: var(--text-sm);
+		white-space: nowrap;
 	}
 	.values span { min-width: 4.2em; text-align: right; }
 	.values small { color: var(--text-2); margin-left: 1px; }
@@ -2610,7 +2788,7 @@
 	   every language that fits, and the one that does not fit grows instead of spilling
 	   over its neighbour. Measured in Dutch: "Geverifieerd" needed 3 px more than 7.6em
 	   and "Geëxtrapoleerd" is two letters longer again. */
-	.badge.source { flex: none; min-width: 7.6em; }
+	.badge.source { min-width: 7.6em; white-space: nowrap; }
 	/* A setting for a different kind of operation may be applied, but not without you
 	   knowing. One badge beside the operation, with the whole explanation in the
 	   tooltip. */
@@ -2630,7 +2808,7 @@
 		background: var(--surface-2);
 	}
 	.bewijs img { width: 100%; height: 100%; object-fit: cover; display: block; }
-	.doe, .meer { flex: none; }
+	.meer { flex: none; }
 
 	.zekerweg {
 		display: flex;
@@ -2712,12 +2890,6 @@
 	.edit input,
 	.edit select { width: 100%; }
 
-	.vouw {
-		margin-top: var(--space-4);
-		padding-top: var(--space-3);
-		border-top: 1px solid var(--line);
-	}
-	.vouw > summary { margin-bottom: var(--space-2); }
 	.profiles { list-style: none; margin: var(--space-2) 0; padding: 0; }
 	/* A block and no longer a flex row: the machine you are working on carries the two
 	   fields that describe it underneath its own line. */
@@ -2737,7 +2909,8 @@
 	.grid {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: var(--space-2);
+		gap: var(--space-3) var(--space-2);
+		max-width: 40rem;
 		margin-bottom: var(--space-2);
 	}
 	.grid .wide { grid-column: 1 / -1; }
@@ -2745,12 +2918,12 @@
 	.grid select { width: 100%; }
 	.manual-note { margin-bottom: var(--space-2); }
 
-	.uitknoppen { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+	.uitknoppen { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); }
 
 	/* The preview is a screen of its own, not a strip below the list: this is where
 	   the decision falls, so it gets the room and the reading width for it. */
 	.wisselkop { margin-bottom: var(--space-4); }
-	.source { margin: var(--space-1) 0 var(--space-3); font-size: var(--text-xs); color: var(--text-2); }
+	.from { margin: var(--space-1) 0 var(--space-3); font-size: var(--text-xs); color: var(--text-2); }
 	.contents {
 		display: flex;
 		flex-wrap: wrap;
@@ -2872,17 +3045,13 @@
 	.won { display: inline-flex; color: var(--ok); }
 	.pijl { display: none; }
 
-	.actions {
-		margin-top: var(--space-4);
-		padding-top: var(--space-3);
-		border-top: 1px solid var(--line);
-	}
-
 	@media (max-width: 640px) {
 		.keuzes { grid-template-columns: 1fr; }
 		.botsingen li { align-items: flex-start; }
 		.herkomst { grid-template-columns: 1fr; }
 		.edit,
 		.grid { grid-template-columns: 1fr; }
+		.tweeluik { grid-template-columns: 1fr; }
+		.pickrow { grid-template-columns: minmax(0, 1fr); }
 	}
 </style>

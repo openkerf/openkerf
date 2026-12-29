@@ -19,7 +19,7 @@
 	import Icon from './Icon.svelte';
 	import Notice from './Notice.svelte';
 	import EmptyState from './EmptyState.svelte';
-	import { i18n, t, type MessageKey } from '$lib/i18n/index.svelte';
+	import { again, i18n, keep, t, type MessageKey } from '$lib/i18n/index.svelte';
 	import { layerLabel } from '$lib/layers';
 	import { screen } from '$lib/screen.svelte';
 	import { bridgesRefusal, lockRefusal } from '$lib/actions';
@@ -58,7 +58,6 @@
 		onRotate,
 		onUnlock,
 		onArrange,
-		cornerNote = null,
 		tidyNote = null,
 		onImage,
 		onImageDpi,
@@ -73,10 +72,13 @@
 		bridgeNote = null,
 		bridgeRevision = 0,
 		bed = null,
-		series = null
+		series = null,
+		applied = 0
 	}: {
 		design: DesignStore;
 		edits: EditController;
+		/** Goes up when a page of the panel has changed the shapes: see `anchor`. */
+		applied?: number;
 		canEdit?: boolean;
 		onRotate?: (angleDeg: number) => void;
 		/** Unlock the selection — the one verb a lock may not refuse. */
@@ -84,9 +86,6 @@
 		/** Only for "put everything on the bed" now: since v4 the rest of the arranging
 		 *  lives in the action bar and the context menu. */
 		onArrange?: (action: string) => void;
-		/** What the last corner operation has to report (skipped corners). In a fixed
-		 *  place in the panel, not in a browser popup. */
-		cornerNote?: string | null;
 		/** What the last tidy-up action has to report. */
 		tidyNote?: string | null;
 		onImage?: (adjustment: string) => void;
@@ -201,7 +200,7 @@
 		if (!live) return;
 		if (!Number.isFinite(value) || value <= 0) {
 			sizeFields[axis] = live[axis].toFixed(1);
-			sizeNote = t(axis === 'width' ? 'panel.size.widthPositive' : 'panel.size.heightPositive');
+			sizeNote = keep(() => t(axis === 'width' ? 'panel.size.widthPositive' : 'panel.size.heightPositive'));
 			return;
 		}
 		sizeNote = null;
@@ -450,6 +449,7 @@
 	 */
 	let anchor = $state<{
 		key: string;
+		applied: number;
 		angle: number | null;
 		mirrored: boolean;
 		box: { x: number; y: number; width: number; height: number };
@@ -459,17 +459,25 @@
 		const key = selectedIds.join(',');
 		const start = design.selectedSize;
 		const state = pose;
+		const after = applied;
 		untrack(() => {
 			if (!key || !start) {
 				anchor = null;
 				return;
 			}
 			// Only re-anchor on a *new* selection. If the anchor followed every edit it
-			// would not be an anchor but a mirror of the last click.
-			if (anchor?.key === key) return;
-			anchor = { key, angle: state.angle, mirrored: state.mirrored, box: { ...start } };
+			// would not be an anchor but a mirror of the last click. Another text or a stencil
+			// is another shape: the size of the old one squeezed the new text into its box.
+			if (anchor?.key === key && anchor.applied === after) return;
+			anchor = { key, applied: after, angle: state.angle, mirrored: state.mirrored, box: { ...start } };
 		});
 	});
+
+	/** The engine calls its own effects "Hatch Effect"; here they are called as their layer is. */
+	function effectName(effect: { type: string; label: string }) {
+		if (effect.type.includes('hatch')) return t('layer.hatch');
+		return effect.type.includes('wobble') ? t('layer.wobble') : effect.label;
+	}
 
 	function near(a: number, b: number, slack = 0.05) {
 		return Math.abs(a - b) < slack;
@@ -552,8 +560,7 @@
 	// selection: whoever uses booleans uses them all afternoon.
 	let openGroups = $state<Record<string, boolean>>({});
 
-	// The corner operation lives in `CornersDialog.svelte`; the style, the size and the
-	// sample drawing moved along with it.
+	// The corner operation lives in `CornersPage.svelte`.
 
 	/**
 	 * What splitting would produce. An imported path holds all its panels in one shape;
@@ -654,48 +661,38 @@
 				<span class="name" title={selectionName(chosen)}>
 					{selectionName(chosen)}
 				</span>
-				<!-- How many layers the selection is in used to be a paragraph of its own
-				     at the bottom of the panel, out of sight. It belongs to the identity
-				     of what you are holding, so it sits next to the name. -->
-				<!-- *Which* layer, not how many. "in 1 layer" was true and useless: that
-				     the shape is in something is not the question, the question is what.
-				     And this is exactly what you check before starting — with the layer
-				     colour, so it matches what you see on the canvas. -->
-				<!-- And whether it burns, in the Layers row's own word. The chip named
-				     the layer and said nothing about it being switched off, while the row
-				     for that same layer two tabs away was dashed and tagged "does not
-				     burn" and the pre-flight left it out altogether. `burnVerdict` decides
-				     it for all three (P11); this is the word. -->
-				<span class="in-layers">
-					<span class="chips">
-						{#if inLayers.length === 0}
-							<span class="no-layer" title={t('panel.noLayer.title')}>{t('panel.noLayer')}</span>
-						{:else}
-							{#each inLayers as layer (layer.id)}
-								<!-- The dot carries the number, as the chip in the layer list does:
-								     a coloured square with the burn order in it and the name beside
-								     it. It used to be a bare 8 px dot, and then the one thing that
-								     tells two layers called "Engrave" apart stood in a tooltip
-								     (P12) — on a touch screen, nowhere. -->
-								<span
-									class="layer-ref"
-									class:off={!layer.output}
-									title={layer.output
-										? layerNamed(layer.number, layerLabel(layer))
-										: t('panel.layerChip.off', { n: layer.number, label: layerLabel(layer) })}
-								>
-									<span
-										class="layer-num mono"
-										style="background: {design.colorFor(layer.id)}; color: {inkOn(design.colorFor(layer.id))}"
-										>{layer.number}</span
-									>
-									{layerLabel(layer)}
-								</span>
-							{/each}
-						{/if}
-					</span>
-				</span>
 				<button class="link clear" onclick={() => design.select(null)}>{t('panel.clear')}</button>
+			</div>
+			<!-- *Which* layer, not how many, and in the colour it has on the bed: this is what
+			     you check before you start. On a line of its own that may wrap: beside the name
+			     it had 65 % of the width, so "Lijn graveren" ended in dots with the rest in a
+			     tooltip, and a finger has no tooltip. -->
+			<div class="in-layers">
+				{#if inLayers.length === 0}
+					<span class="no-layer" title={t('panel.noLayer.title')}>{t('panel.noLayer')}</span>
+				{:else}
+					{#each inLayers as layer (layer.id)}
+						<!-- The dot carries the number, as the chip in the layer list does:
+						     a coloured square with the burn order in it and the name beside
+						     it. It used to be a bare 8 px dot, and then the one thing that
+						     tells two layers called "Engrave" apart stood in a tooltip
+						     (P12) — on a touch screen, nowhere. -->
+						<span
+							class="layer-ref"
+							class:off={!layer.output}
+							title={layer.output
+								? layerNamed(layer.number, layerLabel(layer))
+								: t('panel.layerChip.off', { n: layer.number, label: layerLabel(layer) })}
+						>
+							<span
+								class="layer-num mono"
+								style="background: {design.colorFor(layer.id)}; color: {inkOn(design.colorFor(layer.id))}"
+								>{layer.number}</span
+							>
+							{layerLabel(layer)}
+						</span>
+					{/each}
+				{/if}
 			</div>
 			<!-- And the word itself under the name, where the Layers row puts it too:
 			     under the layer's name, in the same colour, in the same three words. In
@@ -838,7 +835,7 @@
 				<p class="help">{t('panel.dragHint')}</p>
 			{/if}
 			{#if sizeNote}
-				<p class="help warn refused" role="status">{sizeNote}</p>
+				<p class="help warn refused" role="status">{again(sizeNote)}</p>
 			{/if}
 
 			{#if canEdit && pose.mixed}
@@ -901,7 +898,7 @@
 			{/if}
 
 			{#if selected.effect}
-				<p class="help">{t('panel.inEffect', { label: selected.effect.label })}</p>
+				<p class="help">{t('panel.inEffect', { label: effectName(selected.effect) })}</p>
 			{/if}
 
 			{#if toSplit.shapes}
@@ -916,9 +913,6 @@
 			{/if}
 			{#if tidyNote}
 				<p class="help" role="status">{tidyNote}</p>
-			{/if}
-			{#if cornerNote}
-				<p class="help" role="status">{cornerNote}</p>
 			{/if}
 
 			<!-- Bridges (tabs): the gaps that keep a cut part in the sheet. A value you set
@@ -955,6 +949,7 @@
 							label={t('panel.bridges.count')}
 							bind:value={bridgeFields.count}
 							step={1}
+							whole
 							min={1}
 							max={200}
 							disabled={!canEdit || edits.busy}
@@ -1263,31 +1258,8 @@
 		align-items: baseline;
 		gap: var(--space-2);
 	}
-	/* The name may give way before the rest: it is the longest and the least critical —
-	   what you are holding you also see on the canvas, "Delete" nowhere else. */
-	/* The name keeps its width and the layer chips give way. "3 shapes" is short
-	   and is what you are holding; "3 sha…" beside two full layer names is the
-	   wrong half to lose. Measured in English, where the same header truncated and
-	   the Dutch one did not — a language should not decide which half survives. */
-	/* And it may give way no further than six characters: with a long text in the
-	   card the name took the whole header and the chip beside it measured 0 px
-	   (`scrollWidth` 59) at 1440 and at 1024, so the one place that says which layer
-	   the shape is in — and now whether that layer burns — was not on the screen.
-	   The name shrinks first because it is the longer of the two and is also on the
-	   canvas; the chips shrink only after that, and the word "does not burn" not at
-	   all. */
+	/* The name gives way before *Clear*: it is the longest, and the bed shows it too. */
 	.selected .head .name { flex: 0 1 auto; min-width: 6ch; }
-	/* The chips keep their width and the name gives way, down to six characters —
-	   with a cap, so that two long layer names cannot push "Clear" off the panel
-	   the way the name used to push the chip off. Measured at 1440: the header is
-	   221 px, the six characters take 40, the cap 144 and "Clear" 34. */
-	.selected .head .in-layers { flex: 0 0 auto; min-width: 0; max-width: 65%; }
-	.selected .head .chips {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
 	.selected .name {
 		font-weight: 600;
 		min-width: 0;
@@ -1299,14 +1271,8 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
-		max-width: 11ch;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.layer-ref + .layer-ref::before {
-		content: ',';
-		margin-right: 2px;
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 	/* The same badge the layer list draws, at the size the type scale gives it: on a
 	   tablet the tokens lift --text-xs and the badge grows with it, where a literal
@@ -1331,11 +1297,11 @@
 	.no-layer { color: var(--warn); }
 	.in-layers {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
-		gap: var(--space-1);
+		gap: var(--space-1) var(--space-3);
 		font-size: var(--text-xs);
 		color: var(--text-2);
-		white-space: nowrap;
 	}
 	.burn-off {
 		margin: 0;

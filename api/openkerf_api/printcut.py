@@ -85,6 +85,9 @@ class PoseMutator:
 
         replacements = []
         for child in list(operation.children):
+            if getattr(child, "hidden", False):
+                # The engine passes a hidden shape by; the copy made below is not hidden.
+                continue
             geometry = self._geometry(child)
             if geometry is None:
                 # An image: it has no geometry, but it does carry its own matrix.

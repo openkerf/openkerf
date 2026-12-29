@@ -29,11 +29,11 @@ READ_ONLY = {
 
 #: The write routes that change something a project file holds: shapes, layers, sheets and
 #: the list of a series. `test_keeper.py` holds every write route of the app against this
-#: list, so a new one has to choose. `palette` and `stencil` are in `BY_WHAT_THEY_ASK`.
+#: list, so a new one has to choose. Those that also preview are in `BY_WHAT_THEY_ASK`.
 CHANGES = tuple(
     (method, re.compile(f"^{path}$"))
     for method, path in (
-        ("*", r"/api/design/(?!clipboard/copy$|fonts/import$|generate/preview$|palette$|stencil$).+"),
+        ("*", r"/api/design/(?!clipboard/copy$|fonts/import$|generate/preview$|text/preview$|palette$|stencil$|corners$|offset$).+"),
         ("POST", r"/api/job/load"),
         ("POST", r"/api/clipart/insert"),
         ("POST", r"/api/sheets"),
@@ -51,10 +51,12 @@ CHANGES = tuple(
 
 
 #: These change the work or only look, and their body says which: a colour for the selection
-#: or for new work, a stencil or its preview.
+#: or for new work, an edit or its preview.
 BY_WHAT_THEY_ASK = {
     "/api/design/palette": lambda body: bool(body.get("ids")),
     "/api/design/stencil": lambda body: not body.get("preview"),
+    "/api/design/corners": lambda body: not body.get("preview"),
+    "/api/design/offset": lambda body: not body.get("preview"),
 }
 
 #: Not a change to save, and yet about the list on the bed. They read it, work and write it

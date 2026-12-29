@@ -6,7 +6,7 @@
  * them reads this and none of them keeps a copy of the rule. *When* something is saved is
  * the API's decision (`openkerf_api/keeper.py`); here it is only shown.
  */
-import { apiError, apiErrorCode, t, translateCode } from './i18n/core.ts';
+import { apiError, apiErrorCode, keep, t, translateCode } from './i18n/core.ts';
 
 export type ProjectEntry = {
 	name: string;
@@ -174,7 +174,7 @@ export class ProjectsStore {
 				// The connection dropped mid-request — no `Response` at all, so
 				// `describe` has nothing to read. The same sentence the rest of the
 				// app shows for a server that cannot be reached.
-				this.error = t('transport.noServer');
+				this.error = keep(() => t('transport.noServer'));
 				return null;
 			}
 			if (!response.ok) {

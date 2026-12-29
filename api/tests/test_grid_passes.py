@@ -323,3 +323,41 @@ def test_the_estimate_only_counts_passes_the_machine_will_do(client, kernel):
     # And with the flag on every extra pass costs the same piece of work.
     assert two - one > 0
     assert three - two == pytest.approx(two - one, rel=0.02)
+
+
+# ------------------------------------------------- the language on the wood
+
+
+@pytest.mark.parametrize(
+    "language, words",
+    [
+        ("en", ["engrave raster", "speed v / power >", "interval 0.1mm", "2 passes"]),
+        ("nl", ["vlak graveren", "snelheid v / vermogen >", "lijnafstand 0,1mm", "2 herhalingen"]),
+        # A browser says it with a region, and a language nobody translated is no refusal.
+        ("nl-NL", ["snelheid v / vermogen >"]),
+        ("xx", ["speed v / power >"]),
+        (None, ["speed v / power >"]),
+    ],
+)
+def test_a_board_is_captioned_in_the_language_that_asked_for_it(language, words):
+    plan, _ = plan_grid(
+        **{**BASE, "operation": "graveren-raster"}, interval_mm=0.1, passes=2, language=language
+    )
+    for word in words:
+        assert word in plan["caption_text"], plan["caption_text"]
+
+
+def test_the_language_changes_words_and_not_the_sweep():
+    english, cells = plan_grid(**BASE, uid="7X4MQB2K")
+    dutch, cellen = plan_grid(**BASE, uid="7X4MQB2K", language="nl")
+    assert cells == cellen
+    assert dutch["width_mm"] == english["width_mm"]
+
+
+def test_both_routes_take_the_language(client):
+    body = {**BASE, "language": "nl"}
+    preview = client.post("/api/library/testgrids/preview", json=body)
+    assert preview.status_code == 200, preview.text
+    assert "snelheid v / vermogen >" in preview.json()["plan"]["caption_text"]
+    made = client.post("/api/library/testgrids", json=body)
+    assert made.status_code == 201, made.text

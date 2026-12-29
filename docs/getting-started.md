@@ -200,8 +200,8 @@ Sheets in full — the editor, moving work between them, what happens when you
 remove one — are in [The bed](canvas.md#sheets).
 
 The material is chosen once, in the top bar. The chip beside the machine name
-reads **Choose material** while nothing is filled in; clicking it opens the window
-"Material of this sheet". It states what it applies to — "For {sheet}, {size}.
+reads **Choose material** while nothing is filled in; clicking it opens the page
+"Material of this sheet" in the panel on the right. It states what it applies to — "For {sheet}, {size}.
 Every sheet has its own material." — and takes a material and a thickness in
 millimetres.
 
@@ -362,7 +362,7 @@ again.
 **Prepare job**, the one filled button on that tab, does not start anything. It
 arms the job — see "Burning" below.
 
-![The Burn tab: the row "Material" reading "not entered for this sheet", the line "3 layers have settings that are not tested. Try them on scrap first.", then the filled "Prepare job 1:19" with a plain arrow button joined to its right-hand end, and under it a "Show cut path" button, the table of layers with mm/s, %, passes and source, and a small picture of the sheet with "Sheet 1 500 × 300 mm" and "work 295 × 176 mm" under it](images/12-job-preflight.png)
+![The Burn tab: the row "Material" reading "not entered for this sheet", the line "3 layers have settings that are not tested. Try them on scrap first.", then the filled "Prepare job 2:14" with a plain arrow button joined to its right-hand end, and under it a "Show cut path" button, the table of layers with mm/s, %, passes and source, and a small picture of the sheet with "Sheet 1 500 × 300 mm" and "work 295 × 176 mm" under it](images/12-job-preflight.png)
 
 From top to bottom it holds:
 

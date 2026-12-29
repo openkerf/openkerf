@@ -21,8 +21,9 @@ risking a stale id pointing at another element.
 
 import math
 
+from . import effects
 from .commands import CommandRunner
-from .design import _visual_angle
+from .design import _visual_angle, shapes_burned_by
 from .refusals import Refusal, field_label
 
 
@@ -326,7 +327,25 @@ class DesignEditor:
 
     def unassign(self, element_ids, operation_id: str) -> dict:
         operation = self._operation(operation_id)
-        targets = {id(node) for node in self._nodes(_ids(element_ids))}
+        nodes = self._nodes(_ids(element_ids))
+        chosen = {id(node) for node in nodes}
+        targets = chosen | {
+            id(effect)
+            for effect, inside in effects.holding(nodes)
+            if len(inside) == len(effects.shapes_of(effect))
+        }
+        # A hatch burns all its shapes or none, so part of them cannot leave the layer.
+        # Asked before anything moves, because "removed" would otherwise be untrue.
+        for reference in operation.children:
+            node = getattr(reference, "node", None)
+            if node is None or id(node) in targets:
+                continue
+            if any(id(shape) in chosen for shape in shapes_burned_by(node)):
+                raise DesignError(
+                    "This shape shares a hatch or wobble with other shapes in this "
+                    "layer. Select those as well, then try again.",
+                    code="layer.sharedEffect",
+                )
 
         removed = 0
         with self.elements.undoscope("Remove from operation"):
@@ -335,6 +354,7 @@ class DesignEditor:
                 if node is not None and id(node) in targets:
                     reference.remove_node()
                     removed += 1
+            effects.drop_idle(self.elements)
         self._refresh()
         return {"operation_id": operation_id, "removed": removed}
 
@@ -367,6 +387,9 @@ class DesignEditor:
         self._drop_dead_references()
         self.elements.validate_ids()
         created = [node for node in self.elements.elems() if id(node) not in before]
+        for node in created:
+            if effects.wobbled(node):
+                effects.leave_layers(node)
         self.elements.set_emphasis(created)
         self._refresh()
         return {
@@ -380,9 +403,17 @@ class DesignEditor:
         Removing references to elements that are no longer in the tree.
 
         Only `reference` children: an operation can also have a real child (`effect hatch`),
-        and that is not a reference and may stay.
+        and that is not a reference and may stay. And a reference to a hatch is alive as
+        long as the hatch is in the tree: counted by the shapes alone, splitting any path
+        took every hatch on the bed out of its layer, so it no longer burned.
         """
         levend = {id(node) for node in self.elements.elems()}
+        # An effect and not a group: a split path comes back as one, and the layer refers to it.
+        levend |= {
+            id(node)
+            for node in self.elements.elems_nodes()
+            if str(node.type).startswith("effect ")
+        }
         dropped = 0
         for operation in list(self.elements.ops()):
             for child in list(operation.children):

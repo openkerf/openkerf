@@ -6,7 +6,7 @@
  * PWA does not ask for it again every session.
  */
 
-import { apiError, noteText, t } from './i18n/core.ts';
+import { apiError, keep, noteText, t } from './i18n/core.ts';
 import { machineDisconnected, type Device, type Capabilities } from './api';
 import { connection } from './connection.svelte';
 import { shown } from './shown.svelte';
@@ -256,7 +256,7 @@ export class Controller {
 	/** `work` is what the preparation on the screen was read from. */
 	async start(work: string) {
 		if (machineDisconnected(this.device())) {
-			this.error = t('job.notResponding');
+			this.error = keep(() => t('job.notResponding'));
 			return false;
 		}
 		const ok = await this.#post('/api/job/start', 'start', { work });

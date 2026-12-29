@@ -28,7 +28,7 @@
 	 */
 	import Icon from './Icon.svelte';
 	import Notice from './Notice.svelte';
-	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { again, i18n, t } from '$lib/i18n/index.svelte';
 	import type { SeriesStore } from '$lib/series.svelte';
 
 	let { series }: { series: SeriesStore } = $props();
@@ -193,7 +193,7 @@
 	     `series.noRun` — would otherwise take its own explanation off the screen with
 	     it, and a button that 409s then looks like a button that does nothing. -->
 	<div class="failure"><Notice tone="danger" live>
-		<span>{series.error}</span>
+		<span>{again(series.error)}</span>
 		{#if series.errorCode === 'series.alreadyBurned'}
 			<!-- The exception and not the ordinary route: only after the refusal, and
 			     deliberately not the primary button. Going over work that is already

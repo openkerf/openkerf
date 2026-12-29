@@ -30,6 +30,7 @@ const src = (...bits: string[]) => readFileSync(join(here, '..', 'src', ...bits)
 const result = src('lib', 'components', 'TestGridResult.svelte');
 const library = src('lib', 'components', 'MaterialLibrary.svelte');
 const page = src('routes', '+page.svelte');
+const grid = src('lib', 'components', 'TestGridWindow.svelte');
 
 test('the photograph can name its own board, without being told which board', () => {
 	// The id-less route, called with a form body and no board chosen beforehand. The
@@ -50,12 +51,13 @@ test('the photograph can name its own board, without being told which board', ()
 });
 
 test('a board is offered by the name that is burned on it', () => {
-	// `nameOf` groups the eight characters as the caption does, because this is the one
+	// `gridName` groups the eight characters as the caption does, because this is the one
 	// string a reader compares by eye against a plank in their hand.
-	assert.match(result, /uid\.slice\(0, 4\)\} \$\{uid\.slice\(4\)/);
+	const naming = readFileSync(new URL('../src/lib/gridrun.svelte.ts', import.meta.url), 'utf8');
+	assert.match(naming, /uid\.slice\(0, 4\)\} \$\{uid\.slice\(4\)/);
 	// And the line the picker renders leads with it.
 	const line = result.slice(result.indexOf('function lineFor'));
-	assert.match(line.slice(0, 700), /nameOf\(g\.uid\)/);
+	assert.match(line.slice(0, 700), /return `\$\{gridName\(g\.id, g\.uid\)\}/);
 	assert.match(result, /\{lineFor\(g\)\}/);
 });
 
@@ -76,12 +78,15 @@ test('the material library has a door to it, and the door leads to the reading h
 	// settings live. Before this there was nothing here at all.
 	assert.match(library, /onReadBoard\?\.\(\)/, 'the material library offers no way in');
 	assert.match(library, /library\.readBoard/);
-	// And the page wires that door to the panel, with a stamp rather than a flag so
-	// that coming back a second time is also an event.
-	assert.match(page, /onReadBoard=\{\(\) => \{/);
-	assert.match(page, /readBoard = Date\.now\(\)/);
-	assert.match(page, /scrollTo=\{readBoard\}/);
-	// The panel does something with it: a way in that is below the fold of a long
-	// dialog is not a way in.
-	assert.match(result, /scrollIntoView/);
+	// And the page wires that door to the reading view of the test grid window, every
+	// time: which view is up is set on the way in, not remembered from the last visit.
+	const door = page.match(/onReadBoard=\{\(\) => \{[\s\S]*?\n\t*\}\}/)?.[0];
+	assert.ok(door, 'the page does nothing with the door');
+	assert.match(door, /readGrid\(\)/);
+	const readGrid = page.slice(page.indexOf('function readGrid')).slice(0, 220);
+	assert.match(readGrid, /gridView = 'read'/);
+	assert.match(readGrid, /gridOpen = true/);
+	assert.match(page, /bind:view=\{gridView\}/);
+	// A view of its own: not something further down in a long window.
+	assert.match(grid, /hidden=\{view !== 'read'\}>\s*<TestGridResult/);
 });

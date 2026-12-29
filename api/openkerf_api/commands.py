@@ -10,10 +10,14 @@ import re
 import threading
 from contextlib import contextmanager
 
-from .busy import refuse_while_a_file_is_being_sent
+from . import effects
+from .busy import (
+    a_job_is_running,
+    refuse_before_the_first_status,
+    refuse_while_a_file_is_being_sent,
+)
 from .link import (
     refused_to_start,
-    job_under_way,
     link_for,
     on_the_line,
     stop_on_the_line,
@@ -113,6 +117,13 @@ def plan_seconds(items) -> tuple[float, int]:
                     pass
         pieces += 1
     return seconds, pieces
+
+
+#: The nodes whose box follows from their outline, and what holds them.
+MEASURED = (
+    "elem rect", "elem ellipse", "elem path", "elem line", "elem polyline",
+    "group", "file", "effect hatch", "effect wobble",
+)
 
 
 class JobFile(bytes):
@@ -234,6 +245,36 @@ class CommandRunner:
 
     # --------------------------------------------------------------- actions
 
+    def load(self, path) -> list[str]:
+        """The engine's `load`, with the hatches and wobbles as this program has them."""
+        elements = self.kernel.elements
+        there = {id(node) for node in elements.elems_nodes()}
+        effects.revive(path)
+        output = self.run(f'load "{path}"')
+        effects.settle(elements)
+        # The reader gives a turned rectangle with round corners the box round its box: one of
+        # 60 x 30 mm at 25 degrees was 2 mm too large on each side, and resized to 80 x 80 mm
+        # it landed up to 6 mm beside its place. And a file from before `stretching.box_of` has
+        # the wrong box of a curve written in it. So every outline measures itself again.
+        for node in elements.elems_nodes():
+            if id(node) not in there and node.type in MEASURED:
+                node.set_dirty_bounds()
+        return output
+
+    def load_our_own(self, path) -> list[str]:
+        """
+        A sheet or a project, which says itself what is in which layer.
+
+        In a file without any layer the engine sorts the shapes itself: work that burned
+        nothing came back in an "Engrave" at 20 mm/s and 100 %.
+        """
+        elements = self.kernel.elements
+        sorts, elements.classify_new = elements.classify_new, False
+        try:
+            return self.load(path)
+        finally:
+            elements.classify_new = sorts
+
     def load_file(self, path: str) -> list[str]:
         """
         Reading a file in, and being honest when that does not work.
@@ -255,7 +296,7 @@ class CommandRunner:
         name = path.rsplit("/", 1)[-1]
         voor = self._element_count()
         try:
-            output = self.run(f'load "{path}"')
+            output = self.load(path)
         except CommandError as e:
             raise DesignError(
                 f"“{name}” cannot be read. Check that it is an SVG, DXF, PNG, JPG or RD "
@@ -375,12 +416,7 @@ class CommandRunner:
         from .edits import DesignError
 
         burnable = self._require_something_to_burn()
-        if job_under_way(link) is not None:
-            raise DesignError(
-                "A job is already on this machine, so nothing was sent. Wait until it "
-                "is done, or stop it.",
-                code="job.alreadyOnTheMachine",
-            )
+        self._refuse_beside_a_job()
         if (link.connection() or {}).get("state") != "connected":
             raise DesignError(
                 "There is no connection to the machine, so nothing was sent. Connect "
@@ -392,6 +428,8 @@ class CommandRunner:
         # The plan's own estimate travels with the job: the link keeps it, and the
         # status counts the burn against it (`StatusReader.line_job_snapshot`).
         estimate = getattr(rd, "seconds", None)
+        # Again: building takes seconds, and somebody may stand at the panel.
+        self._refuse_beside_a_job()
         self._refuse_after_a_stop(stops)
         try:
             link.start_job(rd, title, estimate_seconds=estimate)
@@ -399,8 +437,27 @@ class CommandRunner:
             raise refused_to_start(error) from error
         return [f"Sent {title} ({len(rd)} bytes) to the machine."]
 
+    def _refuse_beside_a_job(self) -> None:
+        """
+        No job beside another, also not beside one that was started at the panel.
+
+        That one is not on our line, so the line looked free: measured with the emulator
+        at "running" and at "paused", a start answered 200 and sent the whole file, where
+        moving the head and an upload were refused.
+        """
+        from .edits import DesignError
+
+        refuse_before_the_first_status(self.kernel)
+        if a_job_is_running(self.kernel):
+            raise DesignError(
+                "A job is already on this machine, so nothing was sent. Wait until it "
+                "is done, or stop it.",
+                code="job.alreadyOnTheMachine",
+            )
+
     def _require_something_to_burn(self) -> int:
         """The count `start_job` does too, split out so both read it."""
+        from .design import shapes_in
         from .edits import DesignError
 
         burnable = 0
@@ -409,7 +466,7 @@ class CommandRunner:
                 continue
             if not getattr(operation, "output", True):
                 continue
-            burnable += sum(1 for child in operation.children)
+            burnable += len(shapes_in(operation))
         if not burnable:
             raise DesignError(
                 "There is nothing to burn. Draw or load something, and put it in a "

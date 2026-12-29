@@ -17,7 +17,7 @@
 	import type { EditController } from '$lib/edits.svelte';
 	import type { LibraryStore } from '$lib/library.svelte';
 	import type { Sheet } from '$lib/sheets.svelte';
-	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { again, i18n, keep, t } from '$lib/i18n/index.svelte';
 	import { typed } from '$lib/i18n/core';
 	import { layerMenu, type Menu as MenuList } from '$lib/actions';
 	import {
@@ -509,19 +509,24 @@
 		// A design that opens with it says so on the screen: here it is news, or nothing.
 		const nothing = !layers.length;
 		untrack(() => {
-			if (wrong && !wasWrong) said = t('panel.order.wrong');
-			else if (!wrong && said.endsWith(t('panel.order.wrong'))) said = '';
+			if (wrong && !wasWrong) said = keep(() => t('panel.order.wrong'));
+			else if (!wrong && again(said).endsWith(t('panel.order.wrong'))) said = '';
 			wasWrong = wrong || nothing;
 		});
 	});
 	function sayPlace(id: string) {
 		const at = layers.findIndex((op) => op.id === id);
 		if (at < 0) return;
-		const place = t('panel.said.moved', { label: layerLabel(layers[at]), n: at + 1, total: layers.length });
+		const op = layers[at];
+		const total = layers.length;
+		const place = () => t('panel.said.moved', { label: layerLabel(op), n: at + 1, total });
 		// The warning came with this move, and may have been put here just before: two
 		// sentences, said in one go.
-		const warning = t('panel.order.wrong');
-		said = wrongOrder && (!wasWrong || said === warning) ? `${place} ${warning}` : place;
+		const warning = () => t('panel.order.wrong');
+		said =
+			wrongOrder && (!wasWrong || again(said) === warning())
+				? keep(() => `${place()} ${warning()}`)
+				: keep(place);
 		wasWrong = wrongOrder;
 	}
 
@@ -546,7 +551,7 @@
 			return {
 				layer,
 				after: () => {
-					if (refused) edits.error = t('panel.put.partly', { n: refused });
+					if (refused) edits.error = keep(() => t('panel.put.partly', { n: refused }));
 				}
 			};
 		});
@@ -902,7 +907,7 @@
 	class:narrow={screen.tablet}
 	bind:this={root}
 >
-	<p class="said" role="status">{said}</p>
+	<p class="said" role="status">{again(said)}</p>
 	{#if !rowIds.length}
 		<div class="nothing">
 			<EmptyState title={t('panel.noLayers')} action={canEdit ? firstLayer : undefined} />

@@ -41,6 +41,8 @@ refusals as any other series.
 """
 
 from .edits import DesignError, _finite
+from .effects import with_their_effects
+from .nesting import Nesting
 from .series import placeholders, step_of
 
 #: How much material stays free around the edge, by default. Not nought: a plate is
@@ -397,13 +399,13 @@ class Plating:
             members = self._in_cell(box)
             if len(members) < 2:
                 continue
-            if len({self._group_of(node) for node in members}) == 1 and self._group_of(
-                members[0]
-            ) is not None:
+            groups = {Nesting._group_of(node) for node in members}
+            if len(groups) == 1 and None not in groups:
                 # Already one group — the piece you started from, which keeps its own.
                 continue
-            self.elements.set_emphasis(members)
-            self.drawing.runner.run("group")
+            if with_their_effects(members) is None:
+                continue  # A hatch over two places cannot go into one group.
+            self.drawing.gather(members)
             made += 1
         return made
 
@@ -432,14 +434,6 @@ class Plating:
             return
         self.elements.set_emphasis(going)
         self.drawing.runner.run("element delete")
-
-    def _group_of(self, node):
-        parent = getattr(node, "parent", None)
-        found = None
-        while parent is not None and getattr(parent, "type", "") == "group":
-            found = parent
-            parent = getattr(parent, "parent", None)
-        return found
 
     @staticmethod
     def _members(group) -> list:

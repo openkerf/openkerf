@@ -713,9 +713,9 @@ function windows(): { label: string; key: string }[] {
 	const found = new Map<string, string>();
 	for (const file of files)
 		for (const match of readFileSync(file, 'utf8').matchAll(
-			/<Dialog[^>]*\btitle=\{t\('([^']+)'\)\}/g
+			/<(?:Dialog|PanelPage)\s[^>]*?\btitle=\{([^}]+)\}/g
 		))
-			found.set(match[1], wording(match[1]));
+			for (const [, key] of match[1].matchAll(/t\('([^']+)'/g)) found.set(key, wording(key));
 	assert.ok(found.size >= 8, `only ${found.size} windows found in the components`);
 	return [...found].map(([key, label]) => ({ key, label }));
 }

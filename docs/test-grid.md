@@ -1,7 +1,5 @@
 # Test grids: finding the settings for a material
 
-Start with material, operation and the speed/power ranges beside the test grid preview. Saved recipes and material creation expand on demand. Layout and extras holds thickness, cell size, axis selection, passes, spacing, position, captions, the test grid code and cut-out options; its summary shows thickness, cell size, spacing and passes. The draw action stays visible at the bottom. A grid can be drawn without a material, but a material must be linked before a cell can be saved as a setting.
-
 A test grid is a set of small squares, each burned at a slightly different speed and
 power. You burn one, look at which square came out right, and OpenKerf turns that square
 into a saved setting for that material. This page follows the whole loop: planning the
@@ -30,12 +28,22 @@ If the sheet you are working on already has a material and a thickness, both fie
 filled in — the test grid is about the plank that is in the machine, so those two are not a
 question any more.
 
-The window shows the four steps of the loop across the top: **Set up**, **Burn**, **Take
-a photo**, **Keep the best square**. Steps 1 and 2 are the wizard at the top of the
-window; steps 3 and 4 are the block underneath it, headed **Steps 3 and 4: photo and
-setting**.
+You use it on two different moments, so it has two views, side by side at the top:
 
-![The Test grid window over the bed: the four numbered steps across the top, a one-line lead, a closed fold of saved recipes, the form on the left with Material, Kind of layer and the two ranges — Speed (mm/s) from 5 to 25 in 4 rows, Power (%) from 40 to 80 in 4 columns — and the closed fold "Layout and extras" that holds thickness, square, gap and passes; on the right a preview of a four-by-four test grid with power percentages above it and speeds beside it. At the foot "Suggest range" and the button "Draw 16 squares, 55.6 × 50.5 mm"](images/16-testgrid.png)
+- **Make a test grid** — set it up and draw it on the bed.
+- **Read a burned test grid** — add the photo and keep the best square.
+
+Beside them stand the four steps of the loop with the one you are at marked: **Set up**,
+**Burn**, **Take a photo**, **Keep the best square**. Step 2 happens on the Burn tab. The
+button at the bottom right is always the next thing to do, and what you filled in stays when
+you look at the other view.
+
+**Make a test grid** starts with the material, the kind of layer and the two ranges, with a
+preview beside them. **Saved recipes** and **Layout and extras** are folds; the second one holds
+the thickness, the squares, the passes, the position, the caption and the code, and its summary
+says how they stand now.
+
+![The Test grid window over the bed: at the top the choice between Make a test grid and Read a burned test grid, with the four numbered steps beside it, a one-line lead and a closed fold of saved recipes. On the left the form with Material, Kind of layer and the two ranges, Speed (mm/s) from 5 to 25 in 4 rows and Power (%) from 40 to 80 in 4 columns, and the closed fold "Layout and extras" with the thickness, square, gap and passes behind its name. On the right a preview of a four-by-four test grid with power percentages above it and speeds beside it. At the foot "Suggest range" and the button "Draw 16 squares, 55.6 × 50.5 mm".](images/16-testgrid.png)
 
 **Without an access code.** A read-only session cannot draw a test grid. The window then says:
 
@@ -125,7 +133,8 @@ burn straight through your test grid.
 OpenKerf engraves it with the material, the thickness, the operation, which quantity is
 on which axis, the fixed quantity, the number of passes when it is more than one, and the
 date. What you have already said yourself is not repeated: type "3MM Acryl Engrave" and
-it will not add *Acrylic (extruded) · 3 mm · engrave* behind it.
+it will not add *Acrylic (extruded) · 3 mm · engrave* behind it. The words on the wood are in
+the language the screen has when you draw the test grid; names you typed yourself stay as they are.
 
 The caption never makes the test grid wider than its squares plus the row labels. It shrinks
 until it fits, and only breaks onto a second line when shrinking further would make it
@@ -363,10 +372,18 @@ preview says so, with the numbers you need to fix it:
 > about 17 mm on the left. Move the start point to the right or down, or switch off the
 > caption.
 
-If a second test grid would land on the first, which is what happens when you draw twice
-without moving anything:
+A grid does not go on top of what is there. As long as you typed no place yourself, it looks
+for a free spot on the sheet, beside your drawing or the grid before it, and says so:
 
-> This lies on top of test grid #32, which is still on the sheet. Move the start point.
+> It goes on a free spot, beside the other work.
+
+A place you typed is left as it is. When something lies there already the preview warns, with
+the button **Find a free spot** below it:
+
+> This lies on top of other work on the sheet, and both would burn.
+
+On a sheet that is full there is no such button, and it adds: "There is no free spot of this
+size on the sheet."
 
 And if the test grid runs off the bed to the right or below, drawing is refused outright — the
 head cannot get there at all.
@@ -375,7 +392,7 @@ head cannot get there at all.
 
 The panel on the right shows the test grid as it will come out: the number of squares, the
 size of the whole test grid, the burn time, and a picture with the axis values where they will
-be engraved.
+be engraved. The decimal mark is that of your language, on the screen and on the wood.
 
 Darker means more burning. The legend underneath names the axes, the fixed value, and
 which corner goes deepest — worked out from the values, not assumed, because with freely
@@ -421,36 +438,47 @@ give up:
 The warning also closes the gap: a field beside it (*New material, for example birch
 plywood*) and **Add and choose** add the material without leaving the window.
 
-Once the test grid is drawn:
+Once the test grid is drawn the window says what comes next, in the order you do it:
 
-> Test grid #33 is on the bed
+> Test grid #33 (7X4M QB2K) is on the bed
 >
-> 16 squares, as one group. After burning, come back for step 3.
->
-> Close the lid, switch the extraction on and show the outline first.
+> 16 squares, as one group. This is what comes next:
 
-Two buttons sit under that message, in that order: **Show outline** sends the head round
-the outline of the work with the laser off, so you can see whether your plank lies where
-the test grid is going to be, and **Start now** puts the test grid in the queue. It starts at once: the check of the
-Burn tab does not come in between.
+1. "Put the material in the machine."
+2. "Show the outline, to see where the test grid lands." The button **Show outline** beside it
+   sends the head round the test grid with the laser off, and not round what else is on the bed.
+3. "Go through the check on the Burn tab and start there."
+4. "Come back here with a photo when it is burned."
+
+The number is what OpenKerf calls the grid; the eight characters are its name on the wood. Both
+stand wherever a grid is named.
 
 > The head is tracing the outline. Is your sheet in the right place?
 
-> The job is in the queue. Stay with the machine until it is done.
+**Go to the check** closes the window and opens the Burn tab with the check for this test grid.
+Nothing burns until you press **Start now** there, the same as for any other job.
 
-**Set up another one**, now a quiet button at the bottom (Start is the step's highlighted
-one), puts you back at the settings for the next test grid — it does not draw straight away,
-because a second test grid would fall on the first.
+A job is everything on the bed, so the check also counts what is not the grid: "There are 5
+other shapes on the bed, and they burn too." **Leave the others out** switches the layers of
+those shapes off. They stay on the bed, and **Switch them on** in the same check brings them back.
+A shape that shares its layer with a grid is counted and cannot be left out this way.
+
+When it has burned, that tab offers **Read the test grid**, which brings you back here at step 3 with this
+test grid open. See [Burning](job.md#starting-two-taps-never-one).
+
+**Set up another one**, a quiet button at the bottom left, puts you back at the settings for the
+next test grid. It does not draw straight away, and it finds a spot beside the first.
+
+What you filled in stays when you close the window, until the grid is drawn or the page is
+loaded again.
 
 **When it goes wrong.** Starting is refused when part of the test grid is off the bed:
 
 > 2 shapes lie outside the bed. Set Start X or Start Y higher and draw the test grid
 > again.
 
-Off the sheet is a warning rather than a block — the head gets there, there is simply no
-material:
-
-> Note: One shape lies outside the sheet. There is no material there.
+Off the sheet is a warning in the check rather than a block — the head gets there, there is
+simply no material.
 
 ## What lands on the bed
 
@@ -468,10 +496,10 @@ the test grid alone as well — the confirmation says *Test grids stay.*
 
 ## Photographing the test grid, and finding it back
 
-Steps 3 and 4 are in the block below the wizard, and the way in is the photograph rather
-than the list:
+Steps 3 and 4 are the view **Read a burned test grid**, and the way in is the photograph rather
+than the list. The button is **Read a photo**:
 
-> **Read a photo** — Take a photo straight from above, with the code in view. OpenKerf then
+> Take a photo straight from above, with the code in view. OpenKerf then
 > finds the right test grid.
 
 Hand over the picture and that is the whole of it: the code says which plank it is, the
@@ -480,14 +508,14 @@ aligned. It answers by name, so you can see it took the one you meant:
 
 > This is test grid {name}. The photo is saved with it.
 
-The same door stands in the material library — **Read a photo** — because that is where
+The same door stands in the material library, under **More** as **Read a photo of a test grid**, because that is where
 somebody with a freshly burned plank goes first, looking for the settings it was burned
 for.
 
-![The top of the reading panel: a search box reading "Search by name, material or thickness", a list showing a test grid by its own name followed by the date, the material and the operation, and below it a "Read a photo" button with the sentence explaining that the test grid names itself. Under that, the block for a test grid with no photograph yet: "Burn this test grid and take a photo of it" and an "Add a photo" button.](images/44-board-readback.png)
+![The top of the page for reading a burned test grid: a search box reading "Name, material, thickness", a list showing a test grid by its number and name followed by the date, the material, the kind of layer and "no photo yet", and a "Read a photo" button. Under that the block for a test grid without a photo: "Burn this test grid and take a photo of it." and "Straight from above, with everything in view. You align the corners afterwards."](images/44-board-readback.png)
 
 **When there is no code to read.** A test grid burned before this existed, a code photographed
-too small, or an installation without OpenCV: then pick the test grid from the list, and the
+too small, or an installation without OpenCV: then pick the test grid under **Or choose it from the list**, and the
 refusal on screen says which of those it was and adds *Choose the test grid from the list
 instead.* Each line in that list leads with the test grid's own name when it has one, followed
 by the date, the material and the operation, and then *· with photo* or *· no photo yet*.
@@ -520,7 +548,8 @@ handy. The overlay follows the perspective, so a test grid photographed at an an
 its squares in the right place. The handles also take the arrow keys, in small steps, and
 shift for larger ones.
 
-**Alignment is done** puts the overlay to work. The alignment is stored with the test grid and
+**Alignment is done**, the button at the bottom right, puts the overlay to work. **Align photo**
+at the bottom left goes back to the corners. The alignment is stored with the test grid and
 not with the browser, so you can align on the desktop and point out the best square on the
 tablet beside the machine. A fresh photo starts in aligning mode, because that is the first
 thing that has to happen.
@@ -573,7 +602,7 @@ If the test grid was never aligned, the outline is a guess and says so: *The mar
 approximate, because this photo is not aligned. Align it for an exact mark.* Without a
 photo there is nothing to show: *There is no photo of this test grid yet.*
 
-![The material library with a setting unfolded: 3 mm, Cut, 16 mm/s, 75%, a green Tested badge, the lines Source "Tested", "Burned and judged on a test grid", Machine KH-5030 (emulated), Test grid with the test grid's number and the square that was picked, Air assist on, and to the right, in place of the photograph, the line that there is no photo of this test grid yet with "Add a photo" under it](images/15-library-preset.png)
+![The Material library with a setting of Berkentriplex unfolded: 3 mm, Cut, 16 mm/s, 75%, a green Tested badge, the lines Source "Tested" and "Burned and judged on a test grid", Machine KH-5030 (emulated), Test grid with its number and the square that was picked, and Air assist on. To the right the line "There is no photo of this test grid yet." with "Add a photo" under it.](images/15-library-preset.png)
 
 The other badges say the opposite in one word, and what each of them means is in
 [The material library](library.md#where-the-numbers-come-from). That is the point

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from '$lib/i18n/index.svelte';
+	import { readNumber, t, withMark } from '$lib/i18n/index.svelte';
 
 	/**
 	 * A number with − and +.
@@ -14,6 +14,7 @@
 		step = 1,
 		min = null,
 		max = null,
+		whole = false,
 		unit = null,
 		disabled = false,
 		why = undefined,
@@ -27,11 +28,17 @@
 		onchange
 	}: {
 		label: string;
-		/** As a string, so that a half-typed number ("1.") does not jump away. */
+		/**
+		 * The number as a string with a point, whatever the reader types or sees; what is no
+		 * number is passed on as typed, and "NaN" while the field itself says what is wrong
+		 * with it: two readings, beyond the limits, or a fraction where only a count fits.
+		 */
 		value: string;
 		step?: number;
 		min?: number | null;
 		max?: number | null;
+		/** Only whole numbers: a count. 2.6 bridges were made into 3 without a word. */
+		whole?: boolean;
 		/**
 		 * The unit, which stands with the label and never in a column of its own.
 		 *
@@ -102,14 +109,88 @@
 	// 609.6").
 	const id = $props.id();
 
+	/**
+	 * What somebody is typing, as long as it stands for the value.
+	 *
+	 * Held apart from the value, so that a half-typed "1," does not jump away; when the value
+	 * changes some other way, the field shows that one.
+	 */
+	type Typing = {
+		text: string;
+		value: string;
+		either?: [number, number];
+		/** What it was read as, also when it is refused: the buttons step from here. */
+		read: number | null;
+		/** The field was left. Too low is only said then: "0" may be on its way to "0.5". */
+		left?: boolean;
+	};
+	let typing = $state<Typing | null>(null);
+	let live = $derived(typing?.value === value ? typing : null);
+	let shown = $derived(live?.text ?? withMark(value === 'NaN' ? '' : String(value ?? '')));
+	let either = $derived(live?.either);
+	let unclear = $derived.by(() => {
+		if (either)
+			return t('field.unclear', {
+				one: withMark(String(either[0])),
+				other: withMark(String(either[1]))
+			});
+		const read = live?.read ?? null;
+		if (read === null) return '';
+		if (whole && !Number.isInteger(read)) return t('field.whole');
+		if (max !== null && read > max) return t('field.tooHigh', { max: withMark(String(max)) });
+		if (live?.left && min !== null && read < min)
+			return t('field.tooLow', { min: withMark(String(min)) });
+		return '';
+	});
+
+	/** Without the field's own unit, which comes along with a pasted "4.5 mm". */
+	function bare(text: string) {
+		const own = unit ?? /\(([^)]+)\)$/.exec(label)?.[1];
+		const all = text.trim();
+		return own && all.toLowerCase().endsWith(own.toLowerCase())
+			? all.slice(0, -own.length)
+			: all;
+	}
+
+	function onType(text: string) {
+		const read = readNumber(bare(text), min, max);
+		if (whole && read.either) [read.value, read.either] = [read.either[0], undefined];
+		const wrong =
+			read.value !== null &&
+			((whole && !Number.isInteger(read.value)) || (max !== null && read.value > max));
+		typing = {
+			text,
+			value: read.either || wrong ? 'NaN' : read.value === null ? text : String(read.value),
+			either: read.either,
+			read: read.value
+		};
+		value = typing.value;
+	}
+
+	function onCommit() {
+		// Where the value goes straight to the design the caller refuses what is beyond the
+		// limits: it knows why, and it puts the shape's own number back.
+		const over = live?.read ?? null;
+		if (onchange && over !== null && max !== null && over > max && (!whole || Number.isInteger(over)))
+			typing = { text: live!.text, value: (value = String(over)), read: null };
+		if (!onchange && live && live.read !== null && min !== null && live.read < min)
+			typing = { ...live, value: (value = 'NaN'), left: true };
+		if (unclear) return;
+		typing = null;
+		onchange?.(value);
+	}
+
 	function set(direction: number) {
 		if (onstep) {
 			onstep(direction);
 			return;
 		}
-		// The reader's own decimal mark: a field that shows "0,5" may not step from zero.
-		const now = Number(String(value).replace(',', '.'));
-		const basis = Number.isFinite(now) ? now : 0;
+		if (either) return; // From which of the two?
+		// A form may still hand over "0,5", and that may not step from zero.
+		const now = live?.read ?? Number(String(value).replace(',', '.'));
+		let basis = Number.isFinite(now) ? now : 0;
+		// From 2.6 up is 3 and down is 2.
+		if (whole) basis = direction > 0 ? Math.floor(basis) : Math.ceil(basis);
 		let fresh = basis + direction * step;
 		if (min !== null) fresh = Math.max(min, fresh);
 		if (max !== null) fresh = Math.min(max, fresh);
@@ -167,13 +248,16 @@
 			class="mono"
 			type="text"
 			inputmode="decimal"
-			bind:value
+			value={shown}
 			{disabled}
 			{placeholder}
 			aria-label={ariaLabel}
+			aria-invalid={unclear ? 'true' : undefined}
+			aria-describedby={unclear ? `${id}-unclear` : undefined}
 			title={disabled ? why : note}
+			oninput={(e) => onType(e.currentTarget.value)}
 			onkeydown={onKey}
-			onchange={() => onchange?.(value)}
+			onchange={onCommit}
 		/>
 		{#if unit && compact}
 			<span class="suffix" aria-hidden="true">{unit}</span>
@@ -187,6 +271,7 @@
 			onclick={() => set(1)}><svg class="icon-svg" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button
 		>
 	</span>
+	{#if unclear}<p class="unclear" id="{id}-unclear" role="alert">{unclear}</p>{/if}
 </div>
 
 <style>
@@ -195,6 +280,8 @@
 	   stuck 28px outside the panel. */
 	.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); min-width: 0; }
 	.name { font-size: var(--text-xs); color: var(--text-2); }
+
+	.unclear { grid-column: 1 / -1; margin: 0; font-size: var(--text-xs); color: var(--danger); }
 
 	/*
 	 * One object: the well of the global field drawn once around all three parts, with
@@ -212,6 +299,7 @@
 		transition: border-color var(--transition);
 	}
 	.stepper:hover:not(:focus-within) { border-color: color-mix(in srgb, var(--text-2) 50%, var(--line)); }
+	.stepper:has([aria-invalid='true']) { border-color: var(--danger); }
 	.stepper:has(input:focus-visible) {
 		outline: 2px solid var(--accent);
 		outline-offset: 1px;

@@ -138,6 +138,10 @@ def segment_lengths(geom):
     quad` for every cubic (`geomstr.py:6070`). OpenKerf does not install scipy, and Python
     does not remember a failed import, so that is a search through the disk per curve:
     measured 0.1 ms each, about a quarter of a snapshot of 800 shapes.
+
+    A quad goes the same way and not through the engine's formula (`geomstr.py:5899`). That
+    one takes the logarithm of 0 or divides by it when the quad is nearly straight: one such
+    piece in a line of Bradley Hand answered a stencil with a 500.
     """
     from meerk40t.core.geomstr import TYPE_ARC, TYPE_CUBIC, TYPE_LINE, TYPE_QUAD
 
@@ -149,15 +153,20 @@ def segment_lengths(geom):
     kinds = segments[:, 2].real.astype(int)
     lines = kinds == TYPE_LINE
     lengths[lines] = np.abs(segments[lines, 4] - segments[lines, 0])
-    cubics = np.flatnonzero(kinds == TYPE_CUBIC)
+    curves = np.flatnonzero((kinds == TYPE_CUBIC) | (kinds == TYPE_QUAD))
     t = np.linspace(0, 1)
-    for first in range(0, len(cubics), 4096):  # 4096 curves is 3 MB of points
-        some = cubics[first : first + 4096]
+    for first in range(0, len(curves), 4096):  # 4096 curves is 3 MB of points
+        some = curves[first : first + 4096]
         p0, p1, p2, p3 = (segments[some, column, None] for column in (0, 1, 3, 4))
+        quad = kinds[some, None] == TYPE_QUAD  # The cubic that is the same curve.
+        p1, p2 = (
+            np.where(quad, p0 + (p1 - p0) * 2 / 3, p1),
+            np.where(quad, p3 + (p1 - p3) * 2 / 3, p2),
+        )
         points = ((1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1
                   + 3 * (1 - t) * t**2 * p2 + t**3 * p3)
         lengths[some] = np.abs(np.diff(points, axis=1)).sum(axis=1)
-    for index in np.flatnonzero((kinds == TYPE_QUAD) | (kinds == TYPE_ARC)):
+    for index in np.flatnonzero(kinds == TYPE_ARC):
         lengths[index] = abs(geom.length(int(index)))
     return lengths
 

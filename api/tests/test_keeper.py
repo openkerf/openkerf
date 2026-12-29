@@ -515,7 +515,7 @@ def test_every_write_route_is_a_change_or_says_why_not(server):
         # The work stays on the bed, and what is saved is what was there before.
         r"|project/save$|projects/\{name\}/(rename|duplicate)$|project/removed/\{token\}$"
         r"|series/(upload|preview)$"
-        r"|design/(clipboard/copy|fonts/import|generate/preview)$)"
+        r"|design/(clipboard/copy|fonts/import|generate/preview|text/preview)$)"
     )
     missing = []
     for route in server.build_app().routes:

@@ -125,7 +125,7 @@ test('the colour strip holds every layer, not only the ten it knows', () => {
 		'two layers of one colour share one swatch'
 	);
 	assert.deepEqual(
-		stripColours(palette, [{ color: null }, { color: '' }]),
+		stripColours(palette, [{ color: null }, { color: '' }, { color: '#0000FF00' }]),
 		palette,
 		'a layer without a colour of its own adds nothing'
 	);

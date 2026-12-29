@@ -11,7 +11,11 @@ same guards, asked before the link is.
 import ipaddress
 import json
 
-from .busy import a_job_is_running, refuse_while_a_file_is_being_sent
+from .busy import (
+    a_job_is_running,
+    refuse_before_the_first_status,
+    refuse_while_a_file_is_being_sent,
+)
 from .commands import CommandRunner
 from .edits import DesignError, _finite
 
@@ -261,6 +265,7 @@ class MachineControl:
         which. The questions are shared; only the wording is not.
         """
         refuse_while_a_file_is_being_sent(self.kernel)
+        refuse_before_the_first_status(self.kernel)
         if a_job_is_running(self.kernel):
             raise burning()
 

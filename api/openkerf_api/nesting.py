@@ -23,6 +23,7 @@ shapes it sees) would pull a board apart after all.
 """
 
 from .edits import DesignError, _finite
+from .effects import is_effect
 
 
 class Nesting:
@@ -142,7 +143,7 @@ class Nesting:
         """Every shape under a group, however deeply nested."""
         leden = []
         for child in getattr(groep, "children", []) or []:
-            if getattr(child, "type", "") == "group":
+            if getattr(child, "type", "") == "group" or is_effect(child):
                 leden.extend(cls._members(child))
             elif getattr(child, "bounds", None):
                 leden.append(child)

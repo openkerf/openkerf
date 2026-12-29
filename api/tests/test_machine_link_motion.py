@@ -141,6 +141,71 @@ def test_a_ruidas_pause_and_activity_are_read_from_its_link(client, kernel):
     assert read() == (False, "idle")
 
 
+@pytest.mark.parametrize("state", ["idle", "moving", "running", "paused"])
+def test_a_ruida_says_whether_it_travels_or_burns(client, kernel, state):
+    """
+    A job started at the panel: no job of ours, and `laser_status` says "active" for a
+    travelling head too. The screen offered the move buttons and the API refused them.
+    """
+    path = a_ruida(client)
+    link = link_of(kernel, path)
+    link.machine = state
+    link.carries_jobs = True  # as `RuidaLink`: its job is the link's, and there is none
+    link.connect()
+    device = next(d for d in client.get("/api/devices").json() if d["path"] == path)
+    assert device["activity"] == state
+    # And what the screen reads is what the refusal is built on.
+    refused = client.post("/api/machine/jog", json={"dx_mm": 1, "dy_mm": 0}).status_code
+    assert (refused == 409) is (state in ("running", "paused"))
+
+
+@pytest.mark.parametrize("state", ["idle", "moving", "running", "paused"])
+def test_no_job_and_no_file_goes_beside_one_from_the_panel(client, kernel, state):
+    """
+    Both answered 200 and sent the whole file. Every road to a burn comes through here: the
+    button, a tile, a series.
+    """
+    path = a_ruida(client)
+    link = link_of(kernel, path)
+    link.machine = state
+    link.carries_jobs = True
+    link.connect()
+    sent = []
+    link.start_job = lambda rd, name=None, **_kw: sent.append(name)
+    body = {"type": "rect", "x_mm": 10, "y_mm": 10, "width_mm": 40, "height_mm": 20}
+    assert client.post("/api/design/elements", json=body).status_code == 201
+
+    answer = client.post("/api/job/start")
+
+    if state in ("running", "paused"):
+        assert answer.status_code == 409
+        assert answer.headers["X-OpenKerf-Error"] == "job.alreadyOnTheMachine"
+        assert sent == []
+        # An upload would go down the same line.
+        answer = client.post("/api/machine/upload", json={"name": "T"})
+        assert answer.status_code == 409
+        assert answer.headers["X-OpenKerf-Error"] == "upload.whileBurning"
+    else:
+        assert answer.status_code == 200, answer.text
+        assert len(sent) == 1
+
+
+def test_what_a_machine_does_stays_unknown_when_nobody_said(client, kernel):
+    path = a_ruida(client)
+    link = link_of(kernel, path)
+
+    def read():
+        devices = client.get("/api/devices").json()
+        return next(d for d in devices if d["path"] == path)["activity"]
+
+    link.connect()
+    link.machine = "unknown"
+    assert read() is None
+    link.machine = "running"
+    link.disconnect()
+    assert read() is None, "the last word of a line that is gone is not news"
+
+
 def test_a_second_pause_on_a_paused_ruida_is_not_sent(client, kernel):
     path = a_ruida(client)
     link = link_of(kernel, path)

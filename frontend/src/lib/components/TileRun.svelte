@@ -11,7 +11,7 @@
 	 * position from the status), and only the second tap goes to the server, which
 	 * adds its own head position to it.
 	 */
-	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { again, i18n, keep, t } from '$lib/i18n/index.svelte';
 	import { translateCode } from '$lib/i18n/core.ts';
 	import type { TilingStore } from '$lib/tiling.svelte';
 	import Icon from './Icon.svelte';
@@ -91,7 +91,7 @@
 			// difference (measured).
 			const point = await tiling.liveHead();
 			if (!point) {
-				localError = t('tiles.noPosition');
+				localError = keep(() => t('tiles.noPosition'));
 				return;
 			}
 			tapped = [...tapped, point];
@@ -112,7 +112,7 @@
 	<!-- Outside `{#if run}`: a failed start (the offer on the canvas, say, before
 	     a run exists) has to be visible when there is no tile yet either.
 	     Otherwise a button that 409s looks like it does nothing. -->
-	<div class="failure"><Notice tone="danger" live>{tiling.error}</Notice></div>
+	<div class="failure"><Notice tone="danger" live>{again(tiling.error)}</Notice></div>
 {/if}
 
 {#if run}
@@ -198,7 +198,7 @@
 		{/if}
 
 		{#if localError}
-			<Notice tone="danger" live>{localError}</Notice>
+			<Notice tone="danger" live>{again(localError)}</Notice>
 		{/if}
 	</section>
 {/if}

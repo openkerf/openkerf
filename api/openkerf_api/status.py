@@ -76,6 +76,7 @@ class StatusReader:
             "path": _attr(device, "path"),
             "active": _attr(device, "path") == active_path,
             "laser_status": self.laser_status(device),
+            "activity": self.activity(device),
             "paused": self.paused(device),
             "connection": self.connection(device),
             "line": self.line(device),
@@ -101,6 +102,29 @@ class StatusReader:
             state = _safe(link.machine_state, "unknown") if link is not None else "unknown"
             return self._LASER_STATUS.get(state)
         return _attr(device, "laser_status")
+
+    def activity(self, device):
+        """
+        What a Ruida's controller says it is doing: "idle", "moving", "running", "paused".
+
+        `laser_status` has one word, "active", for a head that travels and a job that
+        burns, because that is all the engine's families know. A Ruida tells them apart,
+        and it matters for a job that was started at its panel: there is no job of ours in
+        the queue then, and the refusal in `busy.a_job_is_running` was the only thing that
+        knew. The screen offered the move buttons and said that no job was running.
+
+        `None` when the controller has not said, when it is not connected, and for every
+        other laser. Not knowing is not "idle".
+        """
+        if not is_ruida(device):
+            return None
+        link = _safe(lambda: link_for(self.kernel, device), None)
+        if link is None:
+            return None
+        if (_safe(link.connection, {}) or {}).get("state") != "connected":
+            return None
+        state = _safe(link.machine_state, "unknown")
+        return state if state in self._LASER_STATUS else None
 
     def paused(self, device):
         """

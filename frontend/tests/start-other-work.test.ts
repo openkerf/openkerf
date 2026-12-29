@@ -183,7 +183,7 @@ test('every button that sends the work says which work', () => {
 		],
 		'src/lib/tiling.svelte.ts': ["'/api/tiling/burn', { confirm, work: shown.meant }"],
 		'src/lib/series.svelte.ts': ["'/api/series/burn', { confirm, work: shown.meant }"],
-		'src/lib/components/TestGrid.svelte': ['JSON.stringify({ work: boardWork ?? shown.meant })']
+		'src/lib/components/TestGrid.svelte': ['work: boardWork ?? shown.meant,']
 	};
 	const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 	const orders = /['"`]\/api\/(job\/start|series\/burn|tiling\/burn|machine\/(frame|upload))['"`]/;

@@ -10,30 +10,46 @@
 	 * should not have to invent a name and a number first in order to work.
 	 */
 	import { sheetLabel } from '$lib/sheet-name';
-	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { again, i18n, t } from '$lib/i18n/index.svelte';
+	import { typed } from '$lib/i18n/core';
+	import { tick } from 'svelte';
+	import NumberField from './NumberField.svelte';
 	import type { LibraryStore } from '$lib/library.svelte';
 	import type { Sheet, SheetStore } from '$lib/sheets.svelte';
 
 	let {
 		sheets,
 		library,
-		sheet,
-		onDone
+		sheet
 	}: {
 		sheets: SheetStore;
 		library: LibraryStore;
 		sheet: Sheet;
-		onDone?: () => void;
 	} = $props();
 
 	let fresh = $state('');
 	let adding = $state(false);
+	let nameField = $state<HTMLInputElement | null>(null);
+	let list = $state<HTMLSelectElement | null>(null);
+
+	/** To the name, and afterwards back to the list, where the new one is chosen. */
+	async function add(on: boolean) {
+		adding = on;
+		if (!on) fresh = '';
+		await tick();
+		(on ? nameField : list)?.focus();
+	}
 
 	// The thicknesses that lie on every saw table. One tap instead of typing a number —
 	// on a tablet beside the machine that saves a keyboard.
 	const GANGBAAR = [1, 2, 3, 4, 5, 6, 8, 10];
 
 	let thickness = $derived(sheet.thickness_mm);
+	/** The thickness in the field: only one that has no button of its own. */
+	let shownOther = $derived(
+		thickness !== null && !GANGBAAR.includes(thickness) ? String(thickness) : ''
+	);
+	let other = $derived(shownOther);
 
 	let settings = $derived(
 		sheet.material_id === null
@@ -60,8 +76,7 @@
 		const created = await library.addMaterial(fresh.trim());
 		if (created) {
 			await sheets.update(sheet.id, { material_id: created.id });
-			fresh = '';
-			adding = false;
+			await add(false);
 		}
 	}
 </script>
@@ -77,6 +92,7 @@
 	<label class="field-label">
 		<span>{t('library.material')}</span>
 		<select
+			bind:this={list}
 			value={sheet.material_id === null ? '' : String(sheet.material_id)}
 			disabled={sheets.busy} title={sheets.busy ? t('reason.busy') : undefined}
 			onchange={(e) => pickMaterial(e.currentTarget.value)}
@@ -92,13 +108,23 @@
 		<div class="fresh">
 			<input
 				type="text"
+				bind:this={nameField}
 				bind:value={fresh}
 				placeholder={t('library.material.placeholder')}
-				aria-label={t('gen.text')}
+				aria-label={t('sheetMat.notListed')}
+				onkeydown={(e) => {
+					if (e.isComposing) return;
+					if (e.key === 'Enter') makeMaterial();
+					// Out of the field and not out of the page.
+					if (e.key === 'Escape') {
+						e.stopPropagation();
+						add(false);
+					}
+				}}
 			/>
-			<button class="btn" onclick={() => (adding = false)}>{t('common.cancel')}</button>
+			<button class="btn" onclick={() => add(false)}>{t('common.cancel')}</button>
 			<button
-				class="btn primary"
+				class="btn"
 				disabled={!fresh.trim() || library.busy}
 				title={library.busy ? t('reason.busy') : t('reason.needsName')}
 				onclick={makeMaterial}
@@ -107,7 +133,7 @@
 			</button>
 		</div>
 	{:else}
-		<button class="link" onclick={() => (adding = true)}>{t('sheetMat.notListed')}</button>
+		<button class="link" onclick={() => add(true)}>{t('sheetMat.notListed')}</button>
 	{/if}
 
 	<div class="field-label">
@@ -123,23 +149,26 @@
 					onclick={() => pickThickness(thickness === mm ? null : mm)}
 				>{mm}</button>
 			{/each}
-			<input
-				class="mono anders"
-				type="number"
-				step="0.1"
-				min="0.1"
-				max="500"
-				placeholder={t('sheetMat.other')}
-				aria-label={t('sheetMat.otherAria')}
-				value={thickness !== null && !GANGBAAR.includes(thickness) ? thickness : ''}
-				onchange={(e) =>
-					pickThickness(e.currentTarget.value === '' ? null : Number(e.currentTarget.value))}
-			/>
 		</div>
 	</div>
+	<NumberField
+		label={t('sheetMat.otherAria')}
+		step={0.1}
+		min={0.1}
+		max={500}
+		disabled={sheets.busy}
+		why={t('reason.busy')}
+		bind:value={other}
+		onchange={(text) => {
+			const mm = text.trim() ? typed(text) : null;
+			// No thickness: the one of the sheet comes back in the field.
+			if (text.trim() && (mm === null || mm <= 0)) other = shownOther;
+			else pickThickness(mm);
+		}}
+	/>
 
 	{#if sheets.error}
-		<p class="refusal" role="alert">{sheets.error}</p>
+		<p class="refusal" role="alert">{again(sheets.error)}</p>
 	{/if}
 
 	<!-- What this yields, visible at once: the library filters on it later, so the
@@ -158,12 +187,6 @@
 					})}
 		{/if}
 	</p>
-
-	<!-- This lives inside somebody else's dialog, so it cannot use the window's footer
-	     slot; it wears the shared row on a row of its own. -->
-	<div class="ask-actions">
-		<button class="btn primary" onclick={() => onDone?.()}>{t('common.done')}</button>
-	</div>
 </div>
 
 <style>
@@ -173,9 +196,12 @@
 	}
 	.fresh {
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 		gap: var(--space-2);
 	}
-	.fresh input { flex: 1; min-width: 0; }
+	/* A row of its own: beside the two buttons it pushed them out of the panel. */
+	.fresh input { flex: 1 1 100%; min-width: 0; }
 	.wrap > .link {
 		justify-self: start;
 		font-size: var(--text-xs);
@@ -197,6 +223,5 @@
 	.thicknesses .chip[aria-pressed='true'] {
 		font-weight: 600;
 	}
-	.anders { width: 6em; }
 	.refusal { margin: 0; }
 </style>

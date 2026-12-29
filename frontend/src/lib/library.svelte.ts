@@ -7,7 +7,7 @@
  * trust it.
  */
 
-import { apiError, t } from './i18n/core.ts';
+import { apiError, keep, noAnswer, t } from './i18n/core.ts';
 
 export type Material = { id: number; name: string; synonyms: string[] };
 
@@ -351,7 +351,7 @@ export class LibraryStore {
 			}
 			return await response.json();
 		} catch (e) {
-			this.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			this.error = noAnswer(e);
 			return null;
 		} finally {
 			this.busy = false;
@@ -652,7 +652,7 @@ export class LibraryStore {
 			}
 			return await response.json();
 		} catch (e) {
-			this.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			this.error = noAnswer(e);
 			return null;
 		} finally {
 			this.busy = false;
@@ -955,7 +955,7 @@ export class StarterStore {
 			}
 			return await response.json();
 		} catch (e) {
-			this.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			this.error = noAnswer(e);
 			return null;
 		} finally {
 			this.busy = false;
@@ -1103,7 +1103,7 @@ export class StarterStore {
 }
 
 async function describe(response: Response): Promise<string> {
-	if (response.status === 401) return t('error.noToken');
+	if (response.status === 401) return keep(() => t('error.noToken'));
 	try {
 		const body = await response.json();
 		if (typeof body.detail === 'string') return apiError(response, body.detail);
@@ -1111,5 +1111,5 @@ async function describe(response: Response): Promise<string> {
 	} catch {
 		/* generic text below */
 	}
-	return t('error.libraryRefused', { status: response.status });
+	return keep(() => t('error.libraryRefused', { status: response.status }));
 }

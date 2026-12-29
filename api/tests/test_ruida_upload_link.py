@@ -264,7 +264,8 @@ def test_the_line_says_uploading_during_the_file_and_nothing_after(
     original = link.session.write
 
     def write(data, **kwargs):
-        seen.append((link.line_in_use(), the_line_is_in_use(kernel)))
+        if data in frames:  # A question of the monitor goes out before the file at times.
+            seen.append((link.line_in_use(), the_line_is_in_use(kernel)))
         return original(data, **kwargs)
 
     monkeypatch.setattr(link.session, "write", write)

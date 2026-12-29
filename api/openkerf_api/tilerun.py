@@ -207,6 +207,9 @@ class TileMutator:
         mx = self.matrix()
         vervangers = []
         for child in list(operation.children):
+            if getattr(child, "hidden", False):
+                # The engine passes a hidden shape by; the copy made below is not hidden.
+                continue
             geom = self._geometry(child)
             if geom is None:
                 # A node without geometry — an image. See `_belongs_here`: it comes along

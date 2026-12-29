@@ -32,7 +32,7 @@ OURS = {
 #: Where a code is not written out at the refusal, and the codes it can be there.
 PASSED_ON = {
     # The same refusal again, one class up; the first one is counted where it is made.
-    "drawing.py:corners": (),
+    "drawing.py:_plan_corners": (),
     "tilerun.py:layout": (),
     # The state of the tile run says which of two.
     "tilerun.py:burn": ("tiles.sheetGone", "tiles.stale"),
@@ -154,6 +154,14 @@ def test_whatever_else_is_raised_is_named_with_a_reason():
 KEPT = {
     "projects.py:_tell": "the trouble `_why` made of what the disk said",
     "machine.py:_idle": "`burning` is one of the functions that make the refusal",
+    "drawing.py:_plan_offset": "the refusal of the first shape it leaves out, made there",
+    "drawing.py:make_stencil": "the refusal of the first shape it leaves out, made there",
+    "looking.py:check": "stops a preview nobody waits for; its route catches it",
+    "offsetting.py:_outlines": "`Drawing._plan_offset` makes the refusal of it",
+    "offsetting.py:_filled": "`Drawing._plan_offset` makes the refusal of it",
+    "offsetting.py:_filled_together": "`Drawing._plan_offset` makes the refusal of it",
+    "offsetting.py:_arranged": "tried again a hair beside it, and then OffsetFailed",
+    "offsetting.py:_joined": "tried again a hair beside it, and then OffsetFailed",
 }
 
 

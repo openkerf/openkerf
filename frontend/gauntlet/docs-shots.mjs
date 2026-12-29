@@ -31,7 +31,8 @@ await assertScratch(BASE);
 // Relative to this script, so it works from `frontend/` and on somebody else's
 // machine. It was an absolute path with a home directory in it, which in a public
 // repository is both a name nobody needs and a script that only runs here.
-const OUT = new URL('../../docs/images', import.meta.url).pathname;
+// `OK_OUT` puts a trial run somewhere else, so that trying a scene leaves the handbook alone.
+const OUT = process.env.OK_OUT ?? new URL('../../docs/images', import.meta.url).pathname;
 const filters = process.argv.slice(2);
 const only = filters.length ? filters : null;
 
@@ -254,7 +255,7 @@ async function seed() {
 	// time the drawing is done the list is longer than this one. Reading `ops[3]` then
 	// gave an engine-made "Engrave, 20 mm/s" instead of "Logo area", the QR code went
 	// into it, "Logo area" stayed empty and was pruned away — and the picture showed a
-	// layer table nobody seeded, with 2:22 under it instead of 1:19.
+	// layer table nobody seeded, with 2:22 under it instead of the right time.
 	const made = [];
 	for (const layer of layers) {
 		const answer = await api('POST', '/api/design/operations', layer);
@@ -337,7 +338,7 @@ async function seed() {
  * the app the reader works in included, shares one `operations.cfg`. That is the same
  * hole the library had, and it cost this set a picture: the pre-flight came back with a
  * fourth layer of "Engrave, 20 mm/s, 100%" where the seeding asks for "Logo area, 300
- * mm/s, 30%", and 2:22 on the clock instead of 1:19. That layer came out of the
+ * mm/s, 30%", and 2:22 on the clock instead of the right time. That layer came out of the
  * `[_default …]` sections of somebody's own file, which is what the engine files a new
  * shape under when its colour has no layer yet. So the pictures were of a state this
  * script had not seeded, and the run wrote its own layers back into the reader's app.
@@ -486,6 +487,8 @@ const TOOL = {
 	library: `${RAIL}[title="Material library"]`
 };
 const DIALOG = '[role="dialog"]';
+/** A page in the panel at the right: the text, the corners, the stencil. */
+const PAGE = '.panel section.page';
 
 // ══════════════════════════════════════════════════ 1. the cold start and setup
 
@@ -857,16 +860,16 @@ await scene('19-clipart.png', '/?tab=design', {}, async (page) => {
 	await page.waitForTimeout(6000);
 });
 
-// The text tool is a mode: pick it, click the bed, and the box asking what it
-// should say opens at that point.
+// The text tool is a mode: pick it, click the bed, and the page asking what it
+// should say opens in the panel, with the text on the bed at that point.
 await scene('20-text.png', '/?tab=design', {}, async (page) => {
 	await page.locator(TOOL.text).click();
 	const stage = await page.locator('.stage').boundingBox();
 	await page.mouse.click(stage.x + stage.width * 0.55, stage.y + stage.height * 0.62);
 	await page.waitForTimeout(900);
-	const field = page.locator(`${DIALOG} textarea, ${DIALOG} input[type="text"]`).first();
-	if (await field.count()) await field.fill('Made on the 5030');
-	await page.waitForTimeout(400);
+	await page.locator(`${PAGE} textarea, ${PAGE} input[type="text"]`).first().fill('Made on the 5030');
+	// The text on the bed is the server's answer to the last key.
+	await page.waitForTimeout(1200);
 });
 
 await scene('25-language.png', '/?tab=design', {}, async (page) => {
@@ -1171,12 +1174,8 @@ if (wanted('29')) {
 	await put({ type: 'rect', x_mm: 180, y_mm: 40, width_mm: 80, height_mm: 80 }, cut);
 	await put({ type: 'rect', x_mm: 40, y_mm: 160, width_mm: 220, height_mm: 15 }, engrave);
 	await api('POST', '/api/design/operations/prune');
-	// The whole window does not fit in any picture, and no viewport changes that: the
-	// dialog is capped at min(80vh, 760px) while the drawing alone is 58vh, so the body
-	// always scrolls. Measured: at 1400 px high the path itself had scrolled out of the
-	// top of the crop (contour 4 at the edge, the squares gone). So this picture is the
-	// top of the window — the order, the travel and the clock — and the sums, the legend
-	// and the note about what the clock cannot promise are quoted in docs/job.md instead.
+	// The drawing stands beside the numbers and is as high as the window leaves it, so the
+	// whole window is in the picture: the order, the travel, the clock and the figures.
 	await scene('29-cutpath.png', '/?tab=job', { selector: DIALOG }, async (page) => {
 		// The pre-flight builds its estimate first; the button under the drawing only
 		// exists once the panel has drawn the pre-flight at all.
@@ -1282,12 +1281,12 @@ if (wanted('31')) {
 }
 
 /**
- * The duplicates question, with real numbers in it.
+ * What removing duplicates says, with real numbers in it.
  *
  * Three copies of one rectangle and two of one circle: two places, three shapes too
- * many — so the sentence in the picture is the plural one with both counts, which is
- * the wording the page quotes. The dialog is opened from the bed's own menu, because
- * that is the way in that searches the whole sheet.
+ * many — so the sentence in the picture is the plural one, which is the wording the page
+ * quotes, with Undo beside it. It goes through the bed's own menu, because that is the way
+ * in that searches the whole sheet.
  */
 if (wanted('32')) {
 	await clear();
@@ -1308,8 +1307,8 @@ if (wanted('32')) {
 		});
 		await page.waitForTimeout(500);
 		await page.getByRole('menuitem', { name: /Remove duplicates/ }).first().click();
-		await page.waitForSelector(DIALOG, { timeout: 10000 });
-		await page.waitForTimeout(600);
+		await page.getByText('3 duplicates removed.').first().waitFor({ timeout: 10000 });
+		await page.waitForTimeout(400);
 	});
 }
 
@@ -1908,9 +1907,9 @@ if (wanted('39')) {
 			await page.locator(TOOL.library).click();
 			await page.waitForSelector(DIALOG, { timeout: 10000 });
 			await page.waitForTimeout(2600);
-			// The offer lives in the fold "Find starting values" under the search and the
-			// filters, closed until you open it; the button is inside.
-			await page.locator(`${DIALOG} details.starter-disclosure > summary`).click();
+			// The offer is a view of its own, the first row under More.
+			await page.locator(`${DIALOG} .bar button[aria-haspopup=menu]`).click();
+			await page.getByRole('menuitem', { name: 'Find starting values' }).click();
 			await page.waitForTimeout(400);
 			await page.getByRole('button', { name: 'Show starting values' }).click();
 			await page.waitForTimeout(1200);
@@ -2082,22 +2081,21 @@ if (wanted('45')) {
 		font_size_mm: 60,
 		font: OUTLINE
 	});
-	const made = await api('POST', '/api/design/stencil', {
-		ids: written?.ids,
-		bridge_mm: 3,
-		per_island: 2
-	});
-	if (!made) {
+	if (!written) {
 		console.log('  – 45-stencil.png skipped: no outline typeface at ' + OUTLINE);
 	} else {
+		// The page with its numbers, and the bridges on the bed while nothing is applied yet.
 		// A short window on purpose: the lettering is 256 x 56 mm on a bed of 500 x 300, so
-		// on a full-height window "fit" leaves two thirds of the picture as empty bed. At
-		// 640 the bed area is about as wide as the text is, and the bridges — which are
-		// millimetre gaps — are big enough to see.
-		await scene('45-stencil.png', '/?tab=design', { selector: '.bed', height: 640 }, async (page) => {
-			await page.keyboard.press('Escape');
+		// on a full-height window "fit" leaves two thirds of the picture as empty bed.
+		const id = written.ids?.[0] ?? '';
+		await scene('45-stencil.png', `/?tab=design&select=${encodeURIComponent(id)}`, { height: 640 }, async (page) => {
 			await page.keyboard.press('3');
-			await page.waitForTimeout(1000);
+			await page.waitForTimeout(800);
+			const letter = await page.locator(`[data-el="${id}"]`).first().boundingBox();
+			await page.mouse.click(letter.x + letter.width / 2, letter.y + letter.height / 2, { button: 'right' });
+			await page.getByRole('menuitem', { name: 'Make a stencil…' }).click();
+			await page.getByText('4 islands would fall out. 8 bridges go in.').first().waitFor({ timeout: 10000 });
+			await page.waitForTimeout(800);
 		});
 	}
 	await seed();
@@ -2190,7 +2188,8 @@ if (wanted('41') || wanted('42') || wanted('43') || wanted('44')) {
 				async (page) => {
 					await page.locator(TOOL.testgrid).click();
 					await page.waitForSelector(DIALOG, { timeout: 10000 });
-					// The panel loads its list on mount and the board was made a moment
+					await page.getByText('Read a burned test grid', { exact: true }).first().click();
+					// The view loads its list on mount and the board was made a moment
 					// ago; 800 ms is the round trip, not a guess about rendering.
 					await page.waitForTimeout(800);
 					// The board is chosen, because a closed `<select>` reading "Choose a

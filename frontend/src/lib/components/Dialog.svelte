@@ -14,6 +14,7 @@
 </script>
 
 <script lang="ts">
+	import { firstField, firstUsable, keepFocus } from '$lib/first-field';
 	import { t } from '$lib/i18n/index.svelte';
 	import Icon from './Icon.svelte';
 	/**
@@ -27,6 +28,7 @@
 		title,
 		open = $bindable(),
 		size = 'm',
+		steady = false,
 		children,
 		footer
 	}: {
@@ -38,6 +40,8 @@
 		 * to these four (`--dialog-*` in tokens.css).
 		 */
 		size?: 's' | 'm' | 'l' | 'xl';
+		/** The same height whatever it shows: for a window with more than one view. */
+		steady?: boolean;
 		children: import('svelte').Snippet;
 		/**
 		 * The buttons that answer the question, if there are any.
@@ -75,6 +79,36 @@
 	});
 
 	/**
+	 * Where the focus starts: the element that says `data-focus`, else the first field, else
+	 * the first button. In a question that is the first of `.ask-actions`, the way out, so
+	 * that Enter on a question nobody read changes nothing.
+	 *
+	 * It used to be the window itself, always. A field that asked for the focus lost it
+	 * again: a click on the bed with the text tool and then typing left the field empty.
+	 */
+	function firstStop(): HTMLElement | null {
+		return (
+			firstField(panel) ??
+			firstUsable(panel, ':scope > footer button') ??
+			firstUsable(panel, ':scope > .body button')
+		);
+	}
+
+	const anyStop = () => firstStop() ?? panel?.querySelector<HTMLElement>('.close') ?? panel;
+
+	// And it stays inside for as long as the window is open: a view that changes takes the
+	// pressed button away with it.
+	$effect(() => {
+		if (panel) return keepFocus(panel, anyStop);
+	});
+
+	/** What had the focus just before the window was there; its own field may take it at once. */
+	let before: HTMLElement | null = null;
+	$effect.pre(() => {
+		if (open) before = document.activeElement as HTMLElement | null;
+	});
+
+	/**
 	 * Focus goes in when the window opens and comes back out when it closes.
 	 *
 	 * Measured before this: Tab from an open cut-path window visited Close, Play and the
@@ -85,7 +119,6 @@
 	 */
 	$effect(() => {
 		if (!open) return;
-		const before = document.activeElement as HTMLElement | null;
 		const from = before?.closest('[role="dialog"]');
 		const back =
 			before && before !== document.body
@@ -93,8 +126,34 @@
 				: lastOpeners;
 		lastOpeners = back;
 		if (panel) openers.set(panel, back);
-		panel?.focus();
+		const window = panel;
+		/** What this window gave the focus to itself, and may take it away from again. */
+		let given: HTMLElement | null = null;
+		const start = () => {
+			const at = document.activeElement;
+			if (window?.contains(at) && at !== window && at !== given) return true;
+			const field = firstField(window);
+			given = field ?? anyStop();
+			given?.focus();
+			return Boolean(field);
+		};
+		// What the window shows may still be on its way: the search field of a long list comes
+		// with the list, and a button that is off while it reads drops the focus. The first
+		// field gets it when it comes, unless somebody has pressed something by then.
+		const arrives = new MutationObserver(() => start() && arrives.disconnect());
+		const enough = () => arrives.disconnect();
+		if (!start() && window) {
+			arrives.observe(window, {
+				childList: true,
+				subtree: true,
+				attributes: true,
+				attributeFilter: ['disabled']
+			});
+			window.addEventListener('keydown', enough, { once: true });
+			window.addEventListener('pointerdown', enough, { once: true });
+		}
 		return () => {
+			enough();
 			// Not when the focus is already somewhere else: a question that ends in another
 			// window ("Save" on an unnamed project) has given it to that window.
 			const at = document.activeElement;
@@ -146,6 +205,13 @@
 	}
 </script>
 
+<!-- For a focus outside the window, such as after dismissing the alarm that lies over it. -->
+<svelte:window
+	onkeydown={(e) => {
+		if (open && e.key === 'Escape' && document.activeElement === document.body) open = false;
+	}}
+/>
+
 {#if open}
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -158,6 +224,7 @@
 		<!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
 		<section
 			class="panel"
+			class:steady
 			style="width: min(var(--dialog-{size}), calc(100vw - 2 * var(--space-6)))"
 			role="dialog"
 			aria-modal="true"
@@ -221,6 +288,8 @@
 		box-shadow: var(--lift-2);
 		outline: none;
 	}
+	.steady { height: min(80vh, 760px); }
+	.steady .body { flex: 1; }
 	header {
 		display: flex;
 		align-items: center;

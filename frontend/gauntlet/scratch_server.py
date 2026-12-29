@@ -65,6 +65,8 @@ def bootstrap(root, frontend=None, ruida_emulator=False):
     # The burn order of the drawing, as our plugin does at `register`.
     from openkerf_api.burn_order import install as keep_the_burn_order
     keep_the_burn_order()
+    from openkerf_api.stretching import install as stretch_arcs_well
+    stretch_arcs_well()
     peer = None
     if ruida_emulator:
         # Before any Ruida device exists: the engine's own session must never be made

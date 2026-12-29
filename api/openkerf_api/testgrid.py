@@ -398,6 +398,10 @@ def plan_grid(
     caption=None,
     material_name=None,
     stamp=None,
+    # The language of the interface that asked for the board. The words on the plank are
+    # read by the person who burns it, and the interface is the only one that knows what
+    # they read; the numbers and the user's own words stay as they are.
+    language="en",
 ) -> tuple[dict, list[dict]]:
     """
     Work out the cells without touching the engine, so it can be previewed.
@@ -538,6 +542,7 @@ def plan_grid(
                 "caption": caption,
                 "material_name": material_name,
                 "stamp": stamp,
+                "language": language,
                 "thickness_mm": thickness_mm,
                 "operation": operation,
                 "passes": pass_count,
@@ -728,6 +733,7 @@ def plan_grid(
         "caption": str(caption or "").strip(),
         "material_name": material_name,
         "stamp": stamp,
+        "language": language,
         "caption_lines": caption_rows,
         "caption_text": " · ".join(caption_rows),
         # The size at which the caption fits; then the drawer does not have to guess it
@@ -960,14 +966,16 @@ def axis_value(cell: dict, name: str):
     return cell.get(AXES[name]["cell_key"])
 
 
-def show(name: str, value) -> str:
-    """An axis value with its unit, as it ends up on the wood."""
+def show(name: str, value, mark: str = ".") -> str:
+    """
+    An axis value with its unit. `mark` is the decimal mark: on the wood that of the
+    reader's language, as on the screen beside it; in a layer's name always a point.
+    """
     if value is None:
         return ""
     unit = AXES[name]["unit"]
-    if name == "interval":
-        return f"{value:g}{unit}"
-    return f"{value:g}{'' if unit == '%' else ' '}{unit}"
+    said = f"{value:g}".replace(".", mark)
+    return f"{said}{'' if unit == '%' or name == 'interval' else ' '}{unit}"
 
 
 def _words(text) -> list[str]:
@@ -999,6 +1007,40 @@ OPERATION_LABELS = {
     "markeren": "mark",
 }
 
+# The words a board carries, per language of the interface, English first. The operations
+# are called what `nl.ts` calls them (`operation.*`), in the lower case the caption is set
+# in: a plank that says "vlak graveren" beside a screen that says "Vlak graveren" needs no
+# translation in two weeks' time.
+BOARD_WORDS = {
+    "en": {
+        "mark": ".",
+        "operations": OPERATION_LABELS,
+        "axes": {name: axis["label"] for name, axis in AXES.items()},
+        "passes": "{n} passes",
+    },
+    "nl": {
+        "mark": ",",
+        "operations": {
+            "snijden": "snijden",
+            "graveren-vector": "lijn graveren",
+            "graveren-raster": "vlak graveren",
+            "markeren": "markeren",
+        },
+        "axes": {"speed": "snelheid", "power": "vermogen", "interval": "lijnafstand"},
+        "passes": "{n} herhalingen",
+    },
+}
+
+
+def board_words(language) -> dict:
+    """
+    The words for this language, English for one we do not have.
+
+    `nl-NL` is Dutch too: a browser sends its language that way. An unknown language is no
+    refusal, because the board is right whatever it is captioned in.
+    """
+    return BOARD_WORDS.get(str(language or "en").lower().split("-")[0], BOARD_WORDS["en"])
+
 
 def caption_lines(plan: dict) -> list[str]:
     """
@@ -1017,6 +1059,7 @@ def caption_lines(plan: dict) -> list[str]:
     Here and not in the drawer, because `plan_grid` has to reserve room for it — and what
     we report as a measure has to cover what burns.
     """
+    words = board_words(plan.get("language"))
     own = str(plan.get("caption") or "").strip()
     said = _words(own)
 
@@ -1028,10 +1071,10 @@ def caption_lines(plan: dict) -> list[str]:
             head.append(material)
     thickness = plan.get("thickness_mm")
     if thickness and not re.search(rf"(?<![0-9]){thickness:g}\s*mm", " ".join(said)):
-        head.append(f"{thickness:g} mm")
+        head.append(f"{thickness:g} mm".replace(".", words["mark"]))
 
     operation = plan.get("operation") or ""
-    name = OPERATION_LABELS.get(operation, str(operation))
+    name = words["operations"].get(operation, str(operation))
     # Only the part that has not been said yet: anybody who typed "Engrave" does not need
     # a second "engrave" on their plank, but "raster" against "vector" *is* the difference
     # between two entirely different trials.
@@ -1043,19 +1086,22 @@ def caption_lines(plan: dict) -> list[str]:
     # names beside the values; we need them more badly, because with us what is on the axis
     # is not fixed.
     axes = (plan.get("row_axis", "speed"), plan.get("column_axis", "power"))
-    foot.append(f"{AXES[axes[0]]['label']} v / {AXES[axes[1]]['label']} >")
+    foot.append(f"{words['axes'][axes[0]]} v / {words['axes'][axes[1]]} >")
     # The quantity that is *not* on an axis belongs on it too: without it a board cannot be
     # converted back into a setting in two weeks' time.
     for axis_name in AXES:
         if axis_name in axes or plan.get(f"{axis_name}_min") is None:
             continue
-        foot.append(f"{AXES[axis_name]['label']} {show(axis_name, plan[f'{axis_name}_min'])}")
+        foot.append(
+            f"{words['axes'][axis_name]} "
+            f"{show(axis_name, plan[f'{axis_name}_min'], words['mark'])}"
+        )
     # The number of passes belongs with the outcome: the same square at 8 mm/s is a
     # different trial in one pass than in two. With one pass it is not there — that is the
     # normal state of affairs, and the caption decides the board width.
     passes = int(plan.get("passes") or 1)
     if passes > 1:
-        foot.append(f"{passes} passes")
+        foot.append(words["passes"].format(n=passes))
     if plan.get("stamp"):
         foot.append(str(plan["stamp"]))
     # The board's own name in letters, last, and only when the code is really burned beside
@@ -1438,9 +1484,10 @@ class TestGridGenerator:
         # Only create it when text is really drawn: without a vector font an empty layer
         # would otherwise be left behind.
         labels = None
+        mark = board_words(plan.get("language"))["mark"]
 
         for row, speed in sorted(speeds.items()):
-            node = self._text(show(rij_as, speed), text_height)
+            node = self._text(show(rij_as, speed, mark), text_height)
             if node is None:
                 return  # Geen vectorfont available; het raster blijft bruikbaar.
             labels = labels or self._label_op(plan)
@@ -1453,7 +1500,7 @@ class TestGridGenerator:
             extras.append(node)
 
         for column, power in sorted(powers.items()):
-            node = self._text(show(kolom_as, power), text_height)
+            node = self._text(show(kolom_as, power, mark), text_height)
             if node is None or labels is None:
                 return
             self._place(

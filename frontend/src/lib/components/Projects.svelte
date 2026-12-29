@@ -14,7 +14,7 @@
 	import Notice from './Notice.svelte';
 	import NameField from './NameField.svelte';
 	import EmptyState from './EmptyState.svelte';
-	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { again, i18n, t } from '$lib/i18n/index.svelte';
 	import {
 		cleanName,
 		pictureOf,
@@ -212,7 +212,7 @@
 					<button class="link" onclick={() => projects.load()}>{t('keeping.retry')}</button>
 				</Notice>
 			{/if}
-			{#if projects.error}<Notice tone="danger" live>{projects.error}</Notice>{/if}
+			{#if projects.error}<Notice tone="danger" live>{again(projects.error)}</Notice>{/if}
 			{#if deleted.length}
 				<Notice live class="deleted">
 					<span>{t('projects.deleted', { name: deleted[0].shown })}</span>

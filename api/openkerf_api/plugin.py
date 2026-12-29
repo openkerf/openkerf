@@ -43,6 +43,11 @@ def plugin(kernel, lifecycle=None):
 
         keep_the_burn_order()
 
+        # A stretched arc was drawn as a circle, beside its place: see `stretching`.
+        from .stretching import install as stretch_arcs_well
+
+        stretch_arcs_well()
+
         # Bridges have to survive a save and an open, and without these two lines they do
         # not. `core/svg_io.py:897` only `literal_eval`s an `mk*` attribute that is in this
         # registry; MeerK40t registers both of them in `main.py:258` — its own entry point,

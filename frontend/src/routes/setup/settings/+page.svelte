@@ -20,7 +20,7 @@
 	import Notice from '$components/Notice.svelte';
 	import Why from '$components/Why.svelte';
 	import ControllerSettings from '$components/ControllerSettings.svelte';
-	import { t, type MessageKey } from '$lib/i18n/index.svelte';
+	import { again, noAnswer, t, type MessageKey } from '$lib/i18n/index.svelte';
 	import { apiError } from '$lib/i18n/core.ts';
 	import { createStore } from '$lib/setup.svelte';
 	import {
@@ -305,7 +305,7 @@
 			if (response.ok) return true;
 			store.error = apiError(response, (await response.json().catch(() => null))?.detail);
 		} catch (e) {
-			store.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			store.error = noAnswer(e);
 		}
 		return false;
 	}
@@ -314,7 +314,7 @@
 <svelte:head><title>{t('setup.head.workarea')}</title></svelte:head>
 
 <section class="setup">
-	{#if store.error}<Notice tone="danger" live>{store.error}</Notice>{/if}
+	{#if store.error}<Notice tone="danger" live>{again(store.error)}</Notice>{/if}
 
 	{#if !machinePath}
 		<h1 class="title">{t('setup.noMachine')}</h1>

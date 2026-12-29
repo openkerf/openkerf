@@ -11,7 +11,7 @@ the outline, not the area. The engine has a command for it (`fill <colour>`,
 import pytest
 from fastapi.testclient import TestClient
 
-from openkerf_api.drawing import Drawing, _is_filled
+from openkerf_api.drawing import Drawing
 from openkerf_api.edits import DesignError
 from openkerf_api.rasterizer import make_raster
 from openkerf_api.server import ApiServer
@@ -26,6 +26,14 @@ def client(kernel, tmp_path):
 @pytest.fixture
 def drawing(kernel):
     return Drawing(kernel)
+
+
+def _is_filled(node) -> bool:
+    """Has this shape an area of its own, and not only a line?"""
+    fill = getattr(node, "fill", None)
+    if fill is None or getattr(fill, "value", None) is None:
+        return False
+    return getattr(fill, "alpha", 255) != 0
 
 
 def black_percentage(kernel, element_id: str) -> float:

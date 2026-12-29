@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { machineStateLabel, STOP_KEY, type Device, type MachineState } from '$lib/api';
 	import { tick } from 'svelte';
-	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { again, i18n, t } from '$lib/i18n/index.svelte';
 	import LanguagePicker from './LanguagePicker.svelte';
 	import { screen } from '$lib/screen.svelte';
 	import { connection } from '$lib/connection.svelte';
@@ -203,7 +203,11 @@
 			? `${t('transport.noServer')} ${t('transport.noServer.stop')}`
 			: stopArmed
 				? t('transport.stop.now', { key: STOP_KEY })
-				: t('transport.stop.armed', { key: STOP_KEY })
+				: // Only a controller that says it is idle, or only travelling, is proof that no
+					// job runs. Otherwise the button says what we do know: OpenKerf runs none.
+					device?.activity
+					? t('transport.stop.armed', { key: STOP_KEY })
+					: t('transport.stop.unknown', { key: STOP_KEY })
 	);
 	let pauseTitle = $derived(
 		gone
@@ -236,20 +240,20 @@
 			projectOpen = false;
 			return;
 		}
-		// Do not intervene while somebody is typing a measure or a name: there Ctrl+.
-		// is a character and not an emergency stop.
+		const meta = e.ctrlKey || e.metaKey;
+		// Stop: Ctrl/⌘ + full stop. One hand, no mode, and free in every browser. In a field
+		// as well: every window opens with the focus in one, and with Ctrl or ⌘ held a full
+		// stop types nothing.
+		if (meta && (e.key === '.' || e.code === 'Period')) {
+			e.preventDefault();
+			if (canStop && !gone) onStop();
+			return;
+		}
 		const target = e.target as HTMLElement | null;
 		if (
 			target?.isContentEditable ||
 			['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName ?? '')
 		) {
-			return;
-		}
-		const meta = e.ctrlKey || e.metaKey;
-		// Stop: Ctrl/⌘ + full stop. One hand, no mode, and free in every browser.
-		if (meta && (e.key === '.' || e.code === 'Period')) {
-			e.preventDefault();
-			if (canStop && !gone) onStop();
 			return;
 		}
 		// Pause/resume: the Pause key, with or without Ctrl (Ctrl+Break sends the same
@@ -395,7 +399,7 @@
 			class="name-trouble"
 			role="alert"
 			style="left: {nameBox?.getBoundingClientRect().left ?? 0}px; top: {nameBox?.getBoundingClientRect().bottom ?? 0}px"
-		>{nameOff ?? projects.error}</p>
+		>{nameOff ?? again(projects.error)}</p>
 	{/if}
 
 	{#if projectOpen}
@@ -529,20 +533,25 @@
 		   carrying the emergency stop *and* the frame; that weighs more than a mark.
 		   *This* is the room the frame comes back out of. */
 		.topbar .brand { display: none; }
-		/* A machine name can be arbitrarily long and at 768 pushed the stop button off
-		   the screen. Only the machine link: `a.machine`, not `.machine` — the material
-		   chip carries the same class and has a size of its own. */
-		a.machine .name {
-			max-width: 10ch;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
 		/* The thickness stays — 3 mm birch cuts differently from 6 mm — and the name
 		   gets the room that is left. The icon gives up that room: the name of your
 		   material says more than a 16px plank. */
 		.material svg { display: none; }
-		.topbar .identity .name { max-width: 10ch; }
+		/* Cut at ten characters it read "Thunder N…", and here no tooltip says the rest.
+		   So the name takes two lines beside the state instead of more width; the bar has
+		   the height for it. */
+		.topbar .identity .name {
+			display: -webkit-box;
+			max-width: 17ch;
+			font-size: var(--text-xs);
+			line-height: 1.2;
+			overflow-wrap: anywhere;
+			white-space: normal;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+		}
+		.topbar .identity .toestand { line-height: 1.2; }
 	}
 	/* Below 850px the frame loses its word after all.
 	   Measured with the longest names this bar can get ("Thunder Nova 51 workshop" and
@@ -583,6 +592,7 @@
 			container-type: inline-size;
 		}
 		.topbar .state-mark { display: grid; }
+		.topbar .identity .name { max-width: 13ch; }
 	}
 	@container (max-width: 159px) {
 		.topbar .project-name { display: none; }

@@ -474,7 +474,8 @@ export function stripColours(
 	for (const op of operations) {
 		if (op.grid) continue;
 		const colour = (op.color ?? '').trim().toLowerCase();
-		if (!colour || seen.has(colour)) continue;
+		// The engine gives the layer it makes for a hatch no colour: blue, wholly transparent.
+		if (!colour || /^#[0-9a-f]{6}00$/.test(colour) || seen.has(colour)) continue;
 		seen.add(colour);
 		shown.push(colour);
 	}

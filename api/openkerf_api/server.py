@@ -79,6 +79,7 @@ from .testgrid import (
     raster_supported,
 )
 from .link import is_ruida, links_for
+from .looking import Looker, NobodyWaits
 from .machine import MachineControl
 from .machines import MachineError, MachineManager
 from .operations import fence_operations
@@ -404,6 +405,7 @@ class ApiServer:
             kernel, self.drawing, self.sheets, self.generators, self.series, self.editor
         )
         self.duplicates = Duplicates(kernel, self.drawing)
+        self.looker = Looker()
         self.focus = FocusBoard(kernel, self.drawing)
         self.printcut = PrintCut(kernel, self.drawing, self.motion)
         self.fonts = Fonts(kernel)
@@ -776,6 +778,7 @@ class ApiServer:
             FastAPI,
             HTTPException,
             Request,
+            Response,
             UploadFile,
             WebSocket,
             WebSocketDisconnect,
@@ -1632,22 +1635,44 @@ class ApiServer:
                 )
             )
 
+        async def edit_or_look(request, body: dict, action, **values):
+            """
+            The edit itself, or with `preview` only the lines it would make.
+
+            Both come out of the same calculation, with the same refusals. Looking happens
+            beside everything else (`looking.py`): it passes no gate, and it stops as soon
+            as the browser asks for something newer.
+            """
+            if not body.get("preview"):
+                return await run_in_threadpool(manage, action, body.get("ids"), **values)
+            return await look(
+                request,
+                lambda check: manage(
+                    action, body.get("ids"), **values, preview=True, check=check
+                ),
+            )
+
+        async def look(request, calculate):
+            try:
+                return await self.looker.look(request, calculate)
+            except NobodyWaits:
+                return Response(status_code=204)  # Nobody reads it.
+
         @app.post("/api/design/stencil", dependencies=write)
-        def make_stencil(body: dict):
+        async def make_stencil(request: Request, body: dict):
             """
             Bridge the parts that a cut-out would set loose — a spray stencil.
 
             The same node attributes an ordinary bridge uses, so nothing downstream needs to
-            know about stencils. `preview` measures and reports without writing, which is
-            what the window reads while the two numbers are turned.
+            know about stencils. `preview` measures and draws without writing, which is what
+            the page beside the bed reads while the two numbers are turned.
             """
-            return manage(
-                lambda: self.drawing.make_stencil(
-                    body.get("ids"),
-                    bridge_mm=body.get("bridge_mm"),
-                    per_island=body.get("per_island"),
-                    preview=bool(body.get("preview")),
-                )
+            return await edit_or_look(
+                request,
+                body,
+                self.drawing.make_stencil,
+                bridge_mm=body.get("bridge_mm"),
+                per_island=body.get("per_island"),
             )
 
         # A POST and not a DELETE: the ids are in the body, and this API sends a body only
@@ -1657,22 +1682,25 @@ class ApiServer:
             return manage(self.drawing.clear_bridges, body.get("ids"))
 
         @app.post("/api/design/offset", dependencies=write)
-        def offset_elements(body: dict):
-            return manage(self.drawing.offset, body.get("ids"), body.get("distance_mm"))
+        async def offset_elements(request: Request, body: dict):
+            return await edit_or_look(
+                request, body, self.drawing.offset, distance_mm=body.get("distance_mm")
+            )
 
         @app.post("/api/design/corners", dependencies=write)
-        def corner_elements(body: dict):
+        async def corner_elements(request: Request, body: dict):
             """
             Hoeken afronden of afschuinen.
 
             Rounding a rectangle stays a rectangle (the engine draws that with `rx`/`ry`);
             everything else becomes a path, and that is one-way.
             """
-            return manage(
+            return await edit_or_look(
+                request,
+                body,
                 self.drawing.corners,
-                body.get("ids"),
-                body.get("style") or "round",
-                body.get("size_mm"),
+                style=body.get("style") or "round",
+                size_mm=body.get("size_mm"),
             )
 
         @app.post("/api/design/simplify", dependencies=write)
@@ -1926,6 +1954,27 @@ class ApiServer:
             return JSONResponse(
                 document,
                 headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            )
+
+        @app.post("/api/design/text/preview", dependencies=write)
+        async def preview_text(request: Request, body: dict):
+            """
+            A text as it would stand on the bed; nothing is placed or changed.
+
+            With `id` what the PATCH below makes of that text, without it what placing a new
+            one at `x_mm`, `y_mm` gives.
+            """
+            fields = {
+                name: body.get(name)
+                for name in (
+                    "x_mm", "y_mm", "text", "font", "font_size_mm", "spacing", "align"
+                )
+            }
+            return await look(
+                request,
+                lambda check: manage(
+                    self.drawing.preview_text, body.get("id"), check=check, **fields
+                ),
             )
 
         @app.patch("/api/design/elements/{element_id}/text", dependencies=write)

@@ -836,6 +836,7 @@ test('one English word does not quietly become two Dutch ones', () => {
 	const DELIBERATE: Record<string, string> = {
 		Cut: 'the clipboard (Knippen) and the operation (Snijden) — English is the ambiguous one',
 		Group: 'a verb (Groeperen) and a thing (Groep)',
+		Hatch: 'a verb (Arceren) and a thing (Arcering), as with Group',
 		Burning: 'a phase you are in (Aan het branden) and a column heading (Branden)',
 		Size: 'the format of a generated shape (Formaat) and the measure of a corner (Maat)',
 		up: 'a direction to move in (naar boven) and an axis to raise (omhoog)',

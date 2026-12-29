@@ -174,7 +174,10 @@ def the_line_is_in_use(kernel) -> str | None:
         link, use = None, None
     if use is not None:
         return use
-    if job_under_way(link) is not None:
+    # And from the controller, for a job that was started at the panel.
+    if job_under_way(link) is not None or (
+        getattr(link, "carries_jobs", False) and _the_controller_burns(link)
+    ):
         return "burning"
     if a_file_is_being_sent(kernel):
         return "uploading"
@@ -225,6 +228,39 @@ def file_being_sent():
         "A file is on its way to the machine, and this would end up in the middle of "
         "it. Wait until the file is there.",
         code="machine.sendingAFile",
+    )
+
+
+#: How long a start or a move waits for the first word of a machine that was connected
+#: just now. It comes in 0.22 s; a read that gets no answer is given up after 1 s.
+FIRST_STATUS_SECONDS = 1.5
+
+
+def refuse_before_the_first_status(kernel) -> None:
+    """
+    Nothing starts or moves on a machine that has not yet said what it is doing.
+
+    A job from the panel is known from the controller's own word only, and that comes some
+    0.2 s after connecting. Measured with the emulator at "running": a start 5 ms after the
+    connection answered 200, and the file went out beside that job. A Stop does not come
+    here, and never waits. Without a connection there is nothing to wait for; the refusal
+    for that says so itself.
+    """
+    from .edits import DesignError
+    from .link import link_for
+
+    link = link_for(kernel)
+    ask = getattr(link, "wait_for_the_status", None)
+    if ask is None or (link.connection() or {}).get("state") != "connected":
+        return
+    if ask(FIRST_STATUS_SECONDS):
+        return
+    if (link.connection() or {}).get("state") != "connected":
+        return
+    raise DesignError(
+        "The machine has not said yet what it is doing, so nothing was sent. Wait a "
+        "moment, then try again.",
+        code="machine.noStatusYet",
     )
 
 

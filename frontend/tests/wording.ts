@@ -128,14 +128,14 @@ export const WORDS: {
 	},
 	{
 		concept: 'to 0,0 of the bed',
-		en: 'To the corner of the bed',
-		nl: 'Naar de hoek van het bed',
+		en: 'Corner of the bed',
+		nl: 'Hoek van het bed',
 		goes: { en: [/\borigins?\b/i], nl: [/\boorsprong/i] }
 	},
 	{
 		concept: 'to the zero point of the work',
-		en: 'To the zero point',
-		nl: 'Naar het nulpunt',
+		en: 'Zero point',
+		nl: 'Nulpunt',
 		goes: { en: [/\bhome point\b/i], nl: [/\bstartpunt van het werk\b/i] }
 	},
 	{
@@ -261,10 +261,18 @@ function placeOf(path: Node[]): Kind | null {
 			if (said === 'help' && path.slice(0, i).some((one) => one.name === 'Why')) return 'fold';
 			if (said) return said;
 		}
+		// `keep(() => t(…))` makes the sentence where the call stands.
+		if (keptBy(path[i - 1], node)) continue;
 		if (/Function|Program/.test(node.type)) return null;
 	}
 	return null;
 }
+
+/** Is this the function `keep` or `apiError` makes its sentence with? */
+const keptBy = (call: Node | undefined, made: Node): boolean =>
+	call?.type === 'CallExpression' &&
+	/^(keep|apiError)$/.test(String((call.callee as Node).name)) &&
+	/Function/.test(made.type);
 
 /** The name of the variable or the function a node stands in, nearest first. */
 function holder(path: Node[]): string | null {
@@ -388,8 +396,6 @@ export const KEEPS: Record<string, string> = {};
 
 /** A text that is longer than its limit: only safety or loss of work is a reason. */
 export const LONGER: Record<string, string> = {
-	'job.toOrigin':
-		'Safety: it moves the head. It stands beside “To the zero point”, and a shorter name sends the head to the wrong place.',
 	'api.machine.jobBrokeOff':
-		'Safety: it says what the machine may still burn and which stop works. It stands in a fold, and the reader opens it to know this.'
+		'Safety: it says what the machine may still burn and which stop works. It is the evidence in a fold; the stop itself is said above it in the alarm.'
 };

@@ -149,8 +149,9 @@ the bed focused the window opens and nothing else moves.
 | ⌘ + . / Ctrl + . | Stop: abort the job right away (on a Ruida: see below). |
 | Pause | Pause the job, and press again to resume. |
 
-None of the shortcuts fire while the cursor is in a field: in a measurement box
-a full stop is a decimal point, not an emergency stop.
+While the cursor is in a field only **Save**, **Save a copy** and Stop still work; a
+full stop without ⌘ or Ctrl is then a decimal point. While a window is open the
+shortcuts do nothing to the drawing behind it, and Stop still works.
 
 On a Ruida, Stop ends a running job, but it does not halt a move, **Show outline** or a move
 that is already under way, and with nothing running it is not held over for the
@@ -251,25 +252,25 @@ Under "Edit path" (`path`).
 
 | Row | What it does | |
 |---|---|---|
-| Offset… | A new path beside the existing one, at a distance you type; the original stays | `path-offset` |
+| Offset… | A new path beside the existing one, at a distance you type; the original stays. A page in the panel, with the result on the bed | `path-offset` |
 | Simplify | Fewer points for the same line | `path-simplify` |
 | Nest | Pack the selection close together to save material | `path-nest` |
 | Split into separate shapes | Break one path into its loose pieces. When it can, the row counts them: "Split into 4 shapes". | `path-split` |
-| Hatch | Fill the shape with lines to burn. From an area layer: 20 mm/s, 100% | `path-hatch` |
-| Wobble | Make the line curl as it burns. From an area layer: 20 mm/s, 100% | `path-wobble` |
-| Remove duplicates… | Looks for shapes lying on top of each other and says how many there are before anything goes | `path-duplicates` |
+| Hatch | Fill the shape with lines to burn, in a layer of their own | `path-hatch` |
+| Wobble | Make the line curl as it burns, and move it to a layer of its own | `path-wobble` |
+| Remove duplicates | Removes shapes that lie exactly on top of another one and says how many went, with Undo beside it | `path-duplicates` |
 
 ### The shape itself
 
 | Row | What it does | |
 |---|---|---|
-| Corners… | Round or chamfer, with the preview beside it | `corners` |
-| Make a stencil… | Finds the parts a cut-out would set loose — the inside of an O — and bridges them to the sheet. Two settings, and the window says how many islands it found and how far the shortest bridge has to reach | `stencil` |
+| Corners… | Round or chamfer. A page in the panel, with the result on the bed | `corners` |
+| Make a stencil… | Finds the parts a cut-out would set loose — the inside of an O — and bridges them to the sheet. Two settings on a page in the panel, with the result on the bed, and it says how many islands it found and how far the shortest bridge has to reach | `stencil` |
 | Add bridges (4 × 2 mm) | Leaves small gaps in the cut, so the part stays in place | `bridges` |
 | Remove bridges | The same row on a shape that has them: the cut closes again and the part comes loose | `bridges` |
 | Fill | An area layer then burns the whole area instead of just the outline | `fill` |
 | Remove fill | The same row on a shape that already has a fill: without a fill an area layer burns only the outline | `fill` |
-| Edit text… | Only on text: change the words, the font and the size | `text` |
+| Edit text… | Only on text: change the words, the font and the size. A double-click on the text does the same | `text` |
 | Insert column | Only on text: a submenu with a row per column of the attached list, each labelled with the column's own name; picking one appends its placeholder to the text. With exactly one column there is no submenu and the row is that column, reading "Insert {column}". Greyed without a list. | `insert-column` |
 | First sheet only | In a series this shape burns on the first sheet only — a jig, or the pockets the pieces sit in | `burn-once` |
 | Burn on every sheet | The same row on a shape already marked: it goes onto every sheet of the series again | `burn-once` |
@@ -314,7 +315,7 @@ This menu is about the view and the whole design, not about one shape.
 | Show cut path | Opens the **Cut path** window: in what order the machine burns, where it travels without burning, and how the time builds up (⌥P) | `cut-path` |
 | Files on the machine | Opens the **Files on the machine** window: the files a Ruida keeps in its own memory, read from the controller. Read-only; a stored file is started on the machine's panel. See [On the machine](controller.md) | `controller-files` |
 | Set up series | Opens the **Series** window: "Give every copy its own text from a list". The same door as the button on the tool rail; no shortcut. See [Variable text](variable-text.md) | `series` |
-| Remove duplicates… | The same operation as in the shape menu, over the whole bed: opens **Shapes on top of each other** with the count in it | `canvas-duplicates` |
+| Remove duplicates | The same operation as in the shape menu, over the whole sheet | `canvas-duplicates` |
 
 ## Right-click on a node
 
@@ -344,7 +345,7 @@ Layers tab.
 | Show on the bed | Show or hide the layer while drawing; the explanation reads "Changes only what you see, not what burns" | `layer-visible` |
 | Burn earlier | One place up in the burn order | `layer-up` |
 | Burn later | One place down in the burn order | `layer-down` |
-| Choose material setting… | Opens the material library with this layer as the target of **Use**: "Pick a speed and power from the material library for this layer." | `layer-material` |
+| Choose material setting… | Opens the material library with this layer as the target of **Use for**: "Pick a speed and power from the material library for this layer." | `layer-material` |
 | Remove layer | Red. "The shapes stay on the bed." | `layer-remove` |
 
 ## Right-click on a row in the material library
@@ -359,7 +360,7 @@ On a setting:
 
 | Row | What it does |
 |---|---|
-| Use for layer {n} | Puts this speed and power on that layer. Reads "Use" when there is no layer to name. |
+| Use for layer {n} | Puts this speed and power on that layer, like the main button of the window. Reads "Use" when there is no layer to name, and is off when the setting is for another kind of layer. |
 | Source and photo | Unfolds where the numbers came from, with the photo of the test grid — explanation "Where these values come from" |
 | Change the values | Speed, power, line spacing, passes, thickness, note and machine profile. Material, operation and source stay fixed. |
 | Make a test grid for {material} | Opens the test grid window with this material filled in |
@@ -418,7 +419,7 @@ that may not write. These are all of them:
 | OpenKerf is still reading the photo | The test grid is being looked up from its code |
 | Nothing has been read yet | The answer this button acts on has not come back |
 | Enter a speed and a power first | A setting you enter yourself needs both numbers |
-| Nothing falls out of this shape, so it needs no bridges | For the stencil window |
+| Nothing falls out of this shape, so it needs no bridges | For the page **Make a stencil** |
 | There is only one material to merge | Merging needs a second material to merge into |
 | Not possible while a job is running | The machine is busy; sending it a file has to wait until the job is done or stopped |
 | This machine cannot keep files in its memory. Only a Ruida can. | Sending a job to the machine's memory is something only a Ruida controller does |
@@ -435,6 +436,13 @@ On the tool rail the same rule applies with its own wording: a tool you cannot
 use reads "{name}: enter the access code first", and every tool except Select is
 off without one.
 
+## Numbers with a comma or a point
+
+A number field shows the decimal mark of your language, 3.5 in English and 3,5 in Dutch, and
+takes both when you type. `1.250` can mean two things. When only one of them is possible in that
+field, the field takes that one; when both are, it asks: "This can be {one} or {other}. Type one
+of the two."
+
 ## Language
 
 The globe button at the right-hand end of the top bar, with the two-letter code
@@ -442,7 +450,7 @@ beside it. It opens a short menu headed "Language":
 English and Nederlands, each spelled in its own tongue, with a tick on the one
 you are in.
 
-![The top right of the window with the language menu open: the heading LANGUAGE, a ticked "English" and below it "Nederlands".](images/25-language.png)
+![The window with the language menu open at the top right: the heading LANGUAGE, a ticked "English" and below it "Nederlands".](images/25-language.png)
 
 The choice takes effect at once and is remembered in this browser. Without a
 choice OpenKerf follows the browser's own list of preferred languages and falls
@@ -457,9 +465,9 @@ them.
 The bell beside the panel tabs on the right. It carries its own state: crossed
 out means off or blocked, so you can see it without clicking. Its tooltip reads
 "Notifications are on" or "Notifications are off". Clicking it opens the
-Notifications window.
+page **Notifications** in the panel; clicking it again, the back arrow or Escape closes it.
 
-In the window:
+On the page:
 
 - A switch, "Notify when a job is done or gets stuck", with the line "Also when
   this tab is in the background."
@@ -476,15 +484,15 @@ OpenKerf asks the first time there is something to report — while a job is
 running, not before — with the question "Get a message when this job is done?"
 and the buttons "Not now" and "Turn on notifications". Saying no here costs
 nothing: the browser is only asked after a yes, and you can turn it on later in
-the Notifications window.
+the Notifications page.
 
 What arrives: the job is done, the connection dropped during a job, and the
-progress counter has stopped moving. The window ends with the limit, in the
+progress counter has stopped moving. The page ends with the limit, in the
 app's own words: "OpenKerf cannot see fire or smoke and does not stop the
 machine. Stay near a running job."
 
 **When it goes wrong.** If you once refused the browser's question, the switch
-stays off and cannot be moved, and the window says what to do: "Click the icon
+stays off and cannot be moved, and the page says what to do: "Click the icon
 to the left of the address, allow notifications and reload this page. On a
 phone, look in the browser’s site settings." A notification the browser then
 swallows is reported as "The browser did not show the notification. Closing
@@ -500,7 +508,7 @@ The field is in the Burn tab, at the top, labelled "Access code", with the hint
 "The code is in the window OpenKerf runs in." Paste it, press Save, and the
 tools come to life.
 
-![The Burn tab with the job getting ready: the row "Material" reading "not entered for this sheet", the line "3 layers have settings that are not tested. Try them on scrap first.", a green "Prepare job 1:19" with a narrower arrow button joined to its right, a "Show cut path" button, the layer table with its speed, power and passes and, under those, a thumbnail of the sheet.](images/12-job-preflight.png)
+![The Burn tab with the job getting ready: the row "Material" reading "not entered for this sheet", the line "3 layers have settings that are not tested. Try them on scrap first.", a green "Prepare job 2:14" with a narrower arrow button joined to its right, a "Show cut path" button, the layer table with its speed, power and passes and, under those, a thumbnail of the sheet.](images/12-job-preflight.png)
 
 **When it goes wrong.** An access code OpenKerf does not accept turns the label into
 "This access code is not right" and the hint into "The right one is in the

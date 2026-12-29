@@ -96,3 +96,72 @@ def test_a_controller_that_never_answers_is_a_refusal_with_its_address(client, k
     assert answer.status_code == 409, answer.text
     assert answer.headers.get("X-OpenKerf-Error") == "machine.ruidaConnectFailed"
     assert "127.0.0.1" in answer.text
+
+
+# -- the first moments after connecting ----------------------------------------------
+
+
+@pytest.fixture
+def slow(client, kernel, peer, monkeypatch):
+    """A Ruida that is asked for its status 0.3 s after connecting, and something to burn."""
+    from openkerf_api.ruida.monitor import Monitor
+
+    _ruida(client, kernel)
+    body = {"type": "rect", "x_mm": 10, "y_mm": 10, "width_mm": 20, "height_mm": 10}
+    shape = client.post("/api/design/elements", json=body).json()["ids"][0]
+    layer = client.post("/api/design/operations", json={"type": "cut"}).json()["id"]
+    client.post("/api/design/assign", json={"ids": [shape], "operation_id": layer})
+    ask = Monitor._run
+
+    def later(monitor):
+        time.sleep(0.3)
+        ask(monitor)
+
+    monkeypatch.setattr(Monitor, "_run", later)
+    return client
+
+
+@pytest.mark.parametrize("doing", ("busy", "hold"))
+def test_right_after_connecting_nothing_goes_beside_a_job_from_the_panel(slow, peer, doing):
+    """5 ms after the connection a start answered 200 and the file went out."""
+    peer.state = doing
+    for route, body, code in (
+        ("/api/job/start", {}, "job.alreadyOnTheMachine"),
+        ("/api/machine/jog", {"dx_mm": 5, "dy_mm": 0}, "machine.movingWhileBurning"),
+        ("/api/machine/upload", {"name": "BORD"}, "upload.whileBurning"),
+    ):
+        assert slow.post("/api/machine/connect").status_code == 200
+        answer = slow.post(route, json=body)
+        assert (answer.status_code, answer.headers.get("X-OpenKerf-Error")) == (409, code), route
+        slow.post("/api/machine/disconnect")
+    # Questions only; nothing of a file or a move.
+    asked = [entry.payload for entry in peer.received]
+    assert all(p[:2] in (b"\xda\x00", b"\xce") or p == b"\xce" for p in asked), asked
+
+
+def test_right_after_connecting_an_idle_machine_burns(slow, peer):
+    assert slow.post("/api/machine/connect").status_code == 200
+    started = time.monotonic()
+    answer = slow.post("/api/job/start", json={})
+    assert answer.status_code == 200, answer.text
+    assert 0.2 < time.monotonic() - started < 1.5
+
+
+def test_a_machine_that_says_nothing_is_left_alone_and_a_stop_does_not_wait(
+    slow, peer, monkeypatch
+):
+    from openkerf_api import busy
+    from openkerf_api.ruida.monitor import Monitor
+
+    monkeypatch.setattr(busy, "FIRST_STATUS_SECONDS", 0.2)
+    monkeypatch.setattr(Monitor, "_run", lambda _monitor: None)
+    assert slow.post("/api/machine/connect").status_code == 200
+
+    for route in ("/api/job/start", "/api/machine/home"):
+        answer = slow.post(route, json={})
+        assert answer.status_code == 409, answer.text
+        assert answer.headers["X-OpenKerf-Error"] == "machine.noStatusYet"
+    monkeypatch.setattr(busy, "FIRST_STATUS_SECONDS", 5)
+    started = time.monotonic()
+    assert slow.post("/api/job/stop").status_code == 200
+    assert time.monotonic() - started < 0.2

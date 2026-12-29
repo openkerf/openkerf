@@ -9,6 +9,8 @@
 	import { screen } from '$lib/screen.svelte';
 	import type { EditController } from '$lib/edits.svelte';
 	import type { TilingStore, Tile } from '$lib/tiling.svelte';
+	import type { Preview } from '$lib/panel-page.svelte';
+	import EditPreview from './EditPreview.svelte';
 	import LayerPalette from './LayerPalette.svelte';
 	import Icon from './Icon.svelte';
 	import Notice from './Notice.svelte';
@@ -38,6 +40,9 @@
 		onEdited,
 		onDrawn,
 		onTextAt,
+		onEditText,
+		picture = null,
+		textMark = null,
 		cropping = $bindable(false),
 		onCrop,
 		onPath,
@@ -67,6 +72,12 @@
 		onEdited?: () => void;
 		onDrawn?: (shape: Record<string, unknown>) => void;
 		onTextAt?: (at: { x: number; y: number }) => void;
+		/** Double-click on a text. */
+		onEditText?: (id: string) => void;
+		/** What a page of the panel would make of the selection; only drawn. */
+		picture?: Preview | null;
+		/** Where a new text comes. */
+		textMark?: { x: number; y: number } | null;
 		/** On while cropping: the drag frame crops instead of selecting. */
 		cropping?: boolean;
 		onCrop?: (rect: { x: number; y: number; width: number; height: number }) => void;
@@ -948,6 +959,33 @@
 		design.preview = preview;
 	});
 
+	/** The shapes the picture takes the place of: they stand faded under it. */
+	let replaced = $derived(new Set(picture?.shapes.map((shape) => shape.id) ?? []));
+
+	/** Double-click with the arrow on a text: its page opens. True when there was one. */
+	function editTextAt(event: MouseEvent, fallback: string) {
+		if (tool !== 'select' || !canEdit) return false;
+		const id = pickClicked(event, fallback);
+		if (!design.elements.find((one) => one.id === id)?.text) return false;
+		event.preventDefault();
+		event.stopPropagation();
+		onEditText?.(id);
+		return true;
+	}
+
+	/** The topmost text whose box holds this point. */
+	function textAround(at: { x: number; y: number }): string | null {
+		const per = design.design?.units_per_mm;
+		if (!per) return null;
+		const [x, y] = [at.x * per, at.y * per];
+		return (
+			design.elements.findLast(
+				({ text, hidden, bounds: b }) =>
+					text && !hidden && b && x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]
+			)?.id ?? null
+		);
+	}
+
 	/** Where the bed was clicked, in millimetres. */
 	function pointerMm(event: MouseEvent, fromChild = false) {
 		const target = event.currentTarget as SVGElement;
@@ -1015,9 +1053,10 @@
 			lineStart = null;
 			onDrawn?.({ type: 'line', x1_mm: from.x, y1_mm: from.y, x2_mm: at.x, y2_mm: at.y });
 		} else if (tool === 'text') {
-			// The options (typeface, height, spacing) come from a dialog of their own; a
-			// browser prompt can only manage a bare line of text.
+			// What it says and how it looks is filled in on the page in the panel.
 			onTextAt?.({ x: at.x, y: at.y });
+			// The pointer goes to the panel now, and the lines it snapped to would stay.
+			guides = [];
 		}
 	}
 
@@ -1923,7 +1962,9 @@
 			<!-- `design.loaded`: until the first `/api/design` answers there are no
 			     elements *yet*, which is not the same as none. Without it this block
 			     invited a user who had just imported to import. -->
-			{#if design.loaded && design.isEmpty && !cameraSrc && !job}
+			<!-- Nor under the picture of a text that is being typed: the two would run through
+			     each other. -->
+			{#if design.loaded && design.isEmpty && !cameraSrc && !job && !picture?.shapes.length}
 				<!-- An empty bed is a blank page: without text nobody knows where to start.
 				     Catches no pointer, because you have to be able to draw through it. -->
 				<div class="blank">
@@ -2008,6 +2049,10 @@
 					// dragging selects. Without this you could no longer draw a selection
 					// inside a large frame as soon as that frame became clickable.
 					if (tool === 'select' && !e.altKey && !space && e.button === 0) {
+						// A pull at a locked shape is somebody trying to move it. A box from there
+						// took the selection away, and with it the panel that says it is locked.
+						const on = (e.target as Element).getAttribute('data-el');
+						if (selectionLocked && on && design.isSelected(on)) return;
 						startBand(e);
 					}
 				}}
@@ -2042,6 +2087,10 @@
 					if (tool === 'pen' && penPoints.length >= 2) {
 						e.preventDefault();
 						finishPen(false);
+					} else if (e.target === e.currentTarget && tool === 'select' && canEdit) {
+						// Between the lines of a letter is on the text as well.
+						const text = textAround(pointerMm(e));
+						if (text) onEditText?.(text);
 					}
 				}}
 			>
@@ -2138,7 +2187,7 @@
 						{#each design.elements as element (element.id)}
 							<!-- While moving, the shape follows the frame; without that the guide
 							     lines point at an edge that is not there yet. -->
-							<g transform={offset(element.id)}>
+							<g transform={offset(element.id)} class:faded={!preview && replaced.has(element.id)}>
 							{#if !element.hidden && element.image && design.strokeFor(element).visible}
 								{#if outsiders.get(element.id)}
 									<!-- The same message as for a path, but an image has no contour to
@@ -2320,6 +2369,7 @@
 										// program does it. Only with the node tool in hand and only on
 										// the shape being edited: a double-click elsewhere means nothing
 										// here and must not silently change a different shape.
+										if (editTextAt(e, element.id)) return;
 										if (tool !== 'nodes' || !design.isSelected(element.id)) return;
 										e.preventDefault();
 										e.stopPropagation();
@@ -2359,6 +2409,16 @@
 						>{label.number}</text>
 					{/each}
 
+					<!-- Away during a drag: it is the picture of where the shape was. -->
+					{#if (picture || textMark) && !preview}
+						<EditPreview
+							preview={picture}
+							mark={textMark}
+							unitsPerMm={design.design.units_per_mm}
+							{mmPerPx}
+						/>
+					{/if}
+
 					<!-- Selection contour: a static dashed rectangle, also while you drag. It
 					     used to march while dragging, but the moving kerf line is the one
 					     motion that means "the laser is burning": job progress only. -->
@@ -2367,6 +2427,7 @@
 						     shape follows as soon as the engine has applied it. -->
 						<g
 							class="selection"
+							class:pictured={picture !== null && !preview}
 							transform={rotation && center
 								? `rotate(${rotation} ${center.x} ${center.y})`
 								: undefined}
@@ -2407,6 +2468,7 @@
 									}}
 									onpointermove={moveDrag}
 									onpointerup={endDrag}
+									ondblclick={(e) => editTextAt(e, design.selectedIds[0])}
 								/>
 							{/if}
 							{#if canEdit && center && !selectionLocked}
@@ -3277,6 +3339,9 @@
 		stroke-linejoin: round;
 		vector-effect: non-scaling-stroke;
 	}
+	/* The shape as it is now, under the dashed line of what it would become. */
+	.faded { opacity: 0.25; }
+
 	/* A shape in a grid layer: that burns its area away, so we show the area. Half
 	   transparent, because you have to be able to see through it what lies underneath.
 
@@ -3744,6 +3809,9 @@
 	.selection rect.handle-hit.grabbable {
 		cursor: nwse-resize;
 	}
+	/* One dashed accent line at a time: the frame would run along the picture. Dragging the
+	   shape still works, and brings the frame back for as long as it lasts. */
+	.selection.pictured > :not(.grab) { display: none; }
 	.selection .stalk {
 		stroke: var(--accent);
 		stroke-width: 1;

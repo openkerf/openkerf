@@ -50,7 +50,7 @@
 	 * and sends nothing to the laser.
 	 */
 	import { sheetLabel } from '$lib/sheet-name';
-	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { again as inLanguage, i18n, t } from '$lib/i18n/index.svelte';
 	import { noteText } from '$lib/i18n/core.ts';
 	import Dialog from './Dialog.svelte';
 	import EmptyState from './EmptyState.svelte';
@@ -515,7 +515,7 @@
 			     the tail of it hanging in the other column (measured). -->
 			<div class="banners" bind:clientHeight={bannerHeight}>
 				{#if series.error}
-					<Notice tone="danger" live>{series.error}</Notice>
+					<Notice tone="danger" live>{inLanguage(series.error)}</Notice>
 				{/if}
 				{#if running}
 					<Notice tone="info">{t('series.running')}</Notice>
@@ -647,6 +647,7 @@
 						{fileName ? t('series.pick.again') : t('series.pick')}
 						<input
 							type="file"
+							data-focus={attached ? undefined : ''}
 							accept=".csv,.txt,.tsv"
 							disabled={!canEdit} title={canEdit ? undefined : t('reason.needsToken')}
 							onchange={(e) => {
@@ -678,6 +679,7 @@
 						<NumberField
 							label={t('series.numbers.padding')}
 							step={1}
+							whole
 							min={0}
 							max={12}
 							bind:value={range.padding}
@@ -697,7 +699,7 @@
 			{#if series.previewError}
 				<!-- Kept apart from `error` on purpose: this is an intermediate state, and
 				     the last good reading below stays up. -->
-				<Notice tone="warn" live>{series.previewError}</Notice>
+				<Notice tone="warn" live>{inLanguage(series.previewError)}</Notice>
 			{/if}
 
 			{#if sample}
@@ -896,7 +898,7 @@
 						</button>
 					{/if}
 					{#if series.plateError}
-						<p class="help">{series.plateError}</p>
+						<p class="help">{inLanguage(series.plateError)}</p>
 					{:else if laidOut}
 						<!-- Already laid out. The plan beside it would measure the whole plate
 						     as the piece and answer "one place, seven plates" about a plate that
@@ -1002,7 +1004,7 @@
 				</label>
 
 				<div class="paar">
-					<NumberField label={t('series.startAt')} step={1} min={1} bind:value={startAt} />
+					<NumberField label={t('series.startAt')} step={1} whole min={1} bind:value={startAt} />
 				</div>
 				<p class="help">{t('series.startAt.hint')}</p>
 
@@ -1082,6 +1084,8 @@
 	}
 	.zoek {
 		width: 100%;
+		/* The focus ring needs this much; without it the ring touches the line below. */
+		margin-bottom: var(--space-2);
 	}
 	.lijst ul {
 		margin: var(--space-2) 0 0;

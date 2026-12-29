@@ -5,7 +5,7 @@
  * types from upstream appear here without a code change.
  */
 
-import { apiError, t, type MessageKey, type Note } from './i18n/core.ts';
+import { apiError, noAnswer, t, type MessageKey, type Note } from './i18n/core.ts';
 
 export type CatalogMachine = {
 	key: string;
@@ -59,8 +59,12 @@ export const KINDS: {
 }[] = [
 	{
 		id: 'co2-ruida',
-		label: t('kind.co2Ruida'),
-		blurb: t('kind.co2Ruida.blurb'),
+		get label() {
+			return t('kind.co2Ruida');
+		},
+		get blurb() {
+			return t('kind.co2Ruida.blurb');
+		},
 		// Upright and tall, with a chiller beside it. The silhouette has to be
 		// distinguishable from the K40 *without* reading the details — DESIGN-SYSTEM v3
 		// demands distinct silhouettes, and two low boxes are not that.
@@ -68,21 +72,33 @@ export const KINDS: {
 	},
 	{
 		id: 'co2-k40',
-		label: t('kind.k40'),
-		blurb: t('kind.k40.blurb'),
+		get label() {
+			return t('kind.k40');
+		},
+		get blurb() {
+			return t('kind.k40.blurb');
+		},
 		// Low and wide: the blue box with its hinged lid.
 		icon: 'M3 11h18v7H3zM4.5 11l2-3h11l2 3M9 14.5h6'
 	},
 	{
 		id: 'diode',
-		label: t('kind.diode'),
-		blurb: t('kind.diode.blurb'),
+		get label() {
+			return t('kind.diode');
+		},
+		get blurb() {
+			return t('kind.diode.blurb');
+		},
 		icon: 'M3 19h18M5 19V7M19 19V7M4 7h16M11 7v4M9.5 11h3l-1.5 3.5z'
 	},
 	{
 		id: 'galvo',
-		label: t('kind.galvo'),
-		blurb: t('kind.galvo.blurb'),
+		get label() {
+			return t('kind.galvo');
+		},
+		get blurb() {
+			return t('kind.galvo.blurb');
+		},
 		icon: 'M12 3v3M9 6h6v3H9zM12 9v2M8 11h8l-4 6zM6 20h12'
 	}
 ];
@@ -164,6 +180,15 @@ export function modelNote(machine: Pick<CatalogMachine, 'extended_info'>): strin
 	const known = MODEL_NOTES.find(([begins]) => text.startsWith(begins));
 	if (known) return known[1] && t(known[1]);
 	return text;
+}
+
+/**
+ * What a model is called. The engine's stand-in without a laser has no name of its own,
+ * only a text that says where a name would go.
+ */
+export function modelName(machine: { friendly_name: string | null }): string {
+	const name = machine.friendly_name ?? '';
+	return name.startsWith('The device name goes here') ? t('model.dummy') : name;
 }
 
 /**
@@ -362,7 +387,7 @@ export class MachineStore {
 			}
 			return response.status === 204 ? {} : await response.json();
 		} catch (e) {
-			this.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			this.error = noAnswer(e);
 			return null;
 		} finally {
 			this.busy = false;
@@ -408,7 +433,7 @@ export class MachineStore {
 			return (await response.json()) as ScanResult;
 		} catch (e) {
 			if (e instanceof DOMException && e.name === 'AbortError') return null;
-			this.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			this.error = noAnswer(e);
 			return null;
 		} finally {
 			this.busy = false;

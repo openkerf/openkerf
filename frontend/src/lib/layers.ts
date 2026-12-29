@@ -8,7 +8,7 @@
  */
 import type { DesignElement, DesignOperation } from './design.svelte.ts';
 import type { Preset } from './library.svelte.ts';
-import { t } from './i18n/core.ts';
+import { t, withMark, type MessageKey } from './i18n/core.ts';
 
 type Layer = Pick<DesignOperation, 'id' | 'type' | 'color' | 'element_ids'>;
 
@@ -101,6 +101,9 @@ const GRID_LAYERS = {
 	'Test board cut-out': 'layer.grid.cutout'
 } as const;
 
+/** A layer nobody named that burns only a hatch or a wobble (`design.EFFECT_NAMES`). */
+const EFFECT_LAYERS: Record<string, MessageKey> = { Hatch: 'layer.hatch', Wobble: 'layer.wobble' };
+
 /** Is this one of the layers a test grid brings along beside its squares? */
 export function isGridLayer(layer: { label: string }): boolean {
 	return Object.hasOwn(GRID_LAYERS, layer.label);
@@ -116,8 +119,13 @@ export function isGridLayer(layer: { label: string }): boolean {
  */
 export function layerLabel(layer: { type?: string | null; label: string }): string {
 	if (isGridLayer(layer)) return t(GRID_LAYERS[layer.label as keyof typeof GRID_LAYERS]);
-	return unnamed(layer) ? t(kindKey(layer.type!)) : layer.label;
+	if (Object.hasOwn(EFFECT_LAYERS, layer.label)) return t(EFFECT_LAYERS[layer.label]);
+	if (unnamed(layer)) return t(kindKey(layer.type!));
+	return TESTED.test(layer.label) ? layer.label.replaceAll(/\d+\.\d+/g, withMark) : layer.label;
 }
+
+/** The name `testgrid.py` stores for the layer of a square: "12.5 mm/s · 40%", "0.05mm · 40%". */
+const TESTED = /^\d+(\.\d+)?( mm\/s|mm|%) · \d+(\.\d+)?( mm\/s|mm|%)$/;
 
 /**
  * Why a layer holding these shapes cannot become this kind, or nothing.

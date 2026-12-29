@@ -97,6 +97,12 @@ class MachineLink(Protocol):
     def machine_state(self) -> MachineState:
         """Never raises; "unknown" when nothing has been read."""
 
+    def wait_for_the_status(self, seconds: float) -> bool:
+        """
+        Whether the machine has said what it is doing since it was connected, after at
+        most this wait. `EngineLink` asks no machine, and answers yes.
+        """
+
     def line_in_use(self) -> LineUse | None:
         """What our own line is carrying right now, or `None`."""
 
@@ -383,6 +389,9 @@ class EngineLink:
 
     def machine_state(self) -> str:
         return "unknown"
+
+    def wait_for_the_status(self, seconds: float) -> bool:
+        return True
 
     def line_in_use(self):
         """The spooler's half of `busy.the_line_is_in_use`: `'burning'`, `'queued'`."""

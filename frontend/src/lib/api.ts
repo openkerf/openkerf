@@ -102,6 +102,12 @@ export type Device = {
 	path: string | null;
 	active: boolean;
 	laser_status: string | null;
+	/**
+	 * What a Ruida's controller says it is doing. `laser_status` has one word for a head
+	 * that travels and a job that burns; this has two, and it knows about a job that was
+	 * started on the panel. `null` or absent: nobody said, which is not "idle".
+	 */
+	activity?: 'idle' | 'moving' | 'running' | 'paused' | null;
 	/** Pause pressed? `null` when this driver does not say. */
 	paused?: boolean | null;
 	connection?: Connection;
@@ -403,11 +409,24 @@ export function isStalled(job: Job | null): boolean {
  * Must the head stay where it is?
  *
  * While a job burns, and just as much while it is paused: it goes on where the head
- * stopped. A Ruida that the panel paused reports it without a job of ours in the queue,
- * so its own word counts too. The API refuses the same (`busy.a_job_is_running`).
+ * stopped. A job that was started or paused on a Ruida's panel is no job of ours, so the
+ * controller's own word counts too. The API refuses the same (`busy.a_job_is_running`),
+ * and like there a head that only travels does not count.
  */
 export function headIsHeld(device: Device | null, job: Job | null): boolean {
-	return Boolean(job?.running) || isStalled(job) || device?.laser_status === 'paused';
+	return (
+		Boolean(job?.running) ||
+		isStalled(job) ||
+		device?.laser_status === 'paused' ||
+		panelJob(device, job) !== null
+	);
+}
+
+/** A job the machine works on that OpenKerf did not send: started on a Ruida's panel. */
+export function panelJob(device: Device | null, job: Job | null): 'burning' | 'paused' | null {
+	if (job) return null;
+	if (device?.activity === 'running') return 'burning';
+	return device?.activity === 'paused' ? 'paused' : null;
 }
 
 /**
@@ -596,7 +615,7 @@ export type JobPhase =
 const DONE = 0.995;
 
 export function jobPhase(device: Device | null, job: Job | null, designEmpty: boolean): JobPhase {
-	if (!job) return designEmpty ? 'nothing' : 'ready';
+	if (!job) return panelJob(device, job) ?? (designEmpty ? 'nothing' : 'ready');
 	if (isPaused(job) || device?.paused || device?.laser_status === 'pause' || device?.laser_status === 'paused') return 'paused';
 	if (job.running) return 'burning';
 	if (isFinished(job)) return 'done';

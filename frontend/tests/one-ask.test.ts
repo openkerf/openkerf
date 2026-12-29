@@ -65,10 +65,12 @@ const WAY_OUT = ['common.cancel', 'status.disconnect.keep'];
  */
 const COVERED = [
 	'components/NameProject.svelte',
-	'components/CornersDialog.svelte',
-	'components/Offset.svelte',
-	'components/StencilDialog.svelte',
-	'components/TextDialog.svelte',
+	// Corners, Offset, Make a stencil and Text are pages of the panel; this is their one row.
+	'components/PanelPage.svelte',
+	'components/CornersPage.svelte',
+	'components/OffsetPage.svelte',
+	'components/StencilPage.svelte',
+	'components/TextPage.svelte',
 	'components/CameraCalibration.svelte',
 	'components/SheetMaterial.svelte',
 	'components/SheetTabs.svelte',
@@ -187,4 +189,16 @@ test('the running job has no button rule left over from the four-button grid', (
 		row.indexOf('control.stop()') < row.indexOf('control.pause()'),
 		'stop is not the first button in the running row'
 	);
+});
+
+test('a page of the panel answers in its own footer, below the part that scrolls', () => {
+	const page = markup(source.get(join(lib, 'components', 'PanelPage.svelte'))!);
+	const footer = /<footer>([\s\S]*?)<\/footer>/.exec(page)?.[1] ?? '';
+	assert.match(footer, /class="ask-actions"/);
+	assert.ok(page.indexOf('class="content"') < page.indexOf('<footer>'));
+	for (const name of ['CornersPage', 'OffsetPage', 'StencilPage', 'TextPage']) {
+		const text = source.get(join(lib, 'components', `${name}.svelte`))!;
+		assert.match(text, /<PanelPage[\s\S]*?\bapply=\{\{/, `${name} has no main button`);
+		assert.doesNotMatch(markup(text), /btn primary/, `${name} has a second main button`);
+	}
 });

@@ -10,7 +10,7 @@
 	import EmptyState from './EmptyState.svelte';
 	import Icon from './Icon.svelte';
 	import Notice from './Notice.svelte';
-	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { again, i18n, t } from '$lib/i18n/index.svelte';
 	import { pictureOf, type ProjectsStore, type Version } from '$lib/projects.svelte';
 
 	let {
@@ -53,7 +53,7 @@
 
 <Dialog title={t('versions.title', { name: projects.shown })} bind:open size="l">
 	<div class="versions" bind:this={body}>
-		{#if projects.error}<Notice tone="danger" live>{projects.error}</Notice>{/if}
+		{#if projects.error}<Notice tone="danger" live>{again(projects.error)}</Notice>{/if}
 		{#if versions?.length}
 			<p class="help">{t('versions.help')}</p>
 			<ul>

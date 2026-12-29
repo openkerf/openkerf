@@ -188,3 +188,23 @@ def test_a_fresh_connection_starts_with_a_clean_window(link, peer):
     assert "warning" not in link.connection()
     link.connect()
     assert "warning" not in link.connection()
+
+
+def test_a_fresh_connection_does_not_repeat_what_the_last_one_saw(peer):
+    """
+    A job at the panel, disconnect, the job ends, connect: for 0.2 to 0.4 s the old
+    "running" came back, and it refused a move.
+    """
+    from openkerf_api.ruida.monitor import MEM_MACHINE_STATUS, Monitor, Reading
+
+    class Session:
+        connected = busy = False
+
+    monitor = Monitor(Session(), poll_seconds=0.01)
+    monitor._readings[MEM_MACHINE_STATUS] = Reading(66561, 0.0)
+    monitor._next = 2
+
+    monitor._poll()
+
+    assert monitor.status_word is None
+    assert monitor._next == 0, "the first question is what the controller is doing"

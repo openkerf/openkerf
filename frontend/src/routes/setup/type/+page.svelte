@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/stores';
-	import { t } from '$lib/i18n/index.svelte';
-	import { kindOfMachine, KINDS, modelNote } from '$lib/machines.svelte';
+	import { again, t } from '$lib/i18n/index.svelte';
+	import { kindOfMachine, KINDS, modelName, modelNote } from '$lib/machines.svelte';
 	import { createStore } from '$lib/setup.svelte';
 	import Notice from '$components/Notice.svelte';
 	import EmptyState from '$components/EmptyState.svelte';
@@ -26,7 +26,7 @@
 				machines: family.machines.filter(
 					(machine) =>
 						(!kind || kindOfMachine(machine) === kind) &&
-						`${machine.friendly_name} ${family.family}`
+						`${modelName(machine)} ${family.family}`
 							.toLowerCase()
 							.includes(search.trim().toLowerCase())
 				)
@@ -38,7 +38,7 @@
 <svelte:head><title>{t('setup.head.type')}</title></svelte:head>
 
 <section class="setup">
-	{#if store.error}<Notice tone="danger" live>{store.error}</Notice>{/if}
+	{#if store.error}<Notice tone="danger" live>{again(store.error)}</Notice>{/if}
 
 	<h1 class="title">
 		{pickedKind ? t('setup.whichKind', { kind: pickedKind.label }) : t('setup.whichModel')}
@@ -69,7 +69,7 @@
 					<!-- The choice travels as a query parameter: the next step is a page of
 					     its own and has to survive a refresh. -->
 					<a class="card inset type" href="/setup/name?type={encodeURIComponent(machine.key)}">
-						<span class="name">{machine.friendly_name}</span>
+						<span class="name">{modelName(machine)}</span>
 						{#if modelNote(machine)}
 							<span class="help clamp">{modelNote(machine)}</span>
 						{/if}

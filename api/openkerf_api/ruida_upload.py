@@ -26,7 +26,7 @@ import time
 
 from meerk40t.ruida.rdjob import parse_commands
 
-from .busy import sending_a_file, the_line_is_in_use
+from .busy import refuse_before_the_first_status, sending_a_file, the_line_is_in_use
 from .commands import CommandRunner
 from .edits import DesignError
 from .link import LineTaken, SendInterrupted, link_for
@@ -229,6 +229,7 @@ class RuidaUpload:
             return self._upload(name, built)
 
     def _upload(self, name: str, built) -> dict:
+        refuse_before_the_first_status(self.kernel)
         if the_line_is_in_use(self.kernel) in ("burning", "queued"):
             raise DesignError(
                 "There is a job on this machine, burning or waiting, so the file was "

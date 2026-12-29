@@ -14,6 +14,8 @@ import re
 
 from meerk40t.core.units import UNITS_PER_MM
 
+from .effects import is_effect, shapes_of
+
 # Operation types that carry a laser setting and therefore read as a layer.
 OPERATION_PREFIX = ("op ", "effect ")
 
@@ -67,6 +69,19 @@ LAYER_NAMES = {
 }
 
 
+#: A layer that nobody named and that burns nothing but these is called after them.
+EFFECT_NAMES = {"effect hatch": "Hatch", "effect wobble": "Wobble"}
+
+
+def effects_only(op) -> str | None:
+    """The kind of effect this layer burns, when it is one kind and nothing beside it."""
+    kinds = {
+        str(getattr(getattr(child, "node", None), "type", "")) for child in op.children
+    }
+    kind = kinds.pop() if len(kinds) == 1 else ""
+    return kind if kind in EFFECT_NAMES else None
+
+
 def operation_label(op) -> str:
     """
     A layer's name: the one somebody gave it, or else the kind of operation.
@@ -93,9 +108,15 @@ def operation_label(op) -> str:
     250mm/s)", which is the same settings in the same wrong place.
     """
     label = str(_attr_or_none(op, "label") or "")
-    if label and "{" not in label and not re.search(r"#[0-9a-fA-F]{6}", label):
+    plain = LAYER_NAMES.get(str(op.type), str(op.type).replace("op ", "").title())
+    if (
+        label
+        and label != plain
+        and "{" not in label
+        and not re.search(r"#[0-9a-fA-F]{6}", label)
+    ):
         return label
-    return LAYER_NAMES.get(str(op.type), str(op.type).replace("op ", "").title())
+    return EFFECT_NAMES.get(effects_only(op), plain)
 
 
 def _label(node, fallback: str) -> str:
@@ -360,6 +381,48 @@ def _color(value) -> str | None:
     return text if text.startswith("#") else None
 
 
+def _layer_colour(op) -> str | None:
+    """
+    The colour of a layer. One for a hatch in an older project can be wholly transparent.
+
+    That is the engine's spare layer, and it left the layer without a colour in the list.
+    """
+    colour = _color(getattr(op, "color", None))
+    if colour and effects_only(op) and re.fullmatch(r"#[0-9a-fA-F]{6}00", colour):
+        return colour[:7]
+    return colour
+
+
+def shapes_burned_by(node) -> list:
+    """
+    The shapes behind one entry of a layer: itself, or what a hatch or a wobble holds.
+
+    A layer refers to the *effect* and not to the shapes in it. Whoever asks which shapes a
+    layer burns and stops at the references finds nothing, and that hid a layer that burned
+    at 20 mm/s and 100 %: the one the engine picks for a hatch on a shape that is in an
+    area layer, or in a layer of its own.
+    """
+    return shapes_of(node) if is_effect(node) else [node]
+
+
+def shapes_in(operation) -> list:
+    """
+    Every shape this layer burns, once and in burn order.
+
+    Empty means the layer burns nothing, and this is the one place that decides it: the
+    list of layers, the check before a job, the order and the clearing up all read it. A
+    reference to a shape that has left the tree counts, because the engine still burns it.
+    """
+    found = {}
+    for child in operation.children:
+        node = getattr(child, "node", None) or child
+        if getattr(child, "type", None) == "reference" and node is child:
+            continue
+        for shape in shapes_burned_by(node):
+            found.setdefault(id(shape), shape)
+    return list(found.values())
+
+
 class DesignReader:
     """Builds a render-ready snapshot of the element tree."""
 
@@ -391,7 +454,7 @@ class DesignReader:
         x0 = y0 = float("inf")
         x1 = y1 = float("-inf")
         for node in self.kernel.elements.elems():
-            if getattr(node, "hidden", False) or not getattr(node, "bounds", None):
+            if bool(getattr(node, "hidden", False)) or not getattr(node, "bounds", None):
                 continue
             a, b, c, d = node.bounds
             x0, y0 = min(x0, a), min(y0, b)
@@ -443,10 +506,10 @@ class DesignReader:
             entry = self._operation(op, op.id or f"o{index}", element_ids)
             if entry is not None:
                 entry["grid"] = self._grid_for(op, grids.get(entry["id"]))
-            # An operation with no elements is not a layer the user sees; the
-            # engine keeps a stack of unused defaults around.
+            # An operation that burns nothing is not a layer the user sees; the engine
+            # keeps a stack of unused defaults around. One that burns is always here.
             if entry is not None and (
-                entry["element_ids"] or entry["id"] in self.keep_operations
+                shapes_in(op) or entry["id"] in self.keep_operations
             ):
                 operations.append(entry)
 
@@ -454,12 +517,18 @@ class DesignReader:
         # MeerK40t classifies elements into every operation whose colour
         # matches, so an element commonly sits in several at once. Rendering
         # therefore uses the element's own stroke, not a "layer colour".
+        #
+        # The layer a shape is in itself comes before the one that burns it through a
+        # hatch, because `operation_id` is the first.
         claims: dict[str, list[str]] = {}
+        through: dict[str, list[str]] = {}
         for op in operations:
+            itself = op.pop("_itself")
             for element_id in op["element_ids"]:
-                claims.setdefault(element_id, []).append(op["id"])
+                where = claims if element_id in itself else through
+                where.setdefault(element_id, []).append(op["id"])
         for element in elements:
-            operation_ids = claims.get(element["id"], [])
+            operation_ids = claims.get(element["id"], []) + through.get(element["id"], [])
             element["operation_ids"] = operation_ids
             element["operation_id"] = operation_ids[0] if operation_ids else None
 
@@ -591,16 +660,14 @@ class DesignReader:
     def _operation(self, op, operation_id, element_ids) -> dict | None:
         if not str(op.type).startswith(OPERATION_PREFIX):
             return None
-        referenced = []
-        for child in op.children:
-            target = getattr(child, "node", None)
-            if target is not None and id(target) in element_ids:
-                referenced.append(element_ids[id(target)])
+        itself = {
+            element_ids.get(id(getattr(child, "node", None))) for child in op.children
+        }
         return {
             "id": operation_id,
             "type": op.type,
             "label": operation_label(op),
-            "color": _color(getattr(op, "color", None)),
+            "color": _layer_colour(op),
             "speed": _plain(getattr(op, "speed", None)),
             "power": _plain(getattr(op, "power", None)),
             # What the machine is really going to do, and not what is in the field. The
@@ -624,5 +691,11 @@ class DesignReader:
             # `null` means off.
             "z_step_mm": _plain(getattr(op, "z_step_mm", None)),
             "output": bool(getattr(op, "output", True)),
-            "element_ids": referenced,
+            # Through a hatch or a wobble as well: the layer burns that shape.
+            "element_ids": [
+                element_ids[id(shape)]
+                for shape in shapes_in(op)
+                if id(shape) in element_ids
+            ],
+            "_itself": itself,
         }

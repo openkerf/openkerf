@@ -34,15 +34,17 @@ the machine is doing at this moment; the layer keeps its own setting.
 
 The library works best when the sheet knows what it is. In the top bar, beside the
 machine, sits the material chip — **Choose material** when nothing is filled in.
-It opens the window **Material of this sheet**, which says:
+It opens the page **Material of this sheet** in the panel on the right, which says:
 
 > For {sheet}, {size}. Every sheet has its own material.
 
 Pick the material from the list, or use **Add another material** to add one. Thickness
-is a row of chips — 1, 2, 3, 4, 5, 6, 8 and 10 mm — plus a field marked **other** for
+is a row of chips — 1, 2, 3, 4, 5, 6, 8 and 10 mm — plus the field **Another thickness in millimetres** for
 anything else. Tapping the chip that is already on switches it off again.
 
-Underneath, the window counts what this buys you. With no material:
+Everything here takes effect at once; the back arrow or Escape brings back the tab you came from.
+
+Underneath, the page counts what this buys you. With no material:
 
 > Without a material the library shows everything, and OpenKerf cannot check whether settings fit this sheet.
 
@@ -59,10 +61,18 @@ The tool rail on the left opens the window **Material library**. Materials are t
 on the left, with the number of settings behind each name; the settings for the material
 you pick are on the right, thin to thick, and within a thickness the measured ones first.
 
-Search and setting filters are first. Under them, **Find starting values**, **Read a photo of a test grid** and the library exchange are three folds stacked one under the other, each one quiet line until you open it. They are folds and not tabs because each is visited now and then — once per machine, once per board photo, once per new computer — and tabs would keep one panel open all the time, pushing the material list down. Starting points keeps the machine description, catalogue provenance and import undo controls; it fetches suggestions only when you request
-them.
+Above the list stand the search field, the filters, **New setting** and **More**. Under
+**More** is what you need now and then, so that the list keeps the window:
 
-![The Material library window. Across the top a search field, the ticked box "Only settings for KH-5030 (emulated)" and a "Use for" list reading "Layer 1 · Outline"; under them three closed folds, Find starting values, Read a photo of a test grid and Import and export the library. On the left the materials, each with the number of settings beside its name; an on-sheet badge sits below the name — Acrylaat (geëxtrudeerd) 3, Berkentriplex 5, MDF 2, and several at 0. On the right the setting rows for those materials with their thickness, operation, speed, power and a badge each: green Tested, grey Entered by you, amber Calculated, amber Imported. The engrave rows carry a small amber "other kind", because the layer they would land on cuts.](images/14-library.png)
+- **Find starting values** — see [Starting points from the shared catalogue](#starting-points-from-the-shared-catalogue).
+- **Read a photo of a test grid** — opens the Test grid window at **Read a burned test grid**.
+- **Import and export the library** — see [Moving a library](#moving-a-library-export-and-import).
+- **Machine profiles ({n})** — see [Machine profiles](#machine-profiles-and-why-a-setting-belongs-to-one-machine).
+
+Each of these but the photo is a view of its own inside the window, with **Back to the library**
+at the top.
+
+![The Material library window. Across the top a search field, the button New setting and a button More; under them the ticked box "Only settings for KH-5030 (emulated)". On the left the materials, each with the number of settings and a ⋯ button: Acrylaat (geëxtrudeerd) 3, Berkentriplex 5, MDF 2, and several at 0. On the right the settings with their thickness, material and kind, speed, power and a badge each: green Tested, grey Entered by you, amber Calculated, amber Imported. The engrave rows carry a small amber "other kind", because the layer they would land on cuts. At the foot "Use for" with "Layer 1 · Outline", the line "Choose a setting first" and the greyed-out button Use for “Outline”.](images/14-library.png)
 
 Two checkboxes narrow the list, and both are starting points rather than walls: **Only settings for
 {machine}** shows the settings of the laser that is switched on now, and **Only settings for {material}**
@@ -90,7 +100,7 @@ and a **Clear search** button. A material with no settings yet says
 and a thickness filter with nothing behind it says *No setting for {thickness} mm.
 Choose another thickness, or burn a test grid for it.* A brand-new library skips the
 filters altogether and shows the invitation **No materials yet** instead, with **Add
-your first material**.
+your first material** at the bottom right.
 
 ## Where the numbers come from
 
@@ -123,23 +133,25 @@ they were burned on.
 
 ## Applying a setting to a layer
 
-At the top right of the window, **Use for** names the layer the setting will land on —
-**Layer {n} · {label}** — with a dropdown when there is more than one. Every row then
-has a **Use** button that puts the speed and the power on that layer.
+Click a row to choose the setting, then press the one main button at the bottom right:
+**Use for “{layer}”**. It puts the speed and the power on that layer and closes the window. With
+more than one layer, the list **Use for** at the bottom left decides which layer that is:
+**Layer {n} · {label}**. Until a row is chosen the button is off: *Choose a setting first*.
 
 The list holds the layers you draw in, numbered exactly as the Layers tab numbers
 them. A test grid's cells are layers to MeerK40t but not layers you draw in, so
 they are not offered here and they do not count towards the number either: on a bed
 with a 4 × 4 test grid the layer the panel calls **Layer 5** is **Layer 5** here too.
 
-OpenKerf does not stop you putting a cut setting on a line layer, but it does say
-so. The row grows a small tag **other kind**, with the reason in its tooltip:
+A setting only goes to a layer of its own kind: 12 mm/s at 65% does something very different
+from 250 mm/s at 20%. A row of another kind has a small tag **other kind**, with the reason in
+its tooltip:
 
-> This setting is for {operation}; layer {n} is {layerKind}
+> This setting is for: {operation}. Layer {n} is another kind: {layerKind}.
 
-and the tooltip of **Use** changes to *This setting is for {operation}, but
-layer {n} is not*. Sometimes you know better; 12 mm/s at 65% simply does something very
-different from 250 mm/s at 20%, and that should not be a surprise on material.
+With such a row chosen the button is off, and so is the row in its menu: *This setting is for
+another kind of layer*. Choose another layer under **Use for**, or change the kind of the layer
+on the Layers tab first.
 
 **When it goes wrong.** With no layers in the project there is nothing to apply to. The
 window says once, not on every row:
@@ -163,7 +175,7 @@ numbers came off ringed, captioned:
 
 > These values come from the marked square: row {row}, column {column}.
 
-![The Material library with one setting unfolded, on Berkentriplex. The row reads 3 mm Cut, 16 mm/s, 75%, badge Tested. Under it the source: Source — "Tested", "Burned and judged on a test grid", Machine — KH-5030 (emulated), Test grid — its number with when it was burned and which square was picked, Air assist — on. To the right, where the photograph of that test grid is: "There is no photo of this test grid yet.", with "Add a photo" and "Share in the catalogue" under it. Below the fold three more settings for the same material.](images/15-library-preset.png)
+![The Material library with Berkentriplex chosen on the left and one of its settings unfolded. Above the rows the name of the material, "Make a test grid" and a choice of thickness: All thicknesses, 3 mm and 6 mm. The unfolded row reads 3 mm Cut, 16 mm/s, 75%, badge Tested. Under it Source "Tested" and "Burned and judged on a test grid", Machine KH-5030 (emulated), Test grid with its number, when it was burned and the square that was picked, and Air assist on. To the right "There is no photo of this test grid yet." with "Add a photo" and "Share in the catalogue". Below it four more settings for the same material.](images/15-library-preset.png)
 
 The circle follows the alignment of the photo. If that alignment was never set, the
 caption admits it: *The mark is approximate, because this photo is not aligned.
@@ -213,7 +225,7 @@ precedence: **other material** and **other thickness**, spelled out under the ta
 *This setting is for {material}; this sheet is {material}.* and *This setting is for
 {n} mm; this sheet is {n} mm.*
 
-![The Burn tab in the check. Under the row "Material" reading "not entered for this sheet" stands the line "3 layers have settings that are not tested. Try them on scrap first.", then a green "Prepare job 1:19" with a narrower arrow button joined to its right, a "Show cut path" button and the table of layers with their speed, power and passes and a Source column reading "not tested". Below the table a thumbnail of the sheet.](images/12-job-preflight.png)
+![The Burn tab in the check. Under the row "Material" reading "not entered for this sheet" stands the line "3 layers have settings that are not tested. Try them on scrap first.", then a green "Prepare job 2:14" with a narrower arrow button joined to its right, a "Show cut path" button and the table of layers with their speed, power and passes and a Source column reading "not tested". Below the table a thumbnail of the sheet.](images/12-job-preflight.png)
 
 The summary underneath counts them:
 
@@ -225,9 +237,13 @@ does not burn is left out of the count, so the number matches what is about to h
 
 ## Entering a setting yourself
 
-At the bottom of the window, **Enter a setting yourself** opens a small form:
-material, operation, thickness, speed and power. It is honest about what that
-produces:
+**New setting**, above the list, opens the view **Enter a setting yourself**:
+material, operation, thickness, speed and power. It starts with the kind of the layer you are
+working on, and with the material and thickness you chose in the library or else those of the
+sheet. **Save** is off until the speed is above 0 and the power is above 0 and up to 100%, and the
+line beside it says which of the two is wrong. Close the window halfway and what you typed is
+still there the next time. After saving you are back in the library with the new setting chosen.
+The view is honest about what that produces:
 
 > Values you enter yourself are not measured. The setting shows that.
 
@@ -259,7 +275,7 @@ in the same place, and a right-click on the row opens the same menu. Its rows, i
 | **Merge with another material…** | Moves everything onto another material |
 | **Remove material** | Red, last, and it counts before it acts |
 
-![The material library with the ⋯ menu open on the material row Berkentriplex. The menu shows "Show only this material" and "Make a test grid", then "Rename material…" and "Merge with another material…", and at the bottom in red "Remove material". Behind it the list of materials, each with the number of settings beside its name; an on-sheet badge sits below the name, and above the list the search box with "Only settings for KH-5030 (emulated)" unticked, so rows that belong to no machine are in the list too. On the right the settings of the first materials with their four kinds of badge side by side: Imported, Entered by you, Calculated and, on the two rows that came off a test grid, Tested.](images/40-material-verbs.png)
+![The Material library with the ⋯ menu open on the material Berkentriplex. The menu shows "Show only this material" and "Make a test grid", then "Rename material…" and "Merge with another material…", and at the bottom in red "Remove material". Above the list "Only settings for KH-5030 (emulated)" is not ticked, so rows that belong to no machine are in the list too. On the right the settings of the first materials with their four kinds of badge: Imported, Entered by you, Calculated and, on the two rows that came off a test grid, Tested.](images/40-material-verbs.png)
 
 **Adding one** is at the foot of the list of materials, where you are already looking:
 **New material**, which turns into a field in the same place. It used to be a button at the
@@ -336,9 +352,9 @@ The button is **Add to {machine}**.
 ## Machine profiles and why a setting belongs to one machine
 
 A setting is only reusable if you know which laser made it. That is why the machine
-stands apart from the setting, in the panel **Machine profiles ({n})**:
+stands apart from the setting, under **More** in the view **Machine profiles ({n})**.
 
-Behind the **Why?** fold at the top of the panel:
+Behind the **Why?** fold at the top of it:
 
 > A setting only works on the laser it was made on. That is why each setting belongs to a machine profile.
 
@@ -376,7 +392,7 @@ Switch it off to see the settings of your other lasers.
 
 ## Moving a library: export and import
 
-At the bottom of the window sits **Import and export the library**:
+Under **More** is **Import and export the library**:
 
 > One file with your materials, settings, machine profiles and photos, as a backup or for another computer.
 
@@ -463,7 +479,7 @@ no release yet.
 It is not a window and it has no button on the tool rail. It used to be both. Both are
 gone: browsing other people's speeds adds nothing to a drawing, and a catalogue you
 consult once per machine has no business sitting beside Rectangle. What is left is one
-card, in two places — inside **Find starting values** in this window, and on the last
+card, in two places — under **More** as **Find starting values** in this window, and on the last
 screen of the machine wizard.
 
 ### What the card says
@@ -492,7 +508,7 @@ was: a control at the far right of an otherwise empty band.
 **Stop asking** puts the card away for good on this machine — the tooltip says so: *Hides
 this for good for this machine.*
 
-![The material library with the fold Find starting values open and the offer card in it. The heading reads "This machine has no settings yet."; under it the machine name, KH-5030 (emulated), the values Kind of laser "CO2 with a glass tube" and Tube power 80 W, and the line about the materials in this library. Below that the button "Show starting values" has been pressed, so at the end of the line about the materials in this library stands "Hide list", and the list is open: the source line naming the shared catalogue, the date this copy was fetched and the CC-BY credit; the sentence that every one of these is a number somebody typed; the count of materials that have starting values for this laser; and then one block per material — "Berkentriplex" with an "Add" button and two rows reading "3 mm · Cut", "12 mm/s at 65%" and "3 mm · Engrave area", "350 mm/s at 25%", then "MDF" with its own "Add" and one row. No row carries a tier mark: every entry in the catalogue today is a starting value, so that is said once in the sentence above rather than badged twenty-six times.](images/39-starter.png)
+![The page Find starting values inside the Material library, with "Back to the library" at its top left. The card reads "This machine has no settings yet." with "Stop asking" beside it; under it the machine name, KH-5030 (emulated), Kind of laser "CO2 with a glass tube" and Tube power 80 W, and the line "None of the 20 materials in the library has a setting for it." with "Hide list" at its end. The list is open: where it comes from, the date of this copy and the CC-BY credit, the sentence that someone typed these values, "Starting values for 2 materials.", and then one block per material: "Berkentriplex" with an "Add" button and the rows "3 mm · Cut", "12 mm/s at 65%" and "3 mm · Engrave area", "350 mm/s at 25%", then "MDF" with its own "Add" and one row.](images/39-starter.png)
 
 ### When the machine has not said what it is
 
@@ -503,8 +519,8 @@ reason is behind the **Why?** fold above the fields:
 
 > Without these two OpenKerf cannot tell which settings would suit this laser: a CO2 setting on a diode is not a starting point, and the same percentage on twice the power chars and burns through.
 
-Two fields, **Kind of laser** and **Tube power**, and two buttons. **Save and search**
-records them and fetches in one go. **Power not known** is the other honest answer:
+Two fields, **Kind of laser** and **Tube power**, and two buttons. **Save and search**,
+in this window at the bottom right, records them and fetches in one go. **Power not known** is the other honest answer:
 
 > Not knowing the tube power is a fair answer: then the match is on the kind of laser alone, and every setting offered says so.
 

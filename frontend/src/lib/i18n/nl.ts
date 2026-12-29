@@ -135,6 +135,7 @@ export const nl: Catalogue = {
 	'transport.stop.onMachine': 'Stop op de machine',
 	'transport.stop.now': 'Opdracht direct stoppen ({key})',
 	'transport.stop.armed': 'Er loopt nu geen opdracht ({key})',
+	'transport.stop.unknown': 'OpenKerf heeft nu geen opdracht lopen ({key})',
 	'transport.noServer': 'Geen verbinding met OpenKerf, dus deze knop doet nu niets',
 	'transport.noServer.stop': 'Gebruik de noodstop op de machine; deze knop kan nu niet stoppen',
 	'transport.noServer.pause': 'Pauzeren kan nu alleen op de machine zelf',
@@ -155,9 +156,11 @@ export const nl: Catalogue = {
 	'rail.tool.text': 'Tekst',
 	'rail.tool.measure': 'Meten',
 	'rail.placeImage': 'Afbeelding plaatsen',
+	'rail.placeImage.short': 'Afbeelding',
 	'rail.generators': 'Generatoren: herhalingen, dozen, codes en meer',
 	'rail.generators.short': 'Generatoren',
 	'rail.clipart': 'Zoek clipart in openbare collecties',
+	'rail.clipart.short': 'Clipart',
 	'rail.series': 'Serie: één ontwerp met op elk exemplaar andere tekst',
 	'rail.series.short': 'Serie',
 	'rail.library.short': 'Materiaal',
@@ -175,6 +178,7 @@ export const nl: Catalogue = {
 	'status.mouse': 'muis',
 	'status.lastSeen': 'laatst gezien',
 	'status.noJob': 'geen opdracht',
+	'status.panelJob': 'opdracht gestart op de machine',
 	'status.remaining': 'nog {remaining}',
 	'status.total': 'totaal {total}',
 	'status.estimated': '~{total} geschat',
@@ -255,6 +259,20 @@ export const nl: Catalogue = {
 	'job.phase.paused.body': 'De kop staat stil. Hervat om verder te gaan waar hij stopte.',
 	'job.phase.done.title': 'Klaar',
 	'job.phase.done.body': 'Het werk is klaar. Het blijft in de wachtrij tot je die leegmaakt.',
+	'job.fromPanel': 'Gestart op de machine',
+	'job.fromPanel.body':
+		'Deze opdracht is op het paneel van de machine gestart, dus OpenKerf weet niet hoe ver hij is.',
+	'job.grid.check': 'Testraster {name} staat op het bed. Controleer het en start het hier.',
+	'job.grid.others': {
+		one: 'Er staat ook één andere vorm op het bed, en die brandt mee.',
+		other: 'Er staan ook {n} andere vormen op het bed, en die branden mee.'
+	},
+	'job.grid.only': 'Andere vormen weglaten',
+	'job.grid.leftOut': 'De andere lagen staan uit.',
+	'job.grid.putBack': 'Weer aanzetten',
+	'job.grid.off': 'Een deel van het testraster ligt buiten het bed',
+	'job.grid.burned': 'Testraster {name} is gebrand. Maak er een foto van en kies het beste vakje.',
+	'job.grid.read': 'Testraster aflezen',
 
 	// ── Actiebalk ──────────────────────────────────────────────────────────────
 	'bar.aria': 'Bewerken',
@@ -307,21 +325,14 @@ export const nl: Catalogue = {
 	'action.path': 'Pad bewerken',
 	'action.offset': 'Offset…',
 	'action.simplify': 'Vereenvoudigen',
-	'action.duplicates': 'Duplicaten verwijderen…',
-	'duplicates.title': 'Vormen die op elkaar liggen',
+	'action.duplicates': 'Duplicaten verwijderen',
 	'duplicates.none': 'Er liggen geen vormen op elkaar.',
-	'duplicates.found': {
-		one: 'Eén vorm ligt op een andere. Als je hem verwijdert, blijft de oudste liggen.',
-		other: '{n} vormen liggen op een andere, op één plek. Als je ze verwijdert, blijft de oudste liggen.'
-	},
-	'duplicates.foundSpread':
-		'{n} vormen liggen op een andere, op {stacks} plekken. Op elke plek blijft de oudste liggen.',
+	'duplicates.locked': 'De vormen die op elkaar liggen zijn vergrendeld en blijven dus liggen.',
 	'duplicates.why': 'Een duplicaat brandt dezelfde lijn twee keer.',
 	'duplicates.skipped': {
 		one: 'Eén vorm is niet vergeleken, want een afbeelding of groep heeft geen omtrek.',
 		other: '{n} vormen zijn niet vergeleken, want afbeeldingen en groepen hebben geen omtrek.'
 	},
-	'duplicates.remove': '{n} verwijderen',
 	'notice.duplicates.removed': {
 		one: '1 duplicaat verwijderd.',
 		other: '{n} duplicaten verwijderd.'
@@ -374,14 +385,7 @@ export const nl: Catalogue = {
 'stencil.wide': 'De brug is breder dan de opening en wordt daardoor een blok.',
 	'stencil.bridge': 'Brugbreedte',
 	'stencil.per': 'Bruggen per eiland',
-	'stencil.apply.plain': {
-		one: 'Bruggen toevoegen',
-		other: '{n} vormen overbruggen'
-	},
-	'stencil.apply': {
-		one: 'Bruggen toevoegen ({bridges} × {mm} mm)',
-		other: '{n} vormen overbruggen ({bridges} × {mm} mm)'
-	},
+	'stencil.fillIn': 'Vul een brugbreedte en minstens 1 brug in',
 	'action.stencil': 'Stencil maken…',
 	'explain.stencil': 'Houdt losse delen in het vel, zoals het midden van een O',
 	'explain.library': 'Snelheid en vermogen per materiaal en dikte, voor jouw eigen laser',
@@ -427,6 +431,7 @@ export const nl: Catalogue = {
 	'reason.stillReading': 'OpenKerf leest de foto nog',
 	'reason.notLoaded': 'Er is nog niets opgehaald',
 	'reason.pickShape': 'Selecteer eerst een vorm',
+	'reason.pickText': 'Selecteer eerst een tekst',
 	'reason.needsTwo': 'Selecteer minstens twee vormen',
 	'reason.needsThree': 'Selecteer minstens drie vormen',
 	'reason.notInGroup': 'De selectie zit niet in een groep',
@@ -450,10 +455,10 @@ export const nl: Catalogue = {
 	'explain.mirrorV': 'Boven wordt onder. Klik nog een keer om het terug te draaien.',
 	'explain.combine': 'Maakt één pad van de losse vormen',
 	'explain.nest': 'Legt de vormen dicht op elkaar om materiaal te sparen',
-	'explain.hatch': 'Vult de vorm met lijnen. Vanuit een vlaklaag: 20 mm/s, 100%.',
-	'explain.wobble': 'Laat de lijn krullen. Vanuit een vlaklaag: 20 mm/s, 100%.',
+	'explain.hatch': 'Vult de vorm met lijnen, in een eigen laag.',
+	'explain.wobble': 'Laat de lijn krullen en zet hem in een eigen laag.',
 	'explain.offset': 'Tekent een nieuwe omtrek om of in de vorm',
-	'explain.corners': 'Rond de hoeken af of maak ze schuin, met een voorbeeld',
+	'explain.corners': 'Hoeken afronden of schuin maken, met het resultaat op het bed',
 	'explain.bridges': 'Laat kleine stukjes ongesneden, zodat het deel op zijn plek blijft',
 	'explain.bridgesOff': 'De snede loopt weer rond en het deel komt los',
 	'explain.fill': 'Een vlaklaag brandt dan het hele vlak, niet alleen de omtrek',
@@ -495,6 +500,9 @@ export const nl: Catalogue = {
 
 	// ── Woorden die overal terugkomen ─────────────────────────────────────────
 	'common.cancel': 'Annuleren',
+	'common.apply': 'Toepassen',
+	'page.leftOut': '{name}: {reason}',
+	'page.working': 'Het resultaat wordt berekend…',
 	'common.dismiss': 'Melding sluiten',
 	'common.done': 'Klaar',
 	'common.save': 'Opslaan',
@@ -506,6 +514,11 @@ export const nl: Catalogue = {
 	'common.why': 'Waarom?',
 	'field.decrease': '{label} verlagen',
 	'field.increase': '{label} verhogen',
+	'field.unclear': 'Dit kan {one} of {other} zijn. Typ een van de twee.',
+	'field.tooHigh': 'Dit kan hoogstens {max} zijn.',
+	'field.tooLow': 'Dit moet minstens {min} zijn.',
+	'field.whole': 'Typ een heel getal.',
+	'field.first': 'Verbeter eerst de gemarkeerde waarde',
 
 
 
@@ -514,6 +527,8 @@ export const nl: Catalogue = {
 	'sheetMaterial.title': 'Materiaal van dit vel',
 	'library.title': 'Materiaalbibliotheek',
 	'testgrid.title': 'Testraster',
+	'testgrid.views': 'Wat wil je doen?',
+	'testgrid.read': 'Gebrand testraster aflezen',
 	'series.title': 'Serie',
 
 	// ── Paneeltabs ─────────────────────────────────────────────────────────────
@@ -670,14 +685,15 @@ export const nl: Catalogue = {
 	'job.checklist.title': 'Controle voor je start',
 	'job.seriesLeft':
 		'Deze tijd geldt voor het vel op het bed. De {burns} die nog komen, duren samen ongeveer {time}.',
-	'job.toOrigin': 'Naar de hoek van het bed',
-	'job.toPoint': 'Naar een plek',
+	'job.toOrigin': 'Hoek van het bed',
+	'job.headTo': 'Kop verplaatsen naar',
+	'job.toPoint': 'Bewaarde plekken',
 	'job.keep': 'Opslaan',
 	'job.unlock': 'Motoren loslaten',
 	'job.lock': 'Motoren vastzetten',
 	'job.lock.why': 'Zet de motoren weer vast, zodat de kop blijft staan',
 	'job.unlock.why': 'Laat de motoren los, zodat je de kop zelf kunt schuiven',
-	'job.toZero': 'Naar het nulpunt',
+	'job.toZero': 'Nulpunt',
 	'job.clearZero': 'Nulpunt verwijderen',
 	'job.material': 'Materiaal',
 	'job.frame': 'Omtrek tonen',
@@ -685,6 +701,7 @@ export const nl: Catalogue = {
 	'job.upload': 'Naar de machine sturen',
 	'job.upload.why': 'Er brandt nog niets. Je start de opdracht op de machine zelf.',
 	'job.upload.name': 'Naam op de machine',
+	'job.upload.limit': 'Hoogstens acht letters of cijfers, zonder spaties.',
 	'job.upload.send': 'Versturen',
 	'job.upload.sending': 'Bezig met versturen…',
 	'job.upload.done': '{name} staat in de machine. Start de opdracht op het paneel van de machine.',
@@ -751,6 +768,8 @@ export const nl: Catalogue = {
 	'job.keepSpot.title': '{x}, {y} mm onder een naam bewaren',
 	'job.origin.setTitle': 'Zet het nulpunt waar de kop staat: {x}, {y} mm',
 	'job.origin.goTitle': 'Verplaats de kop naar het nulpunt',
+	'job.toZero.none': 'Er is geen nulpunt gezet',
+	'job.toZero.off': 'niet gezet',
 	'job.adjust.asDesigned': 'gelijk aan de laag',
 	'job.adjust.more': 'Meer {what}',
 	'job.adjust.less': 'Minder {what}',
@@ -1030,6 +1049,8 @@ export const nl: Catalogue = {
 	'panel.layer.dragAria': 'Volgorde van {label}. Sleep, of gebruik de pijltjestoetsen.',
 	'panel.layer.dragTitle': 'Brandt als nummer {n}. Sleep om de volgorde te wijzigen.',
 	'layer.named': 'Laag {n} · {label}',
+	'layer.hatch': 'Arcering',
+	'layer.wobble': 'Wobble',
 	'layer.grid.labels': 'Testraster: labels',
 	'layer.grid.code': 'Testraster: code',
 	'layer.grid.cutout': 'Testraster: uitsnede',
@@ -1139,6 +1160,7 @@ export const nl: Catalogue = {
 	'notify.job.failedBody': '{name} stopte voordat hij klaar was.',
 	'notify.job.failedAdvice':
 		'Kijk naar het materiaal voor je opnieuw brandt: een deel van de opdracht kan er al op staan.',
+	'notify.job.failedStop': 'Beweegt de kop nog, druk dan op de noodstop van de machine.',
 	'notify.lost.title': 'Verbinding weggevallen tijdens een opdracht',
 	'notify.lost.body':
 		'De machine brandt waarschijnlijk door. Je kunt hem nu alleen op de machine zelf stoppen.',
@@ -1239,6 +1261,11 @@ export const nl: Catalogue = {
 	'library.search': 'Zoek op materiaal, dikte of soort',
 	'library.searchAria': 'Zoeken in de bibliotheek',
 	'library.newMaterial': 'Nieuw materiaal',
+	'library.newSetting': 'Nieuwe instelling',
+	'library.back': 'Terug naar de bibliotheek',
+	'library.use': 'Gebruiken voor “{layer}”',
+	'library.use.pick': 'Kies eerst een instelling',
+	'library.use.otherKind': 'Deze instelling is voor een ander soort laag',
 	'library.onlyMaterial': 'Alleen instellingen voor {material}',
 	'library.onlyMaterial.why': 'Dit is het materiaal van dit vel.',
 	'library.onlyMachine': 'Alleen instellingen voor {machine}',
@@ -1249,8 +1276,9 @@ export const nl: Catalogue = {
 	'library.welcome.title': 'Nog geen materialen',
 	'library.welcome.body':
 		'Bewaar per materiaal en dikte welke snelheid en welk vermogen werken. Daarna kies je ze met één tik.',
-	'library.welcome.first': 'Voeg je eerste materiaal toe',
-	'library.welcome.presetariat': 'Of druk hierboven op “Startwaarden tonen”: instellingen die anderen delen.',
+	'library.welcome.first': 'Eerste materiaal toevoegen',
+	'library.welcome.presetariat':
+		'Of kijk onder “Meer” bij startwaarden: instellingen die anderen delen.',
 	'library.nothingFound': 'Niets gevonden voor “{query}”',
 	'library.nothingFound.body':
 		'De bibliotheek heeft {materials}. Zoek alleen op de naam: “berk” vindt meer dan “berken 3mm snijden”.',
@@ -1270,10 +1298,11 @@ export const nl: Catalogue = {
 	'library.manual': 'Zelf een instelling invoeren',
 	'library.material': 'Materiaal',
 	'library.pickMaterialOption': 'Kies een materiaal',
-	'library.filteredMaterial': 'Materiaal in het filter',
 	'library.operation': 'Soort laag',
 	'library.manual.note': 'Waarden die je zelf invoert zijn niet gemeten. Dat staat bij de instelling.',
 	'library.manual.needsNumbers': 'Vul eerst een snelheid en een vermogen in',
+	'library.manual.speed': 'Vul een snelheid boven 0 mm/s in',
+	'library.manual.power': 'Vul een vermogen boven 0 en tot 100% in',
 	'library.profiles': 'Machineprofielen ({n})',
 	'library.profiles.why':
 		'Een instelling klopt alleen op de laser waarop hij gemaakt is. Daarom hoort elke instelling bij een machineprofiel.',
@@ -1303,7 +1332,6 @@ export const nl: Catalogue = {
 	'library.photo.circled': 'Het testraster, met rij {row}, kolom {column} omcirkeld',
 	'library.photo.title': 'Foto van het testraster waar deze instellingen uit komen',
 	'library.apply.title': 'Gebruik deze snelheid en dit vermogen voor laag {n}',
-	'library.apply.mismatch': 'Deze instelling is voor: {operation}. Laag {n} is een andere soort.',
 	'library.more.aria': 'Meer voor deze instelling',
 	'library.more.title': 'Meer. Je kunt ook rechtsklikken op de regel.',
 	'library.drop.ask': '{thickness}{operation} van {material} verwijderen?',
@@ -1488,8 +1516,10 @@ export const nl: Catalogue = {
 		'Wordt op het testraster gegraveerd, met materiaal, dikte en datum erachter.',
 	'grid.preview': 'Voorbeeld van het testraster',
 	'grid.preview.lastValid': 'Hieronder zie je het laatste testraster dat wel kon.',
-	'grid.preview.overlap':
-		'Dit ligt over testraster #{id}, dat nog op het vel staat. Verschuif het {anchor}.',
+	'grid.over': 'Dit ligt over ander werk op het vel, en dan branden ze allebei.',
+	'grid.over.move': 'Vrije plek zoeken',
+	'grid.over.full': 'Er is op het vel geen vrije plek van deze maat.',
+	'grid.over.moved': 'Het komt op een vrije plek naast het andere werk.',
 	'grid.anchor.centreWord': 'midden',
 	'grid.anchor.startWord': 'startpunt',
 	'grid.cells': '{n} vakjes',
@@ -1519,14 +1549,15 @@ export const nl: Catalogue = {
 		other: 'Voorgesteld bereik, op basis van {n} instellingen in je bibliotheek.'
 	},
 	'grid.suggested.none': 'Hiervoor zijn nog geen instellingen, dus het bereik is ruim.',
-	'grid.done.title': 'Testraster #{id} staat op het bed',
-	'grid.done.body': '{cells} vakjes, als één groep. Kom na het branden terug voor stap 3.',
-	'grid.done.safety': 'Sluit de deksel, zet de afzuiging aan en toon eerst de omtrek.',
+	'grid.done.title': 'Testraster {name} staat op het bed',
+	'grid.done.body': '{cells} vakjes, als één groep. Dit komt er nu:',
+	'grid.next.material': 'Leg het materiaal in de machine.',
+	'grid.next.outline': 'Toon de omtrek, dan zie je waar het testraster komt.',
+	'grid.next.check': 'Loop de controle na in het tabblad Branden en start daar.',
+	'grid.next.photo': 'Kom hier terug met een foto als het gebrand is.',
+	'grid.toCheck': 'Naar de controle',
 	'grid.frameRunning': 'Omtrek tonen…',
-	'grid.starting': 'Starten…',
 	'grid.frameDone': 'De kop loopt de omtrek langs. Ligt je vel goed?',
-	'grid.startDone': 'De opdracht staat in de wachtrij. Blijf bij de machine tot hij klaar is.',
-	'grid.watchOut': 'Let op: {what}',
 	'grid.suggestRange': 'Bereik voorstellen',
 	'grid.another': 'Nog een testraster instellen',
 	'grid.draw': 'Testraster tekenen',
@@ -1547,10 +1578,6 @@ export const nl: Catalogue = {
 	'grid.block.outsideBed': {
 		one: 'Eén vorm ligt buiten het bed. Zet Start X of Start Y hoger en teken het testraster opnieuw.',
 		other: '{n} vormen liggen buiten het bed. Zet Start X of Start Y hoger en teken het testraster opnieuw.'
-	},
-	'grid.watch.outsideSheet': {
-		one: 'Eén vorm ligt buiten het vel. Daar ligt geen materiaal.',
-		other: '{n} vormen liggen buiten het vel. Daar ligt geen materiaal.'
 	},
 	'grid.steps': 'Stappen voor het testraster',
 	'grid.step.setUp': 'Instellen',
@@ -1752,6 +1779,9 @@ export const nl: Catalogue = {
 		one: ', uit 1 toewijzing gehaald',
 		other: ', uit {n} toewijzingen gehaald'
 	},
+	'notice.effect.hatch': 'De arcering staat in een eigen laag “{layer}”: {speed} mm/s, {power}%.',
+	'notice.effect.wobble':
+		'De wobble staat in een eigen laag “{layer}” en vervangt de omtrek: {speed} mm/s, {power}%.',
 	'notice.prune.done': {
 		one: '1 lege laag verwijderd.',
 		other: '{n} lege lagen verwijderd.'
@@ -1781,6 +1811,7 @@ export const nl: Catalogue = {
 	'model.m2nano': 'De gewone besturing van een K40: klein en meestal groen',
 	'model.m3nano': 'Een nieuwere besturing voor de K40, meestal paars',
 	'model.moshi': 'Rode besturing met twee grote zwarte koelblokken, van rond 2013',
+	'model.dummy': 'Oefenmachine zonder laser',
 	'setup.catalogue.filtered': 'Je ziet alleen modellen van de gekozen soort.',
 	'setup.catalogue.showAllLink': 'Alles tonen',
 	'setup.catalogue.unsure': 'Weet je het merk niet? Kies dan de soort die bij je besturing past.',
@@ -1952,6 +1983,7 @@ export const nl: Catalogue = {
 		one: 'Het ene materiaal in de bibliotheek heeft er geen instelling voor.',
 		other: 'Geen van de {n} materialen in de bibliotheek heeft er een instelling voor.'
 	},
+	'starter.has.all': 'Elk materiaal in de bibliotheek heeft er een instelling voor.',
 	'starter.has.some': {
 		one: 'Eén van de {known} materialen in de bibliotheek heeft er een instelling voor.',
 		other: '{n} van de {known} materialen in de bibliotheek hebben er een instelling voor.'
@@ -2137,7 +2169,8 @@ export const nl: Catalogue = {
 	'connection.connecting': 'bezig met verbinden…',
 
 	// ── Test-grid result ──────────────────────────────────────────────────────────
-	'result.title': 'Stap 3 en 4: foto en instelling',
+	'result.title': 'Een gebrand testraster',
+	'result.orList': 'Of kies het uit de lijst',
 	'result.cell': 'Rij {row}, kolom {column}: {values}',
 	'result.pickGrid': 'Kies een testraster',
 	'result.pickGrid.option': 'Kies een testraster…',
@@ -2151,9 +2184,9 @@ export const nl: Catalogue = {
 	'result.read.failed': 'Deze foto lezen mislukte.',
 	'result.read.orPick': 'Kies het testraster dan uit de lijst.',
 	'result.sift': 'Zoek op naam, materiaal of dikte',
+	'result.sift.short': 'Naam, materiaal, dikte',
 	'result.sift.none': 'Geen testraster past bij {what}.',
-	'result.noGrids':
-		'Nog geen testrasters. Teken en brand er hierboven een, en maak er hier een foto van.',
+	'result.noGrids': 'Er zijn nog geen testrasters. Maak er eerst een en maak er hier een foto van.',
 	'result.saved': {
 		one: '1 instelling bewaard bij {material}, in de materiaalbibliotheek.',
 		other: '{n} instellingen bewaard bij {material}, in de materiaalbibliotheek.'
@@ -2193,7 +2226,6 @@ export const nl: Catalogue = {
 	'sheetMat.add': 'Toevoegen',
 	'sheetMat.notListed': 'Ander materiaal toevoegen',
 	'sheetMat.thickness': 'Dikte in millimeter',
-	'sheetMat.other': 'anders',
 	'sheetMat.otherAria': 'Andere dikte in millimeter',
 	'sheetMat.noMaterial':
 		'Zonder materiaal toont de bibliotheek alles, en kan OpenKerf niet controleren of instellingen bij dit vel passen.',
@@ -2237,6 +2269,7 @@ export const nl: Catalogue = {
 	'font.label.current': 'Lettertype ({n} beschikbaar), nu {current}',
 	'font.search': 'Lettertypen zoeken…',
 	'font.listAria': 'Lettertype',
+	'font.now': 'Lettertype: {name}',
 	'font.default': 'Standaard',
 	'font.sample': 'Handgemaakt 123',
 	'font.more': 'Nog {n} andere. Typ om te zoeken.',
@@ -2274,23 +2307,29 @@ export const nl: Catalogue = {
 	'corners.chamferWarning':
 		'De vorm wordt een pad: breedte en hoogte zijn daarna niet meer apart te wijzigen. Je kunt dit ongedaan maken.',
 	'corners.roundKeeps': 'Het blijft een rechthoek, dus je kunt de straal later aanpassen.',
-	'corners.doRound': 'Hoeken afronden',
-	'corners.doChamfer': 'Hoeken schuin maken',
-	'corners.shapes': {
-		one: '1 vorm',
-		other: '{n} vormen'
+	'corners.fillIn': 'Vul een maat boven 0 mm in',
+	'corners.left': 'Niet gewijzigd, want de zijden zijn niet recht of te kort: {shapes}.',
+	'corners.result.round': {
+		one: '{n} vorm krijgt ronde hoeken van {mm} mm.',
+		other: '{n} vormen krijgen ronde hoeken van {mm} mm.'
 	},
-	'corners.button': '{shapes}: {what}',
-	'corners.buttonSize': '{shapes}: {what}, {size} mm',
+	'corners.result.chamfer': {
+		one: '{n} vorm krijgt schuine hoeken van {mm} mm.',
+		other: '{n} vormen krijgen schuine hoeken van {mm} mm.'
+	},
 	'offset.title': 'Offset',
 	'offset.distance': 'Afstand',
-	'offset.outward': 'naar buiten',
-	'offset.inward': 'naar binnen',
-	'offset.reading': '{mm} mm {direction}',
-	'offset.fillIn': 'Vul een afstand in. Een negatieve gaat naar binnen.',
-	'offset.explain': 'Er komt een nieuw pad naast de vorm. De vorm zelf blijft.',
-	'offset.make': 'Offset maken',
-	'offset.button': '{shapes}: {mm} mm {direction}',
+	'offset.result.outside': {
+		one: 'Een nieuw pad, {mm} mm buiten de vorm.',
+		other: 'Nieuwe paden, {mm} mm buiten de {n} vormen.'
+	},
+	'offset.result.inside': {
+		one: 'Een nieuw pad, {mm} mm binnen de vorm.',
+		other: 'Nieuwe paden, {mm} mm binnen de {n} vormen.'
+	},
+	'offset.fillIn': 'Vul een andere afstand dan 0 mm in',
+	'offset.explain': 'Een negatieve afstand gaat naar binnen. De vorm zelf blijft.',
+	'offset.noLayer': 'Het nieuwe pad brandt pas als je het in een laag zet.',
 
 	// ── Leftovers found by looking ────────────────────────────────────────────────
 	'alarm.seen': 'Gezien',
@@ -2304,7 +2343,9 @@ export const nl: Catalogue = {
 	'sheets.addSheet': 'Vel toevoegen',
 	'sheets.unnamed': 'Vel {n}',
 	'text.height': 'Hoogte (mm)',
-	'text.update': 'Bijwerken',
+	'text.fillHeight': 'Vul een hoogte boven 0 mm in',
+	'text.fillSpacing': 'Vul een letterafstand boven 0 in',
+	'text.result': '“{text}” komt op X {x} en Y {y} mm.',
 	'text.place': 'Plaatsen',
 	'text.title': 'Tekst plaatsen',
 	'text.label': 'Tekst',
@@ -2568,6 +2609,10 @@ export const nl: Catalogue = {
 	'api.draw.noFonts': 'OpenKerf kan op deze computer geen tekst tekenen: de ondersteuning voor lettertypen ontbreekt.',
 	'api.draw.noLayer': 'OpenKerf kon geen laag maken. Probeer het opnieuw.',
 	'api.draw.noOffset': 'Op deze afstand blijft er geen omtrek over. Probeer een kleinere.',
+	'api.draw.groupSplitsEffect':
+		'Een van deze vormen deelt een arcering of wobble met een vorm die niet geselecteerd is. Selecteer die ook en groepeer ze dan.',
+	'api.draw.offsetFailed':
+		'Deze omtrek is op deze afstand niet nauwkeurig te tekenen. Probeer een andere afstand.',
 	'api.draw.notALine': 'Deze vorm is geen lijn.',
 	'api.draw.notInGroup': 'Deze vormen zitten niet in een groep.',
 	'api.draw.notText': 'Deze vorm is geen tekst die je kunt bewerken.',
@@ -2643,6 +2688,10 @@ export const nl: Catalogue = {
 	'api.layer.overscanRange': 'Overscan moet tussen 0 en 50 mm liggen.',
 	'api.layer.noneToRemove': 'Er zijn geen lagen om te verwijderen.',
 	'api.layer.gone': 'Deze laag is er niet meer. Kies een andere.',
+	'api.effect.already': 'Een vorm kan één arcering of wobble hebben, en deze heeft er al een. Verwijder eerst die laag en probeer het dan opnieuw.',
+	'api.effect.noOutline': 'Een arcering of wobble heeft een vorm met een omtrek nodig. Laat foto\u2019s en punten buiten de selectie.',
+	'api.layer.effectNeedsLines': 'Deze laag brandt een arcering of wobble, en dat kunnen alleen Snijden en Lijn graveren. Kies een van die twee.',
+	'api.layer.sharedEffect': 'Deze vorm deelt een arcering of wobble met andere vormen in deze laag. Selecteer die ook en probeer het opnieuw.',
 	'api.library.machine.wattRange': 'Het buisvermogen moet tussen {min} en {max} watt liggen.',
 	'api.library.starter.needsKind': 'OpenKerf weet niet wat voor laser {machine} is, en een CO2-instelling past niet bij een diode. Vul eerst het soort in.',
 	'api.library.starter.needsWatt': 'OpenKerf weet niet hoe sterk {machine} is en kan dus geen instellingen kiezen. Vul het buisvermogen in, of zeg dat je het niet zeker weet.',
@@ -2812,6 +2861,7 @@ export const nl: Catalogue = {
 	'api.upload.noMachine': 'Er is geen actieve machine om het bestand naartoe te sturen. Kies eerst een machine.',
 	'api.machine.movingWhileBurning': 'Er loopt een opdracht, en de kop nu verplaatsen verpest die. Stop eerst de opdracht.',
 	'api.machine.motorsWhileBurning': 'Er loopt een opdracht, en de motoren nu loslaten verpest die. Stop eerst de opdracht.',
+	'api.machine.noStatusYet': 'De machine heeft nog niet gemeld wat hij doet, dus er is niets verstuurd. Wacht even en probeer het dan opnieuw.',
 	'api.machine.sendingAFile': 'Er gaat een bestand naar de machine, en dit zou er middenin belanden. Wacht tot het bestand er staat.',
 	'api.job.alreadyOnTheMachine': 'Er staat al een opdracht op deze machine, dus er is niets verstuurd. Wacht tot die klaar is, of stop hem.',
 	'api.job.notStarted': 'De machine heeft de opdracht niet aangenomen, en er is niets gebrand. Controleer de verbinding en start opnieuw.',

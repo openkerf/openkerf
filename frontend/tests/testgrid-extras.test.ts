@@ -74,7 +74,9 @@ test('both switches start off', () => {
 	// what the handbook promises. A board that has always been squares and a caption must
 	// not start costing 20 mm of plank and a rim of cutting because the form learned two
 	// new tricks.
-	const declaration = FORM.slice(FORM.indexOf('let form = $state({'), FORM.indexOf('/** Under which key'));
+	const kept = readFileSync(new URL('../src/lib/window-forms.svelte.ts', import.meta.url), 'utf8');
+	assert.match(FORM, /const form = \$derived\(windowForms\.grid\)/);
+	const declaration = kept.slice(kept.indexOf('export const NEW_GRID = {'), kept.indexOf('export type GridForm'));
 	assert.match(declaration, /\bcode:\s*false\b/, 'the code switch does not start off');
 	assert.match(declaration, /\bcutout:\s*false\b/, 'the cut-out switch does not start off');
 });

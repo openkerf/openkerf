@@ -179,6 +179,51 @@ export function typed(text: string): number | null {
 	return text.trim() && Number.isFinite(value) ? value : null;
 }
 
+/** The mark between whole and tenths that this reader writes. */
+function decimalMark(): string {
+	return plain(0.5).charAt(1);
+}
+
+/** A stored number ("12.5") with the reader's decimal mark, digit for digit; no number stays. */
+export function withMark(text: string): string {
+	return /^[+-]?\d*[.,]?\d*$/.test(text) ? text.replace(/[.,]/, decimalMark()) : text;
+}
+
+/**
+ * What somebody types in a number field.
+ *
+ * The reader's own mark is always the decimal one, and the other one is too: "0.5" is a
+ * half in Dutch as well. Only "1.250" is not clear there, because Dutch also writes
+ * twelve hundred and fifty that way; the same holds for "1,250" in English. Then the field
+ * decides: with a maximum of 100 it can only be one and a quarter. When both are possible,
+ * nothing is chosen, and `either` holds the two for the reader to choose from.
+ */
+export function readNumber(
+	raw: string,
+	min: number | null = null,
+	max: number | null = null
+): { value: number | null; either?: [number, number] } {
+	const text = raw.trim();
+	const marks = text.match(/[.,]/g) ?? [];
+	const last = marks[marks.length - 1];
+	const groups = marks.slice(0, -1);
+	const single = marks.length < 2;
+	if (!single) {
+		// 1.250,5 or 1,250.5 or 1.250.000: only as a thousands mark does the first one fit.
+		const fraction = groups.includes(last) ? '' : `(?:\\${last}\\d*)`;
+		const whole = new RegExp(`^[+-]?[1-9]\\d{0,2}(?:\\${groups[0]}\\d{3})+${fraction}$`);
+		if (!whole.test(text)) return { value: null };
+		return { value: Number(text.replaceAll(groups[0], '').replace(',', '.')) };
+	}
+	const value = Number(text.replace(',', '.'));
+	if (!text || !Number.isFinite(value)) return { value: null };
+	if (!last || last === decimalMark() || !/^[+-]?[1-9]\d{0,2}[.,]\d{3}$/.test(text)) return { value };
+	const thousands = Number(text.replace(last, ''));
+	const fits = [thousands, value].filter((n) => (min === null || n >= min) && (max === null || n <= max));
+	if (fits.length === 2) return { value: null, either: [thousands, value] };
+	return { value: fits[0] ?? value };
+}
+
 /**
  * A list of numbers (or of words) in the reader's own notation.
  *
@@ -251,6 +296,35 @@ function sqlToIso(value: string): string {
 	return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(value) ? `${value.replace(' ', 'T')}Z` : value;
 }
 
+/**
+ * Sentences that stay on the screen after they are made: a notice, a refusal, an alarm.
+ *
+ * They are kept as text, so somebody who switched the language kept reading them in the old
+ * one. `keep` remembers how the text was made, and `again` makes it once more in the language
+ * of now. What was not made here, such as a name or a sentence of the engine, stays as it is.
+ */
+const KEPT = new Map<string, () => string>();
+/** Far more than one screen shows; the oldest goes first. */
+const KEEPS = 200;
+
+export function keep(make: () => string): string {
+	const text = make();
+	KEPT.delete(text);
+	KEPT.set(text, make);
+	if (KEPT.size > KEEPS) KEPT.delete(KEPT.keys().next().value!);
+	return text;
+}
+
+export function again<T extends string | null | undefined>(text: T): T {
+	return ((text && KEPT.get(text)?.()) ?? text) as T;
+}
+
+/** The request did not arrive, or its answer did not. */
+export function noAnswer(cause: unknown): string {
+	const message = cause instanceof Error ? cause.message : String(cause);
+	return keep(() => t('error.network', { message }));
+}
+
 /** The code of a refusal, for the few places that act on one instead of only saying it. */
 export function apiErrorCode(response: Response): string | null {
 	return response.headers.get('X-OpenKerf-Error');
@@ -266,7 +340,9 @@ export function translateCode(
 	sentence: string | null,
 	values?: Record<string, unknown> | null
 ): string {
-	return (code ? said(code, values ?? undefined) : null) ?? sentence ?? t('notice.failed');
+	return keep(
+		() => (code ? said(code, values ?? undefined) : null) ?? sentence ?? t('notice.failed')
+	);
 }
 
 /**
@@ -290,10 +366,17 @@ export function noteText(note: Note): string {
  * `detail`, which is English — the source language of that layer. So does a refusal whose
  * values went missing on the way: an English sentence with its number says more than one in
  * the reader's language with a hole where the number was.
+ *
+ * A fallback of our own comes as a function, `() => t('…')`: as text it would stay in the
+ * language it was made in.
  */
-export function apiError(response: Response, detail: string | null | undefined): string {
+export function apiError(
+	response: Response,
+	detail: string | (() => string) | null | undefined
+): string {
 	const code = apiErrorCode(response);
-	return (code ? said(code, brought(response)) : null) ?? detail ?? t('notice.failed');
+	const values = brought(response);
+	return keep(() => (code ? said(code, values) : null) ?? (typeof detail === 'function' ? detail() : detail) ?? t('notice.failed'));
 }
 
 /** The text of a refusal, or null when we have none or lack something it names. */

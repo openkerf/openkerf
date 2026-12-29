@@ -59,7 +59,7 @@ def test_an_import_burns_in_the_order_of_the_drawing(client):
     assert _in_drawing_order(client, set(_drawn(client)))
 
 
-@pytest.mark.parametrize("route", ["import", "duplicate", "paste"])
+@pytest.mark.parametrize("route", ["import", "duplicate", "paste", "grid"])
 def test_what_is_added_goes_behind_what_was_there(client, route):
     _import(client)
     there, layers = _drawn(client), _layers(client)
@@ -68,6 +68,9 @@ def test_what_is_added_goes_behind_what_was_there(client, route):
         _import(client)
     elif route == "duplicate":
         client.post("/api/design/elements/duplicate", json={"ids": there})
+    elif route == "grid":
+        body = {"ids": there, "columns": 2, "rows": 1}
+        assert client.post("/api/design/generate/grid", json=body).status_code == 200
     else:
         client.post("/api/design/clipboard/copy", json={"ids": there})
         client.post("/api/design/clipboard/paste", json={})

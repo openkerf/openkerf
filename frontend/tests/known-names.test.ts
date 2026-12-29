@@ -24,6 +24,8 @@ test('the layers a test grid brings along are in the language of the reader', ()
 		assert.equal(layerLabel({ label: 'Board labels', type: 'op engrave' }), 'Testraster: labels');
 		assert.equal(layerLabel({ label: 'Board code', type: 'op raster' }), 'Testraster: code');
 		assert.equal(layerLabel({ label: 'Test board cut-out', type: 'op cut' }), 'Testraster: uitsnede');
+		assert.equal(layerLabel({ label: 'Hatch', type: 'op engrave' }), 'Arcering');
+		assert.equal(layerLabel({ label: 'Wobble', type: 'op cut' }), 'Wobble');
 		for (const own of ['Board', 'board labels', 'Board labels 2', 'Mijn laag'])
 			assert.equal(layerLabel({ label: own, type: 'op cut' }), own);
 	});

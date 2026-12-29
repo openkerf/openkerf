@@ -385,6 +385,12 @@ class RuidaLink:
             return "unknown"
         return machine_state(monitor.status_word)
 
+    def wait_for_the_status(self, seconds: float) -> bool:
+        monitor = self._monitor
+        if monitor is None or not self._wanted:
+            return False
+        return monitor.wait_for_the_status(seconds)
+
     def line_in_use(self) -> str | None:
         job = self._job
         if job is not None and job.phase in _ACTIVE:

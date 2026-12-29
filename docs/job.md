@@ -42,14 +42,14 @@ ever run past the foot of the panel, it stops at the bottom edge rather than
 scrolling away. Explanations that are reasons rather than instructions wait behind
 a **Why?** fold, so they do not push the buttons down on a tablet.
 
-![The Burn tab before a burn: the material row, the line about three layers with settings that are not tested, the filled "Prepare job 1:19" with its arrow, "Show cut path", the four layers with their settings — "Fine lines" as "switched off" — the drawing preview with the sheet and work sizes, and the collapsed "Control the machine" and "Messages from the machine".](images/12-job-preflight.png)
+![The Burn tab before a burn: the material row, the line about three layers with settings that are not tested, the filled "Prepare job 2:14" with its arrow, "Show cut path", the four layers with their settings — "Fine lines" as "switched off" — the drawing preview with the sheet and work sizes, and the collapsed "Control the machine" and "Messages from the machine".](images/12-job-preflight.png)
 
 ### Time, material and zero point
 
 **How long it takes** stands on the start button, under the warnings, and nowhere
-else: "Prepare job 1:19". MeerK40t works it out by building the whole cut plan,
-and while it does that the last known time stays where it is, at the contrast it
-always has, with a small ellipsis after it: "Prepare job 1:19…". The button keeps
+else: "Prepare job 2:14". OpenKerf works it out from the lengths and areas in
+the drawing, and while it does that the last known time stays where it is, at the contrast it
+always has, with a small ellipsis after it: "Prepare job 2:14…". The button keeps
 its width through that, so nothing moves under your cursor, and a screen reader
 hears the sentence "Calculating the time…" Hiding the number made the button change
 width on every edit, and a second copy of it higher up the panel put the same
@@ -199,17 +199,17 @@ that rule as you type rather than afterwards, so what stands in the box is exact
 what will stand on the panel. Type `kastje-groot` and the box reads `KASTJEGR`;
 `my box` becomes `MYBOX`. Accented letters, punctuation and spaces do not arrive
 at all — a character that never appears is one keystroke to notice, where a name
-silently changed on the way is not. With the field empty the button is off and
-says "Type a name first".
+silently changed on the way is not. Under the field stands the rule: "At most eight letters or digits, without spaces." With the
+field empty the button is off and says "Type a name first".
 
-Press **Send** and it reads *Sending…* while it goes. When it is done a green line
+Press **Send**, or Enter in the field, and it reads *Sending…* while it goes. When it is done a green line
 appears under the field, with the name the machine confirmed rather than the one
 that was typed: "{name} is in the machine. Start it on the panel of the machine."
 That line goes as soon as the name in the field changes, because it is about one
-file under one name. Close the window with its cross or with Escape; the file
+file under one name. Close the window with **Close** or with Escape; the file
 stays where it is.
 
-![The window Send to the machine: its title across the top with a close cross at the right, under it the line "Nothing burns yet. Start the job on the panel of the machine." and under that the field labelled Name on the machine holding SHEET1 in a typewriter face, with the green Send button beside it.](images/46-job-upload.png)
+![The window Send to the machine, with a close cross at the top right. Under the title the line "Nothing burns yet. Start the job on the panel of the machine.", then the field Name on the machine holding SHEET1 and the line "At most eight letters or digits, without spaces." At the bottom right the buttons Cancel and Send.](images/46-job-upload.png)
 
 #### When it will not go
 
@@ -321,10 +321,14 @@ Three ways in, and they are the same window:
   drawing.
 - **⌥P** (Alt+P on Windows and Linux), from anywhere on the bed.
 
+The drawing takes the left of the window, with **Play** and the scrubber under it. The time,
+the distances, the order as a list and the legend stand to the right of it, so that the
+numbers and the drawing are in sight together. In a narrow window they stand under it.
+
 All three carry the same explanation: "See the order of burning and where the
 head moves without burning".
 
-![The Cut path window. On the bed, a red square with a smaller red square inside it, a second red square to its right, an engraved bar below them, dashed grey lines running from one to the next, and the numbers 1, 2, 3 and 4 — the 1 on the inner square, the 2 on the one around it. The first two are drawn in solid red, the other two faint; a filled dot sits on the left edge of square 2. Under the drawing a Play button, a scrubber at 0:38 of 1:15, the line "The replay runs 4 times faster than the machine.", and four figures: Time 1:15, Burning 1,230 mm, Moving 359.7 mm · 5%, Contours 4.](images/29-cutpath.png)
+![The Cut path window. On the left the bed: a red square with a smaller red square inside it, a second red square to its right, an engraved bar below them, dashed grey lines running from one to the next, and the numbers 1, 2, 3 and 4, with the 1 on the inner square and the 2 on the one around it. The first two are drawn in solid red, the other two faint; a filled dot sits on the left edge of square 2. Under it a Play button, a scrubber at 0:38 of 1:15 and the line "The replay runs 4 times faster than the machine." On the right Time 1:15, Burning 1,230 mm, Moving 359.7 mm · 5% and Contours 4, the closed fold with the order as a list, the two layers with their speed and power, the closed fold "How exact is this?" and the line "For this design this window says 1:15 and the start button 1:07."](images/29-cutpath.png)
 
 ### What the picture means
 
@@ -405,8 +409,8 @@ this design this window says 1:15 and the start button 1:07." Where they disagre
 badly, this one is the one to believe — and an area layer is where they disagree
 badly.
 
-This window is not free. It builds the whole cut plan, the
-same work the estimate does, and on a heavy design that is seconds.
+This window is not free. It builds the whole cut plan, which the time on the button does
+not, and on a heavy design that is seconds.
 
 One thing has not been checked against a machine, and it is worth knowing which:
 that the head really walks the contours in the order the numbers give. The order
@@ -481,6 +485,13 @@ button is: "Show outline moves the head sideways and turns the object."
 
 When the job goes out, one flash crosses the bed with the words **Job started**.
 That happens once, and only when something really starts.
+
+**A test grid starts here too.** **Go to the check** in the Test grid window opens this tab
+with the check already armed for it: "Test grid #33 is on the bed. Check it and start it
+here." When part of the grid lies outside the bed, **Start now** is off, because a grid with
+squares missing tells you nothing. Once it has burned, the tab reads "Test grid #33 is burned.
+Take a photo of it and choose the best square." with the button **Read the test grid**, which
+opens the window at the photo. A grid you stopped does not offer that.
 
 ## A series: one sheet per press
 
@@ -613,12 +624,21 @@ above.
 - **A job that ends badly says why.** A transfer that breaks off, or a line that
   goes while the machine has the job, ends the job with a sentence saying how many
   packets went and what the machine may have burned; a notification says "The job
-  did not finish".
+  did not finish". The alarm on the screen also says which stop works when OpenKerf's own
+  may not arrive: "If the head still moves, press the emergency stop on the machine."
+- **A job started on the machine's own panel** shows as **Started on the machine**, with
+  "This job was started on the panel of the machine, so OpenKerf does not know how far it is."
+  There is no percentage, and moving the head is off until the machine is done.
 
-![The Burn tab during a burn on a Ruida. The block "The job" reads "Burning" beside the job's name, a bar a little under two thirds full, "63%", "1:15 elapsed" and "~0:45 left (estimate)", then the sentence that the percentage is an estimate, a red Stop and, on the other side, Pause. The top bar reads "Busy" under the machine name with a filled red Stop; the status bar at the foot reads 63%, "~0:45 left (estimate)" and "estimate 2:00", and on the bed a ring around the head at 0,0 shows the same figure. The job is the documentation server's simulation — 75 s burned of an estimated 120 s — and not a real burn; everything drawn around it is the app's own.](images/53-job-running.png)
+![The Burn tab during a burn on a Ruida. The block "The job" reads "Burning" beside the job's name, a bar a little under two thirds full, "63%", "1:15 elapsed" and "~0:45 left (estimate)", then the sentence that the percentage is an estimate, a red Stop and, on the other side, Pause. The top bar reads "Busy" under the machine name with a filled red Stop; the status bar at the foot reads 63%, "~0:45 left (estimate)" and "total ~2:00", and on the bed a ring around the head at 0,0 shows the same figure. The job is the documentation server's simulation — 75 s burned of an estimated 120 s — and not a real burn; everything drawn around it is the app's own.](images/53-job-running.png)
 
 A second job cannot start while one is on the machine: "A job is already on this machine, so nothing was sent. Wait until it is
 done, or stop it."
+
+Right after connecting to a Ruida, a start or a move waits for the first answer from the
+machine, because a job started on its panel may be running. Without an answer in 1.5 s
+nothing goes out: "The machine has not said yet what it is doing, so nothing was sent. Wait a moment, then try again."
+**Stop** never waits.
 
 #### What Stop does on a Ruida
 
@@ -628,7 +648,7 @@ second just begun, and then the head went to 0,0. The rest of the file is not se
 **Pause** and **Resume** in the middle of a 20 × 20 mm square left no dark spot and
 no visible gap.
 
-**Stop does not stop the head on a plain move.** A move, **Show outline**, **Go to a position**
+**Stop does not stop the head on a plain move.** A move, **Show outline**, a saved position
 or **Home** that is already under way runs on to its end: a move to (200, 100) mm
 with Stop pressed 0.3 s in arrived at (200, 100) all the same. Stop does keep
 anything not yet sent from going, but for a head that is moving, the stop button on
@@ -686,8 +706,8 @@ setting up the work. It closes when a job begins and stays closed when the job e
 *not during a job* shown beside its title while work is in flight. Opening the section does
 not issue a machine command.
 
-Inside, the move pad and step size are immediately available. **Go to a position**,
-**Zero point of the work**, **Print and cut** and, where supported, speed/power
+Inside, the move pad, the step size and **Move the head to** are immediately available.
+**Saved positions**, **Zero point of the work**, **Print and cut** and, where supported, speed/power
 adjustments each have their own fold. Open the group you need. A set zero point or
 print-and-cut setup opens its group and remains identified in the summary when you
 collapse it. The Burn tab is slightly wider on desktop to give warnings and values
@@ -731,15 +751,18 @@ rotary out first, or confirm that the way is clear."
 Moving in Y is deliberately *not* refused — that turns the workpiece, which is
 awkward at worst. See [The rotary](rotary.md#what-changes-on-the-machine).
 
-**Go to a position** is for going somewhere rather than in a direction. **To the
-corner of the bed** sends the head to 0,0 of the bed. Beside it, the positions
-this machine remembers, each as a chip with its name and its coordinates — move to
-the corner of your jig once, press **Save this position**, type a name, and it is
-there next session. The × on a chip forgets it.
+**Move the head to** is for going somewhere rather than in a direction. It has two buttons
+side by side, each with its own coordinates under it, because they are two different places:
+**Corner of the bed** is 0, 0 of the bed, and **Zero point** is the zero point of your work.
+With no zero point set that button is off and *not set* stands under it.
+
+**Saved positions** holds the places this machine remembers, each as a chip with its name and
+its coordinates — move to the corner of your jig once, press **Save this position**, type a
+name, and it is there next session. The × on a chip forgets it.
 
 **Zero point of the work** is the other half of that. **Set zero point here** records
 where the head is now as 0,0 for your drawing: "What you draw at 0,0 burns here. The
-sheet moves along." When one is set, **To the zero point** goes there and **Remove zero point**
+sheet moves along." When one is set, **Zero point** under **Move the head to** goes there and **Remove zero point**
 puts it back to the machine's own zero. With none set the line reads **Off**, and the
 opened block says what that means: "The work burns where you drew it." Print and cut
 says its own **Off** the same way: "Cuts along an existing print. Select two marks that
@@ -772,10 +795,7 @@ It works in three steps.
    0.3°." It shows the movement of mark 1 rather
    than the internal offset because that is a number you can check with a ruler.
 
-![The Burn tab scrolled to the machine controls: under Zero point of the work, the block
-Print and cut with "2.5, 1.2 mm · 0.3°" on its heading, showing 2.5, 1.2 mm with "Mark 1 lies this far off. The sheet is turned 0.3°.",
-the sentence about the zero point staying out of it, and the buttons Measure mark 1
-again, Measure mark 2 again and Remove alignment.](images/34-printcut.png)
+![The Burn tab with Control the machine open. Under the closed Zero point of the work stands the block Print and cut, open, with "2.5, 1.2 mm · 0.3°" on its heading, then "Mark 1 lies this far off. The sheet is turned 0.3°.", a closed fold Why? and the buttons Measure mark 1 again, Measure mark 2 again and Remove alignment. At the top of the tab the same numbers stand beside "Print and cut".](images/34-printcut.png)
 
 While an alignment is on, the zero point stays out of it — the **Why?** under the
 measurement says so: "The job follows the marks. The zero point is not used while
@@ -872,7 +892,7 @@ warning clears by itself a few seconds later, once 1 or fewer of the last 20 go
 unanswered. Questions the controller does not acknowledge at all, as while it homes, do
 not count. See [Running in Docker](running-in-docker.md#one-program-per-controller).
 
-![The work area with the warning band in a strip of its own under the bed and its colour strip, just above the status bar, the bed having moved up to make room for it: "Another program seems to use this laser", then the count — 6 of the last 20 status questions acknowledged but not answered — with the advice to close the other program, and a line about how long the controller took to acknowledge. In the status bar, in amber, "Connected, but not alone". The lost answers come from the documentation server's emulator, which drops two of every five, as a KH-5030 did with a second program on it.](images/54-second-client.png)
+![The work area with the warning band in a strip of its own under the bed and its colour strip, just above the status bar, the bed having moved up to make room for it: "Another program seems to use this laser", then the count, 6 of the last 20 status questions without an answer, with the advice to close the other program, and a line about how long the controller took to respond. In the status bar, in amber, "Connected, but not alone". The lost answers come from the documentation server's emulator, which drops two of every five, as a KH-5030 did with a second program on it.](images/54-second-client.png)
 
 **When it goes wrong.**
 

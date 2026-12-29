@@ -505,7 +505,7 @@ class Sheets:
         self.drawing.user_operations.clear()
         source = self._file(sheet_id)
         if source.is_file():
-            self.drawing.runner.run(f'load "{source}"')
+            self.drawing.runner.load_our_own(source)
             self.drawing.out_of_the_file_node()
             self.kernel.elements.validate_ids()
             # Mark the layers of this sheet as "the user's" again. A fresh tree has well
@@ -564,9 +564,9 @@ class Sheets:
         # One piece: between the cut and the paste the shapes are on neither sheet.
         with self.document.lock:
             self.kernel.elements.set_emphasis(nodes)
-            self.drawing.runner.run("clipboard cut")
+            self.drawing.cut(nodes)
             self.activate(sheet_id)
-            self.drawing.runner.run("clipboard paste")
+            self.drawing.paste_here()
             self.kernel.elements.validate_ids()
             self.kernel.elements.signal("rebuild_tree", "all")
             self.document.touch()

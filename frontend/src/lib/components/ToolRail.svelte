@@ -107,14 +107,6 @@
 		{ id: 'measure', label: t('rail.tool.measure'), path: 'M3 15L15 3l6 6L9 21z M7 11l2 2M11 7l2 2' }
 	]);
 
-	const ICON = {
-		beeld: 'M3.5 5h17v14h-17z',
-		grid: 'M3.5 3.5h17v17h-17z M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17',
-		boeken: 'M4 5h6v14H4zM14 5h6v14h-6zM4 9h6M14 9h6',
-		// The controller's panel: a box with a screen and the list of files on it.
-		machine: 'M3.5 4.5h17v15h-17z M7 8.5h10 M7 12h10 M7 15.5h6'
-	};
-
 	// On the tablet the tool rail is not in service of designing but of setting up
 	// and starting (DESIGN-SYSTEM v3, "Three devices, three apps"). Material and
 	// test grid are core tasks there and used to sit behind a menu; circle, line and
@@ -144,6 +136,134 @@
 	/** The one hidden file field behind "Place image", on the rail and in its menu. */
 	let imageInput = $state<HTMLInputElement | null>(null);
 
+	/**
+	 * The windows this rail opens, described once: the rail shows them with their name
+	 * and what does not fit is a row in the More menu.
+	 *
+	 * A name under each, on a desk too: seven icons without a word were seven guesses, and
+	 * a tooltip answers only somebody who already points at one. The two you need beside
+	 * the machine come first, so that on a low screen it is the adders that move to More —
+	 * the same split the tablet has.
+	 */
+	type Door = {
+		id: string;
+		/** Under the icon. */
+		short: string;
+		/** In the menu, where there is room for the verb. */
+		label: string;
+		title: string;
+		off?: string;
+		run: () => void;
+		path: string;
+		/** The name takes two lines. */
+		tall?: boolean;
+	};
+	const why = (title: string, off?: string) => (off ? `${title} — ${off}` : title);
+	let doors = $derived.by<Door[]>(() => {
+		const list: Door[] = [
+			{
+				id: 'library',
+				short: t('rail.library.short'),
+				label: t('library.title'),
+				title: t('library.title'),
+				off: writeOff,
+				run: () => onOpenLibrary?.(),
+				path: 'M4 5h6v14H4zM14 5h6v14h-6zM4 9h6M14 9h6'
+			},
+			{
+				id: 'grid',
+				short: t('testgrid.title'),
+				label: t('testgrid.title'),
+				title: t('testgrid.title'),
+				off: launchOff,
+				run: () => onOpenGrid?.(),
+				path: 'M3.5 3.5h17v17h-17z M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17'
+			}
+		];
+		// What the Ruida keeps in its own memory. Only for a Ruida — no other laser has
+		// files to read — and read-only: a stored file is started on the machine's panel.
+		if (controllerShown)
+			list.push({
+				id: 'controller',
+				short: t('controller.files.short'),
+				label: t('controller.files.title'),
+				title: t('controller.files.title'),
+				off: controllerOff,
+				run: () => onOpenController?.(),
+				// The controller's panel: a box with a screen and the list of files on it.
+				path: 'M3.5 4.5h17v15h-17z M7 8.5h10 M7 12h10 M7 15.5h6',
+				tall: true
+			});
+		return [
+			...list,
+			// Placing an image adds to the design; "Open" *replaces* it.
+			{
+				id: 'place-image',
+				short: t('rail.placeImage.short'),
+				label: t('rail.placeImage'),
+				title: t('rail.placeImage'),
+				off: canEdit ? undefined : t('reason.needsToken'),
+				run: () => imageInput?.click(),
+				path: 'M4.5 5h15a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM3.5 16l4.5-4 3.5 3 4-5 5 6'
+			},
+			{
+				id: 'generators',
+				short: t('rail.generators.short'),
+				label: t('rail.generators.short'),
+				title: t('rail.generators'),
+				off: launchOff,
+				run: () => onOpenGenerators?.(),
+				path: 'M12 3l7 4v10l-7 4-7-4V7zM12 3v18M5 7l7 4 7-4'
+			},
+			{
+				id: 'clipart',
+				short: t('rail.clipart.short'),
+				label: t('clipart.title'),
+				title: t('rail.clipart'),
+				off: launchOff,
+				run: () => onOpenClipart?.(),
+				path: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L21 21M8 10.5h5M10.5 8v5'
+			},
+			// One design burned once per row of a list: a workspace you search and compare
+			// in, so a window of its own. On a touch screen this is its only door.
+			{
+				id: 'series',
+				short: t('rail.series.short'),
+				label: t('rail.series.short'),
+				title: t('rail.series'),
+				off: launchOff,
+				run: () => onOpenSeries?.(),
+				path: 'M7.5 3.5h13v6h-13zM3.5 11.5h13v9h-13zM6.5 16h7'
+			}
+		];
+	});
+
+	/**
+	 * How many of them fit, on a desk: counted with the measures of the style below, from
+	 * the height the rail really has. A button that hangs half under the status bar is a
+	 * button nobody presses.
+	 */
+	const TOOL = 40;
+	const GAP = 4;
+	const DOOR = 46;
+	const TALL = 58;
+	let height = $state(0);
+	let fitting = $derived.by(() => {
+		if (compact) return controllerShown ? 3 : 2;
+		if (!height) return doors.length;
+		// The rail's own padding, the modes, and the rule above the windows.
+		let left = height - 16 - (TOOLS.length * (TOOL + GAP) - GAP) - 9;
+		const heights = doors.map((door) => (door.tall ? TALL : DOOR) + GAP);
+		if (heights.reduce((sum, one) => sum + one, 0) <= left) return doors.length;
+		left -= DOOR + GAP;
+		let n = 0;
+		while (n < heights.length && heights[n] <= left) left -= heights[n++];
+		return Math.max(1, n);
+	});
+	let shownDoors = $derived(doors.slice(0, fitting));
+	let hiddenDoors = $derived(doors.slice(fitting));
+	let hasMore = $derived(compact || hiddenDoors.length > 0);
+
 	let visible = $derived(compact ? TOOLS.filter((t) => CORE.includes(t.id)) : TOOLS);
 	let hidden = $derived(compact ? TOOLS.filter((t) => !CORE.includes(t.id)) : []);
 
@@ -154,12 +274,13 @@
 	 */
 	let more = $state<{ x: number; y: number } | null>(null);
 	$effect(() => {
-		if (!compact) more = null;
+		if (!hasMore) more = null;
 	});
 
 	let moreMenu = $derived.by<MenuList>(() => {
-		const groups: MenuList = [
-			{
+		const groups: MenuList = [];
+		if (hidden.length)
+			groups.push({
 				title: t('rail.group.tools'),
 				items: hidden.map((item) => ({
 					id: `tool-${item.id}`,
@@ -169,26 +290,18 @@
 					off: toolOff(item),
 					run: () => (tool = item.id)
 				}))
-			},
-			{
+			});
+		if (hiddenDoors.length)
+			groups.push({
 				title: t('rail.group.add'),
-				items: [
-					{
-						id: 'place-image',
-						label: t('rail.placeImage'),
-						off: canEdit ? undefined : t('reason.needsToken'),
-						run: () => imageInput?.click()
-					},
-					{ id: 'generators', label: t('rail.generators.short'), explain: t('rail.generators'), off: launchOff, run: () => onOpenGenerators?.() },
-					{ id: 'clipart', label: t('clipart.title'), explain: t('rail.clipart'), off: launchOff, run: () => onOpenClipart?.() },
-					// Series has to be here as well, and not only in the wide rail: on a
-					// tablet the canvas menu is the only other door to it, and there is no
-					// long press on the canvas — so without this row the window has no door
-					// at all on a touch screen, while all four of its neighbours have one.
-					{ id: 'series', label: t('rail.series.short'), explain: t('rail.series'), off: launchOff, run: () => onOpenSeries?.() }
-				]
-			}
-		];
+				items: hiddenDoors.map((door) => ({
+					id: door.id,
+					label: door.label,
+					explain: door.title,
+					off: door.off,
+					run: door.run
+				}))
+			});
 		// Below 880px the whole project menu; between that and 1200 only the two rows
 		// that work on the sheet, because the project button in the bar has the rest.
 		const fileRows = projectInRail
@@ -212,7 +325,7 @@
 	}
 </script>
 
-<nav class="rail" class:compact aria-label={t('rail.aria')}>
+<nav class="rail" class:compact bind:clientHeight={height} aria-label={t('rail.aria')}>
 	<!-- The modes: what the next click on the bed does. One of them is always chosen. -->
 	<div class="group modes" role="group" aria-label={t('rail.group.tools')}>
 		{#each visible as item (item.id)}
@@ -234,28 +347,27 @@
 
 	<!-- The windows: places you open, not modes you are in. Below a rule and at the foot
 	     of the rail, so the column reads as two kinds of thing and not as fifteen of one.
-	     On a tablet the two tasks beside the machine are here directly; the rest of the
-	     modes, the adders and the files are behind More. -->
+	     What does not fit, and on a tablet the rest of the modes and the files, is behind
+	     More. -->
 	<div class="group windows" role="group" aria-label={t('rail.group.windows')}>
 		<hr />
-		{#if compact}
-			<button class="tool" title={writeOff ? `${t('library.title')} — ${writeOff}` : t('library.title')} disabled={Boolean(writeOff)} onclick={() => onOpenLibrary?.()}>
-				<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={ICON.boeken} /></svg>
-				<span class="name">{t('rail.library.short')}</span>
-			</button>
-			<button class="tool" title={launchOff ? `${t('testgrid.title')} — ${launchOff}` : t('testgrid.title')} disabled={Boolean(launchOff)} onclick={() => onOpenGrid?.()}>
-				<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={ICON.grid} /></svg>
-				<span class="name">{t('testgrid.title')}</span>
-			</button>
-			{#if controllerShown}
-				<button class="tool" title={controllerOff ? `${t('controller.files.title')} — ${controllerOff}` : t('controller.files.title')} disabled={Boolean(controllerOff)} onclick={() => onOpenController?.()}>
-					<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={ICON.machine} /></svg>
-					<span class="name">{t('controller.files.short')}</span>
-				</button>
-			{/if}
-			<hr />
+		{#each shownDoors as door (door.id)}
 			<button
-				class="tool"
+				class="tool door"
+				class:tall={door.tall}
+				aria-label={door.label}
+				title={why(door.title, door.off)}
+				disabled={Boolean(door.off)}
+				onclick={door.run}
+			>
+				<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={door.path} /></svg>
+				<span class="name">{door.short}</span>
+			</button>
+		{/each}
+		{#if hasMore}
+			{#if compact}<hr />{/if}
+			<button
+				class="tool door"
 				class:on={more !== null}
 				aria-expanded={more !== null}
 				aria-haspopup="menu"
@@ -266,44 +378,6 @@
 				<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor" /><circle cx="12" cy="12" r="1.6" fill="currentColor" /><circle cx="19" cy="12" r="1.6" fill="currentColor" /></svg>
 				<span class="name">{t('rail.more')}</span>
 			</button>
-		{:else}
-			<!-- Placing an image adds to the design; "Open" *replaces* it. -->
-			<button class="tool" title={canEdit ? t('rail.placeImage') : t('rail.needsToken', { label: t('rail.placeImage') })} disabled={!canEdit} onclick={() => imageInput?.click()}>
-				<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="1"/><path d="M3.5 16l4.5-4 3.5 3 4-5 5 6"/></svg>
-			</button>
-			<!-- Tools start on the left; a tool that can only be found on the right is
-			     found by nobody. -->
-			<button class="tool" title={launchOff ? `${t('rail.generators')} — ${launchOff}` : t('rail.generators')} disabled={Boolean(launchOff)} onclick={() => onOpenGenerators?.()}>
-				<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 4v10l-7 4-7-4V7z"/><path d="M12 3v18M5 7l7 4 7-4"/></svg>
-			</button>
-			<button class="tool" title={launchOff ? `${t('rail.clipart')} — ${launchOff}` : t('rail.clipart')} disabled={Boolean(launchOff)} onclick={() => onOpenClipart?.()}>
-				<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M8 10.5h5M10.5 8v5"/></svg>
-			</button>
-			<!-- One design burned once per row of a list: a workspace you search and
-			     compare in, so a window of its own — like the four beside it. No shortcut:
-			     none of those four has one either, and keys are scarce. -->
-			<button class="tool" title={launchOff ? `${t('rail.series')} — ${launchOff}` : t('rail.series')} disabled={Boolean(launchOff)} onclick={() => onOpenSeries?.()}>
-				<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 3.5h13v6h-13z"/><path d="M3.5 11.5h13v9h-13z"/><path d="M6.5 16h7"/></svg>
-			</button>
-			<button class="tool" title={launchOff ? `${t('testgrid.title')} — ${launchOff}` : t('testgrid.title')} disabled={Boolean(launchOff)} onclick={() => onOpenGrid?.()}>
-				<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={ICON.grid} /></svg>
-			</button>
-			<!-- The shared catalogue used to have a button of its own here, the fifteenth on
-			     this rail and the same size and weight as Rectangle. A rail is where the
-			     modes live — what the next click on the bed does — plus the workspaces you
-			     design in; a catalogue you consult once per machine is neither. It is now a
-			     card at the top of the material library, one button along. -->
-			<button class="tool" title={writeOff ? `${t('library.title')} — ${writeOff}` : t('library.title')} disabled={Boolean(writeOff)} onclick={() => onOpenLibrary?.()}>
-				<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={ICON.boeken} /></svg>
-			</button>
-			<!-- What the Ruida keeps in its own memory: a window you look in, beside the
-			     library and the test grid. Only for a Ruida — no other laser has files to
-			     read — and read-only: a stored file is started on the machine's panel. -->
-			{#if controllerShown}
-				<button class="tool" title={controllerOff ? `${t('controller.files.title')} — ${controllerOff}` : t('controller.files.title')} disabled={Boolean(controllerOff)} onclick={() => onOpenController?.()}>
-					<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={ICON.machine} /></svg>
-				</button>
-			{/if}
 		{/if}
 	</div>
 
@@ -354,11 +428,22 @@
 	}
 	/* With a glove on you do not hit the middle. 4px between two 44px targets makes
 	   the neighbour as likely as the target; DESIGN-SYSTEM demands 12. Tablet only:
-	   on the desktop there are fifteen of them in the same column. */
-	/* The width itself lives in tokens.css (--rail-width, 84px below 1200): the
-	   camera bar in +page.svelte reckons with it too. */
+	   on the desktop there are sixteen of them in the same column. */
+	/* The width itself lives in tokens.css (--rail-width): the camera bar in +page.svelte
+	   and the alarm reckon with it too. */
 	.rail.compact .group {
 		gap: var(--space-3);
+	}
+	/* The windows carry their name at every width. The heights are the ones the script
+	   counts with (`DOOR`, `TALL`). */
+	.tool.door {
+		flex-direction: column;
+		gap: 2px;
+		width: 76px;
+		height: 46px;
+	}
+	.tool.door.tall {
+		height: 58px;
 	}
 	.rail.compact .tool {
 		flex-direction: column;
@@ -417,11 +502,8 @@
 		opacity: 0;
 		pointer-events: none;
 	}
-	.rail.compact hr {
-		width: 56px;
-	}
 	hr {
-		width: 28px;
+		width: 56px;
 		border: none;
 		border-top: 1px solid var(--line);
 		margin: 0;

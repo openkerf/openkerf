@@ -4,6 +4,7 @@
 		formatDuration,
 		machineConnection,
 		formatMm,
+		panelJob,
 		pastEstimate,
 		progressFromEstimate,
 		remainingSeconds,
@@ -119,7 +120,7 @@
 	);
 </script>
 
-<ConnectionCard burns={Boolean(job?.running)} />
+<ConnectionCard burns={Boolean(job?.running) || panelJob(device, job) === 'burning'} />
 
 <!-- Gap E2. The socket is back, the bar is green again, but it is a different
      engine from the one this page knows: the element tree on the other side is
@@ -211,7 +212,7 @@
 		{:else if job}
 			{t('status.estimated', { total: formatDuration(total) })}
 		{:else}
-			{t('status.noJob')}
+			{panelJob(device, job) ? t('status.panelJob') : t('status.noJob')}
 		{/if}
 	</span>
 	<span class="sep" aria-hidden="true"></span>

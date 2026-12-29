@@ -2861,3 +2861,27 @@ def test_a_board_read_back_from_the_database_can_be_previewed_again(client):
     assert typo.status_code == 409
     assert typo.headers["X-OpenKerf-Error"] == "library.grid.unknownField"
     assert "cutout" in typo.json()["detail"]
+
+
+def test_a_dutch_board_has_the_decimal_mark_the_screen_has():
+    """
+    The form beside it says 12,5 mm/s in Dutch, and somebody compares the two by eye. The
+    layer's name is data and keeps the point.
+    """
+    from openkerf_api.testgrid import board_words, caption_lines, show
+
+    assert show("speed", 12.5, board_words("nl")["mark"]) == "12,5 mm/s"
+    assert show("speed", 12.5, board_words("en")["mark"]) == "12.5 mm/s"
+    assert show("speed", 12.5) == "12.5 mm/s"
+    assert show("interval", 0.05, ",") == "0,05mm"
+    fields = {
+        "thickness_mm": 2.5,
+        "operation": "snijden",
+        "row_axis": "speed",
+        "column_axis": "interval",
+        "power_min": 37.5,
+    }
+    dutch = " ".join(caption_lines({**fields, "language": "nl"}))
+    assert "2,5 mm" in dutch and "37,5%" in dutch
+    english = " ".join(caption_lines({**fields, "language": "en"}))
+    assert "2.5 mm" in english and "37.5%" in english

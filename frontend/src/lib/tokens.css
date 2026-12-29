@@ -216,7 +216,10 @@
 	/* The band under the top bar. Its own height, like the two above it, because it is
 	   a frame band and not a card: what it holds is one row of small buttons. */
 	--actionbar-height: 38px;
-	--rail-width: 56px;
+	/* The windows on the rail carry their name under the icon, at every width: 76px of
+	   button and its margin. It lives here and not in ToolRail, because the camera bar in
+	   +page.svelte and the alarm reckon with it too. */
+	--rail-width: 84px;
 	/* The drag corners on a grid photo. Big enough for a finger, and half of it shifts
 	   them back so that they sit on their point. */
 	--grip: 44px;
@@ -374,10 +377,11 @@ input[type='radio'] {
 	-webkit-appearance: none;
 	display: inline-grid;
 	place-content: center;
-	inline-size: 18px;
-	block-size: 18px;
+	/* 24 to press and 18 in the layout: the box you see stays 16. */
+	inline-size: 24px;
+	block-size: 24px;
 	flex: none;
-	margin: 0;
+	margin: -3px;
 	padding: 0;
 	background: none;
 	border: none;
@@ -539,11 +543,6 @@ input[type='radio']:focus-visible::before {
 		--text-sm: 15px;
 		--text-md: 18px;
 		--text-lg: 24px;
-		/* v3.2: on a touch screen hover does not exist, so the tooltip does not exist, so
-		   the rail icons get a word below them. That does not fit in 56px. The number lives
-		   here and not in ToolRail, because the camera bar in +page.svelte reckons with it
-		   too — two components that need the same measure, so one source. */
-		--rail-width: 84px;
 	}
 }
 

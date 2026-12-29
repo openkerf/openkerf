@@ -20,6 +20,7 @@ box makes a category.
 from __future__ import annotations
 
 import math
+from contextlib import nullcontext
 
 from .edits import DesignError, _finite, _positive, find_nodes
 from .refusals import fault, field_label, note
@@ -134,7 +135,9 @@ class Generators:
                 code="gen.badGap",
             )
 
-        with self._selection(ids) as chosen, self.elements.undoscope("Grid repeat"):
+        with self._selection(ids) as chosen, self.elements.undoscope(
+            "Grid repeat"
+        ), self._copying(chosen):
             if follow_list:
                 # Before anything is copied. Refusing afterwards would leave the copies
                 # standing while the answer says nothing happened.
@@ -263,7 +266,9 @@ class Generators:
         command = f"radial {count} {radius:.4f}mm {start}deg {end}deg"
         if not rotate:
             command += " --unrotated"
-        with self._selection(ids), self.elements.undoscope("Radial repeat"):
+        with self._selection(ids) as nodes, self.elements.undoscope(
+            "Radial repeat"
+        ), self._copying(nodes):
             self.runner.run(command)
         return self._added("radial", count)
 
@@ -1606,6 +1611,9 @@ class Generators:
             yield nodes
 
         return scope()
+
+    def _copying(self, nodes):
+        return nullcontext() if self.drawing is None else self.drawing.copying(nodes)
 
     def _added(self, generator: str, expected: int) -> dict:
         self.elements.validate_ids()

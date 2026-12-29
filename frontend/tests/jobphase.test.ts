@@ -23,6 +23,7 @@ import {
 	jobPhase,
 	jobStatusLabel,
 	mayLeaveWorkArea,
+	panelJob,
 	phaseBody,
 	phaseTitle,
 	transportAllowed
@@ -296,4 +297,23 @@ test('every control that moves the head goes grey on that one rule', () => {
 		assert.match(button, /disabled=\{movingOff/, button);
 		assert.match(button, /title=\{movingBlocked/, button);
 	}
+});
+
+test('a job started at the machine itself counts as a job, and travelling does not', () => {
+	// A Ruida's status word says "busy" for both, so the interface had one word for the
+	// two: the move buttons stayed live over a burning machine while the API refused, and
+	// Stop's tooltip said that no job was running.
+	const at = (activity: string | null) => ({ laser_status: 'idle', activity }) as never;
+	assert.equal(panelJob(at('running'), null), 'burning');
+	assert.equal(jobPhase(at('running'), null, true), 'burning');
+	assert.equal(jobPhase(at('paused'), null, false), 'paused');
+	assert.equal(headIsHeld(at('running'), null), true);
+	for (const activity of ['idle', 'moving', null]) {
+		assert.equal(panelJob(at(activity), null), null, `${activity} is not a job`);
+		assert.equal(jobPhase(at(activity), null, false), 'ready');
+		assert.equal(headIsHeld(at(activity), null), false);
+	}
+	// With a job of ours, that job says it.
+	assert.equal(panelJob(at('running'), job()), null);
+	assert.equal(jobPhase(at('running'), job(), false), 'queued');
 });

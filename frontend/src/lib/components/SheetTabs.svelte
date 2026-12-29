@@ -3,7 +3,7 @@
 	import NumberField from './NumberField.svelte';
 	import Icon from './Icon.svelte';
 	import Why from './Why.svelte';
-	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { again, i18n, t } from '$lib/i18n/index.svelte';
 	import type { SheetStore } from '$lib/sheets.svelte';
 	import type { LibraryStore } from '$lib/library.svelte';
 
@@ -151,7 +151,7 @@
 	{/if}
 
 	{#if sheets.error}
-		<span class="refusal">{sheets.error}</span>
+		<span class="refusal">{again(sheets.error)}</span>
 	{/if}
 </div>
 
@@ -166,28 +166,24 @@
 				onchange={(e) => sheets.update(sheet.id, { name: e.currentTarget.value })}
 			/>
 		</label>
-		<label class="field-label">
-			<span>{t('gen.width')}</span>
-			<input
-				class="mono"
-				type="number"
-				step="10"
-				min="5"
-				value={sheet.width_mm}
-				onchange={(e) => sheets.update(sheet.id, { width_mm: Number(e.currentTarget.value) })}
+		<div class="three">
+			<NumberField
+				label={t('gen.width')}
+				unit="mm"
+				step={10}
+				min={5}
+				value={String(sheet.width_mm)}
+				onchange={(v) => sheets.update(sheet.id, { width_mm: Number(v) })}
 			/>
-		</label>
-		<label class="field-label">
-			<span>{t('gen.height')}</span>
-			<input
-				class="mono"
-				type="number"
-				step="10"
-				min="5"
-				value={sheet.height_mm}
-				onchange={(e) => sheets.update(sheet.id, { height_mm: Number(e.currentTarget.value) })}
+			<NumberField
+				label={t('gen.height')}
+				unit="mm"
+				step={10}
+				min={5}
+				value={String(sheet.height_mm)}
+				onchange={(v) => sheets.update(sheet.id, { height_mm: Number(v) })}
 			/>
-		</label>
+		</div>
 		<!--
 			What a plate larger than the bed costs in room.
 
@@ -281,7 +277,6 @@
 	   aria-pressed. */
 	.sheet {
 		flex: none;
-		align-items: baseline;
 		gap: var(--space-2);
 	}
 	.sheet[aria-pressed='true'] {
@@ -291,7 +286,7 @@
 	   secondary, but it has to stay readable. */
 	.sheet .size { color: var(--text-2); }
 	/* Reachable with a finger, gloved as well. */
-	.sheet.add { align-items: center; min-width: max(32px, var(--target-min)); justify-content: center; }
+	.sheet.add { min-width: max(32px, var(--target-min)); justify-content: center; }
 	.refusal { margin: 0; }
 	.editor {
 		flex: none;
@@ -314,7 +309,6 @@
 	.editor .label-section { margin-top: var(--space-2); }
 	.editor .three { display: flex; gap: var(--space-2); }
 	.editor input[type='text'] { width: 9em; }
-	.editor input[type='number'] { width: 5em; }
 	/* The question belongs below the button that asks it, not in a dialog in the
 	   middle of the screen: you keep looking at the same strip. Tinted as the danger
 	   it asks about, not striped. */

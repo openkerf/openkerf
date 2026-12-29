@@ -144,6 +144,7 @@ export const en = {
 	'transport.stop.onMachine': 'Stop on the machine',
 	'transport.stop.now': 'Stop the job right away ({key})',
 	'transport.stop.armed': 'No job is running now ({key})',
+	'transport.stop.unknown': 'OpenKerf has no job running now ({key})',
 	'transport.noServer': 'No connection to OpenKerf, so this button does nothing now',
 	'transport.noServer.stop': 'Use the emergency stop on the machine; this button cannot stop it',
 	'transport.noServer.pause': 'You can only pause on the machine itself now',
@@ -164,9 +165,11 @@ export const en = {
 	'rail.tool.text': 'Text',
 	'rail.tool.measure': 'Measure',
 	'rail.placeImage': 'Place image',
+	'rail.placeImage.short': 'Image',
 	'rail.generators': 'Generators: repeats, boxes, codes and more',
 	'rail.generators.short': 'Generators',
 	'rail.clipart': 'Search clipart in public collections',
+	'rail.clipart.short': 'Clipart',
 	'rail.series': 'Series: one design with different text on each copy',
 	'rail.series.short': 'Series',
 	'rail.library.short': 'Material',
@@ -184,6 +187,7 @@ export const en = {
 	'status.mouse': 'mouse',
 	'status.lastSeen': 'last seen',
 	'status.noJob': 'no job',
+	'status.panelJob': 'job started on the machine',
 	'status.remaining': '{remaining} left',
 	'status.total': 'total {total}',
 	'status.estimated': '~{total} estimated',
@@ -266,6 +270,20 @@ export const en = {
 	'job.phase.paused.body': 'The head stands still. Resume to go on where it stopped.',
 	'job.phase.done.title': 'Done',
 	'job.phase.done.body': 'The work is finished. It stays in the queue until you clear it.',
+	'job.fromPanel': 'Started on the machine',
+	'job.fromPanel.body':
+		'This job was started on the panel of the machine, so OpenKerf does not know how far it is.',
+	'job.grid.check': 'Test grid {name} is on the bed. Check it and start it here.',
+	'job.grid.others': {
+		one: 'There is one other shape on the bed, and it burns too.',
+		other: 'There are {n} other shapes on the bed, and they burn too.'
+	},
+	'job.grid.only': 'Leave the others out',
+	'job.grid.leftOut': 'The other layers are switched off.',
+	'job.grid.putBack': 'Switch them on',
+	'job.grid.off': 'Part of the test grid lies outside the bed',
+	'job.grid.burned': 'Test grid {name} is burned. Take a photo of it and choose the best square.',
+	'job.grid.read': 'Read the test grid',
 
 	// ── Action bar ─────────────────────────────────────────────────────────────
 	'bar.aria': 'Edit',
@@ -316,21 +334,14 @@ export const en = {
 	'action.offset': 'Offset…',
 	'action.simplify': 'Simplify',
 	// Locking: the shapes you must not touch are the ones you touch by accident.
-	'action.duplicates': 'Remove duplicates…',
-	'duplicates.title': 'Shapes on top of each other',
+	'action.duplicates': 'Remove duplicates',
 	'duplicates.none': 'No shapes lie on top of each other.',
-	'duplicates.found': {
-		one: 'One shape lies on top of another. If you remove it, the oldest one stays.',
-		other: '{n} shapes lie on top of another one, in one place. If you remove them, the oldest one stays.'
-	},
-	'duplicates.foundSpread':
-		'{n} shapes lie on top of another one, in {stacks} places. The oldest one stays in each place.',
+	'duplicates.locked': 'The shapes on top of each other are locked, so they stay.',
 	'duplicates.why': 'A duplicate burns the same line twice.',
 	'duplicates.skipped': {
 		one: 'One shape was not compared, because an image or a group has no outline.',
 		other: '{n} shapes were not compared, because images and groups have no outline.'
 	},
-	'duplicates.remove': 'Remove {n}',
 	'notice.duplicates.removed': {
 		one: '1 duplicate removed.',
 		other: '{n} duplicates removed.'
@@ -388,19 +399,7 @@ export const en = {
 'stencil.wide': 'The bridge is wider than the gap, so it will look like a solid block.',
 	'stencil.bridge': 'Bridge width',
 	'stencil.per': 'Bridges per island',
-	// The button repeats what you asked for, the way the corners and the offset buttons do,
-	// in the idiom the bridges row already uses: "(4 × 2 mm)".
-	// Without a report there is no count to name, and "(0 × 3 mm)" on a button that is
-	// switched off reads as a promise of nothing. The plain wording stands until the
-	// measurement comes back.
-	'stencil.apply.plain': {
-		one: 'Add bridges',
-		other: 'Bridge {n} shapes'
-	},
-	'stencil.apply': {
-		one: 'Add bridges ({bridges} × {mm} mm)',
-		other: 'Bridge {n} shapes ({bridges} × {mm} mm)'
-	},
+	'stencil.fillIn': 'Enter a bridge width and at least 1 bridge',
 	'action.stencil': 'Make a stencil…',
 	'explain.stencil': 'Keeps loose parts in the sheet, such as inside an O',
 	'explain.library': 'Speed and power per material and thickness, for your own laser',
@@ -450,6 +449,7 @@ export const en = {
 	'reason.stillReading': 'OpenKerf is still reading the photo',
 	'reason.notLoaded': 'Nothing has been read yet',
 	'reason.pickShape': 'Select a shape first',
+	'reason.pickText': 'Select a text first',
 	'reason.needsTwo': 'Select at least two shapes',
 	'reason.needsThree': 'Select at least three shapes',
 	'reason.notInGroup': 'The selection is not in a group',
@@ -473,10 +473,10 @@ export const en = {
 	'explain.mirrorV': 'Top becomes bottom. Click again to undo it.',
 	'explain.combine': 'Makes one path out of the separate shapes',
 	'explain.nest': 'Puts the shapes close together to save material',
-	'explain.hatch': 'Fills the shape with lines. From an area layer: 20 mm/s, 100%.',
-	'explain.wobble': 'Makes the line curl. From an area layer: 20 mm/s, 100%.',
+	'explain.hatch': 'Fills the shape with lines, in a layer of their own.',
+	'explain.wobble': 'Makes the line curl and moves it to its own layer.',
 	'explain.offset': 'Draws a new outline around or inside the shape',
-	'explain.corners': 'Round or chamfer the corners, with a preview',
+	'explain.corners': 'Round or chamfer the corners, with the result on the bed',
 	'explain.bridges': 'Leaves small gaps in the cut, so the part stays in place',
 	'explain.bridgesOff': 'The cut closes again and the part comes loose',
 	'explain.fill': 'An area layer then burns the whole area, not only the outline',
@@ -518,6 +518,10 @@ export const en = {
 
 	// ── Shared wording ────────────────────────────────────────────────────────
 	'common.cancel': 'Cancel',
+	'common.apply': 'Apply',
+	// A shape that an adjustment in the panel leaves alone, and why.
+	'page.leftOut': '{name}: {reason}',
+	'page.working': 'Working out the result…',
 	'common.dismiss': 'Close message',
 	'common.done': 'Done',
 	'common.save': 'Save',
@@ -530,6 +534,11 @@ export const en = {
 	// The − and + of a number field, named after the field itself.
 	'field.decrease': 'Decrease {label}',
 	'field.increase': 'Increase {label}',
+	'field.unclear': 'This can be {one} or {other}. Type one of the two.',
+	'field.tooHigh': 'This can be {max} at most.',
+	'field.tooLow': 'This has to be at least {min}.',
+	'field.whole': 'Type a whole number.',
+	'field.first': 'Correct the marked value first',
 
 
 	// ── Window titles ─────────────────────────────────────────────────────────
@@ -537,6 +546,8 @@ export const en = {
 	'sheetMaterial.title': 'Material of this sheet',
 	'library.title': 'Material library',
 	'testgrid.title': 'Test grid',
+	'testgrid.views': 'What do you want to do?',
+	'testgrid.read': 'Read a burned test grid',
 	'series.title': 'Series',
 
 	// ── Panel tabs ─────────────────────────────────────────────────────────────
@@ -704,14 +715,15 @@ export const en = {
 	// screen comes to be nobody's.
 	'job.seriesLeft':
 		'This time is for the sheet on the bed. The {burns} still to go take about {time} together.',
-	'job.toOrigin': 'To the corner of the bed',
-	'job.toPoint': 'Go to a position',
+	'job.toOrigin': 'Corner of the bed',
+	'job.headTo': 'Move the head to',
+	'job.toPoint': 'Saved positions',
 	'job.keep': 'Save',
 	'job.unlock': 'Release motors',
 	'job.lock': 'Hold motors',
 	'job.lock.why': 'Locks the motors again, so the head stays where it is',
 	'job.unlock.why': 'Releases the motors, so you can push the head by hand',
-	'job.toZero': 'To the zero point',
+	'job.toZero': 'Zero point',
 	'job.clearZero': 'Remove zero point',
 	'job.material': 'Material',
 	'job.frame': 'Show outline',
@@ -722,6 +734,7 @@ export const en = {
 	'job.upload': 'Send to the machine',
 	'job.upload.why': 'Nothing burns yet. Start the job on the panel of the machine.',
 	'job.upload.name': 'Name on the machine',
+	'job.upload.limit': 'At most eight letters or digits, without spaces.',
 	'job.upload.send': 'Send',
 	'job.upload.sending': 'Sending…',
 	'job.upload.done': '{name} is in the machine. Start it on the panel of the machine.',
@@ -796,6 +809,8 @@ export const en = {
 	'job.keepSpot.title': 'Save {x}, {y} mm under a name',
 	'job.origin.setTitle': 'Sets the zero point at the head: {x}, {y} mm',
 	'job.origin.goTitle': 'Move the head to the zero point',
+	'job.toZero.none': 'No zero point is set',
+	'job.toZero.off': 'not set',
 	'job.adjust.asDesigned': 'same as the layer',
 	'job.adjust.more': 'More {what}',
 	'job.adjust.less': 'Less {what}',
@@ -1077,6 +1092,8 @@ export const en = {
 	// "Apply to", the Layer submenu, the palette's tooltip and the chip's title. Two
 	// layers called "Engrave" are told apart by that number and by nothing else.
 	'layer.named': 'Layer {n} · {label}',
+	'layer.hatch': 'Hatch',
+	'layer.wobble': 'Wobble',
 	'layer.grid.labels': 'Test grid labels',
 	'layer.grid.code': 'Test grid code',
 	'layer.grid.cutout': 'Test grid cut-out',
@@ -1186,6 +1203,7 @@ export const en = {
 	'notify.job.failedBody': '{name} stopped before it was done.',
 	'notify.job.failedAdvice':
 		'Look at the material before you burn again: part of the job may already be on it.',
+	'notify.job.failedStop': 'If the head still moves, press the emergency stop on the machine.',
 	'notify.lost.title': 'Connection lost during a job',
 	'notify.lost.body':
 		'The machine is probably still burning. You can only stop it on the machine itself now.',
@@ -1284,6 +1302,11 @@ export const en = {
 	'library.search': 'Search by material, thickness or kind',
 	'library.searchAria': 'Search the library',
 	'library.newMaterial': 'New material',
+	'library.newSetting': 'New setting',
+	'library.back': 'Back to the library',
+	'library.use': 'Use for “{layer}”',
+	'library.use.pick': 'Choose a setting first',
+	'library.use.otherKind': 'This setting is for another kind of layer',
 	'library.onlyMaterial': 'Only settings for {material}',
 	'library.onlyMaterial.why': 'This is the material of this sheet.',
 	'library.onlyMachine': 'Only settings for {machine}',
@@ -1294,7 +1317,8 @@ export const en = {
 	'library.welcome.body':
 		'Keep the speed and power that work for each material and thickness. Next time you pick them with one tap.',
 	'library.welcome.first': 'Add your first material',
-	'library.welcome.presetariat': 'Or press “Show starting values” above: settings that other people share.',
+	'library.welcome.presetariat':
+		'Or look under “More” for starting values: settings that other people share.',
 	'library.nothingFound': 'Nothing found for “{query}”',
 	'library.nothingFound.body':
 		'The library has {materials}. Search for the name only: “birch” finds more than “birch 3mm cut”.',
@@ -1314,10 +1338,11 @@ export const en = {
 	'library.manual': 'Enter a setting yourself',
 	'library.material': 'Material',
 	'library.pickMaterialOption': 'Choose a material',
-	'library.filteredMaterial': 'Material in the filter',
 	'library.operation': 'Kind of layer',
 	'library.manual.note': 'Values you enter yourself are not measured. The setting shows that.',
 	'library.manual.needsNumbers': 'Enter a speed and a power first',
+	'library.manual.speed': 'Enter a speed above 0 mm/s',
+	'library.manual.power': 'Enter a power above 0 and up to 100%',
 	'library.profiles': 'Machine profiles ({n})',
 	'library.profiles.why': 'A setting is only right on the laser it was made on. That is why each setting belongs to a machine profile.',
 	// Two states, not one. A machine that is not here may come back when you plug it in;
@@ -1352,7 +1377,6 @@ export const en = {
 	'library.photo.circled': 'The test grid, with row {row}, column {column} circled',
 	'library.photo.title': 'Photo of the test grid these settings come from',
 	'library.apply.title': 'Use this speed and power for layer {n}',
-	'library.apply.mismatch': 'This setting is for: {operation}. Layer {n} is another kind.',
 	'library.more.aria': 'More for this setting',
 	'library.more.title': 'More. You can also right-click the row.',
 	'library.drop.ask': 'Remove {thickness}{operation} of {material}?',
@@ -1552,8 +1576,10 @@ export const en = {
 		'Is engraved on the test grid, with the material, thickness and date after it.',
 	'grid.preview': 'Preview of the test grid',
 	'grid.preview.lastValid': 'Below you see the last test grid that was possible.',
-	'grid.preview.overlap':
-		'This lies on top of test grid #{id}, which is still on the sheet. Move the {anchor}.',
+	'grid.over': 'This lies on top of other work on the sheet, and both would burn.',
+	'grid.over.move': 'Find a free spot',
+	'grid.over.full': 'There is no free spot of this size on the sheet.',
+	'grid.over.moved': 'It goes on a free spot, beside the other work.',
 	'grid.anchor.centreWord': 'centre',
 	'grid.anchor.startWord': 'start point',
 	'grid.cells': '{n} squares',
@@ -1583,14 +1609,15 @@ export const en = {
 		other: 'Suggested range, based on {n} settings in your library.'
 	},
 	'grid.suggested.none': 'There are no settings for this yet, so the range is wide.',
-	'grid.done.title': 'Test grid #{id} is on the bed',
-	'grid.done.body': '{cells} squares, as one group. After burning, come back for step 3.',
-	'grid.done.safety': 'Close the lid, switch the extraction on and show the outline first.',
+	'grid.done.title': 'Test grid {name} is on the bed',
+	'grid.done.body': '{cells} squares, as one group. This is what comes next:',
+	'grid.next.material': 'Put the material in the machine.',
+	'grid.next.outline': 'Show the outline, to see where the test grid lands.',
+	'grid.next.check': 'Go through the check on the Burn tab and start there.',
+	'grid.next.photo': 'Come back here with a photo when it is burned.',
+	'grid.toCheck': 'Go to the check',
 	'grid.frameRunning': 'Showing outline…',
-	'grid.starting': 'Starting…',
 	'grid.frameDone': 'The head is tracing the outline. Is your sheet in the right place?',
-	'grid.startDone': 'The job is in the queue. Stay with the machine until it is done.',
-	'grid.watchOut': 'Note: {what}',
 	'grid.suggestRange': 'Suggest range',
 	'grid.another': 'Set up another one',
 	'grid.draw': 'Draw test grid',
@@ -1611,10 +1638,6 @@ export const en = {
 	'grid.block.outsideBed': {
 		one: 'One shape lies outside the bed. Set Start X or Start Y higher and draw the test grid again.',
 		other: '{n} shapes lie outside the bed. Set Start X or Start Y higher and draw the test grid again.'
-	},
-	'grid.watch.outsideSheet': {
-		one: 'One shape lies outside the sheet. There is no material there.',
-		other: '{n} shapes lie outside the sheet. There is no material there.'
 	},
 	'grid.steps': 'Steps for the test grid',
 	'grid.step.setUp': 'Set up',
@@ -1816,6 +1839,9 @@ export const en = {
 		one: ', taken out of 1 assignment',
 		other: ', taken out of {n} assignments'
 	},
+	'notice.effect.hatch': 'The hatch is in its own layer “{layer}”: {speed} mm/s, {power}%.',
+	'notice.effect.wobble':
+		'The wobble is in its own layer “{layer}” and replaces the outline: {speed} mm/s, {power}%.',
 	'notice.prune.done': {
 		one: '1 empty layer removed.',
 		other: '{n} empty layers removed.'
@@ -1845,6 +1871,7 @@ export const en = {
 	'model.m2nano': 'The usual controller of a K40: small and mostly green',
 	'model.m3nano': 'A newer controller for the K40, mostly purple',
 	'model.moshi': 'Red controller with two large black heat sinks, from around 2013',
+	'model.dummy': 'Practice machine without a laser',
 	'setup.catalogue.filtered': 'You only see models of the kind you chose.',
 	'setup.catalogue.showAllLink': 'Show all',
 	'setup.catalogue.unsure': 'Not sure of the brand? Choose the kind that matches your controller.',
@@ -2034,6 +2061,7 @@ export const en = {
 		one: 'The one material in the library has no setting for it.',
 		other: 'None of the {n} materials in the library has a setting for it.'
 	},
+	'starter.has.all': 'Every material in the library has a setting for it.',
 	'starter.has.some': {
 		one: 'One of the {known} materials in the library has a setting for it.',
 		other: '{n} of the {known} materials in the library have a setting for it.'
@@ -2223,7 +2251,8 @@ export const en = {
 	'connection.connecting': 'connecting…',
 
 	// ── Test-grid result ──────────────────────────────────────────────────────────
-	'result.title': 'Steps 3 and 4: photo and setting',
+	'result.title': 'A test grid that is burned',
+	'result.orList': 'Or choose it from the list',
 	'result.cell': 'Row {row}, column {column}: {values}',
 	'result.pickGrid': 'Choose a test grid',
 	'result.pickGrid.option': 'Choose a test grid…',
@@ -2241,8 +2270,9 @@ export const en = {
 	'result.read.failed': 'Reading this photo failed.',
 	'result.read.orPick': 'Choose the test grid from the list instead.',
 	'result.sift': 'Search by name, material or thickness',
+	'result.sift.short': 'Name, material, thickness',
 	'result.sift.none': 'No test grid matches {what}.',
-	'result.noGrids': 'No test grids yet. Draw and burn one above, then take its photo here.',
+	'result.noGrids': 'There are no test grids yet. Make one first, then take its photo here.',
 	'result.saved': {
 		one: '1 setting saved with {material}, in the material library.',
 		other: '{n} settings saved with {material}, in the material library.'
@@ -2283,7 +2313,6 @@ export const en = {
 	'sheetMat.add': 'Add',
 	'sheetMat.notListed': 'Add another material',
 	'sheetMat.thickness': 'Thickness in millimetres',
-	'sheetMat.other': 'other',
 	'sheetMat.otherAria': 'Another thickness in millimetres',
 	'sheetMat.noMaterial':
 		'Without a material the library shows everything, and OpenKerf cannot check whether settings fit this sheet.',
@@ -2325,6 +2354,7 @@ export const en = {
 	'font.label.current': 'Font ({n} available), now {current}',
 	'font.search': 'Search fonts…',
 	'font.listAria': 'Font',
+	'font.now': 'Font: {name}',
 	'font.default': 'Default',
 	'font.sample': 'Handmade 123',
 	'font.more': '{n} more. Type to search.',
@@ -2362,23 +2392,30 @@ export const en = {
 	'corners.chamferWarning':
 		'The shape becomes a path: you can then no longer change width and height separately. You can undo this.',
 	'corners.roundKeeps': 'It stays a rectangle, so you can change the radius later.',
-	'corners.doRound': 'Round corners',
-	'corners.doChamfer': 'Chamfer corners',
-	'corners.shapes': {
-		one: '1 shape',
-		other: '{n} shapes'
+	'corners.fillIn': 'Enter a size above 0 mm',
+	'corners.left': 'Not changed, because the sides are not straight or are too short: {shapes}.',
+	// What the bed shows as a picture, in words: the line above the buttons of the page.
+	'corners.result.round': {
+		one: '{n} shape gets round corners of {mm} mm.',
+		other: '{n} shapes get round corners of {mm} mm.'
 	},
-	'corners.button': '{shapes}: {what}',
-	'corners.buttonSize': '{shapes}: {what}, {size} mm',
+	'corners.result.chamfer': {
+		one: '{n} shape gets chamfered corners of {mm} mm.',
+		other: '{n} shapes get chamfered corners of {mm} mm.'
+	},
 	'offset.title': 'Offset',
 	'offset.distance': 'Distance',
-	'offset.outward': 'outward',
-	'offset.inward': 'inward',
-	'offset.reading': '{mm} mm {direction}',
-	'offset.fillIn': 'Enter a distance. A negative one goes inward.',
-	'offset.explain': 'A new path appears beside the shape. The shape itself stays.',
-	'offset.make': 'Make offset',
-	'offset.button': '{shapes}: {mm} mm {direction}',
+	'offset.result.outside': {
+		one: 'A new path, {mm} mm outside the shape.',
+		other: 'New paths, {mm} mm outside the {n} shapes.'
+	},
+	'offset.result.inside': {
+		one: 'A new path, {mm} mm inside the shape.',
+		other: 'New paths, {mm} mm inside the {n} shapes.'
+	},
+	'offset.fillIn': 'Enter a distance other than 0 mm',
+	'offset.explain': 'A negative distance goes inward. The shape itself stays.',
+	'offset.noLayer': 'The new path burns once you put it in a layer.',
 
 	// ── Leftovers found by looking ────────────────────────────────────────────────
 	'alarm.seen': 'Seen',
@@ -2392,7 +2429,9 @@ export const en = {
 	'sheets.addSheet': 'Add a sheet',
 	'sheets.unnamed': 'Sheet {n}',
 	'text.height': 'Height (mm)',
-	'text.update': 'Update',
+	'text.fillHeight': 'Enter a height above 0 mm',
+	'text.fillSpacing': 'Enter a letter spacing above 0',
+	'text.result': '“{text}” comes at X {x} and Y {y} mm.',
 	'text.place': 'Place',
 	'text.title': 'Place text',
 	'text.label': 'Text',
@@ -2703,6 +2742,10 @@ export const en = {
 	'api.draw.noFonts': 'OpenKerf cannot draw text on this computer: the support for fonts is missing.',
 	'api.draw.noLayer': 'OpenKerf could not make a layer. Try again.',
 	'api.draw.noOffset': 'No outline is left at this distance. Try a smaller one.',
+	'api.draw.groupSplitsEffect':
+		'One of these shapes shares a hatch or wobble with a shape that is not selected. Select that one too, then group them.',
+	'api.draw.offsetFailed':
+		'This outline cannot be drawn accurately at this distance. Try another distance.',
 	'api.draw.notALine': 'This shape is not a line.',
 	'api.draw.notInGroup': 'These shapes are not in a group.',
 	'api.draw.notText': 'This shape is not a text you can edit.',
@@ -2781,6 +2824,10 @@ export const en = {
 	'api.layer.overscanRange': 'Overscan has to be between 0 and 50 mm.',
 	'api.layer.noneToRemove': 'There are no layers to remove.',
 	'api.layer.gone': 'This layer is no longer there. Choose another one.',
+	'api.effect.already': 'A shape can have one hatch or wobble, and this one has one already. Remove that layer first, then try again.',
+	'api.effect.noOutline': 'A hatch or wobble needs a shape with an outline. Leave photos and points out of the selection.',
+	'api.layer.effectNeedsLines': 'This layer burns a hatch or wobble, and only Cut and Line engrave can do that. Choose one of those two.',
+	'api.layer.sharedEffect': 'This shape shares a hatch or wobble with other shapes in this layer. Select those as well, then try again.',
 	// The refusals around starting points. Only the ones whose sentence carries no
 	// number measured per call: "{machine} already has 3 settings of its own" keeps its
 	// English, because the numbers do not travel in a header and a translated sentence
@@ -2978,6 +3025,7 @@ export const en = {
 	// is already in front of the reader, and the remedy is the same everywhere.
 	'api.machine.movingWhileBurning': 'A job is running, and moving the head now would ruin it. Stop the job first.',
 	'api.machine.motorsWhileBurning': 'A job is running, and releasing the motors now would ruin it. Stop the job first.',
+	'api.machine.noStatusYet': 'The machine has not said yet what it is doing, so nothing was sent. Wait a moment, then try again.',
 	'api.machine.sendingAFile': 'A file is on its way to the machine, and this would end up in the middle of it. Wait until the file is there.',
 	// Burning on a Ruida (phase 5): `CommandRunner.start_job` hands the RD file to our own
 	// line. A job still on it is refused before the build; `{detail}` in the second is
