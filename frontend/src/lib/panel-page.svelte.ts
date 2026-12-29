@@ -6,7 +6,14 @@
  */
 import { untrack } from 'svelte';
 
-export type PageId = 'corners' | 'offset' | 'stencil' | 'text' | 'material' | 'notifications';
+export type PageId =
+	| 'corners'
+	| 'offset'
+	| 'stencil'
+	| 'text'
+	| 'material'
+	| 'sheet'
+	| 'notifications';
 
 /** A shape as the edit would leave it. `id` is the shape it replaces, `null` one beside it. */
 export type PictureShape = { id: string | null; path: string; x_mm: number; y_mm: number };

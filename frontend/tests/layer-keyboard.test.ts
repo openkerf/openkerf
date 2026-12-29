@@ -423,7 +423,7 @@ test('what a screen reader hears: the question, the cells, the move and the orde
 		await page.locator('.gridrow [data-col="name"]').click();
 		const cells = await page.$$eval('.cellgrid input', (all) => all.map((c) => c.getAttribute('aria-label')));
 		assert.equal(new Set(cells).size, 4);
-		assert.equal(cells[0], 'Row 1, column 1: 8 mm/s, 40 %');
+		assert.equal(cells[0], 'Row 1, column 1: 8 mm/s, 40%');
 	} finally {
 		await close();
 		await fetch(`${BASE}/api/library/testgrids/${grid.id}`, { method: 'DELETE' });

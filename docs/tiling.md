@@ -50,8 +50,8 @@ is genuinely cut in half and burned as two halves that meet.
 
 The overlap is 25 mm, the margin kept free along the bed edges 10 mm, and a mark 8 mm
 across. Those are the values a sheet starts with, and all three are on the sheet
-itself: click the sheet tab under the top bar a second time and the sheet editor
-opens, with **Larger than the bed** under the width and the height — *Margin (mm)*,
+itself: click the tab of the sheet you are on and **Sheet settings** opens in the panel,
+with **Larger than the bed** under the size and the material — *Margin (mm)*,
 *Overlap (mm)*, *Mark (mm)*. They belong to that one sheet, like its size and its
 material.
 

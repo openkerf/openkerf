@@ -889,6 +889,27 @@ if (wanted('21')) {
 	await scene('21-sheets.png', '/?tab=design', { selector: '.sheets', pad: 120 });
 }
 
+/** The settings of a sheet, in the panel. The material is made for the picture and goes
+ *  again; the sheet gets its own back. */
+if (wanted('56')) {
+	await seed();
+	const material = await api('POST', '/api/library/materials', { name: 'Poplar plywood', category: 'wood' });
+	const answer = await api('GET', '/api/sheets');
+	const sheet = answer.sheets.find((s) => s.active) ?? answer.sheets[0];
+	const on = (material_id, thickness_mm) =>
+		api('PATCH', `/api/sheets/${sheet.id}`, { material_id, thickness_mm });
+	await on(material?.id, 3);
+	try {
+		await scene('56-sheet-settings.png', '/?tab=design', {}, async (page) => {
+			await page.locator('.sheet[aria-pressed="true"]').click();
+			await page.locator('.page .material').waitFor({ timeout: 5000 });
+		});
+	} finally {
+		await on(null, null);
+		if (material?.id) await api('DELETE', `/api/library/materials/${material.id}`);
+	}
+}
+
 // ═══════════════════════════════════════════════════════ 4. states of their own
 
 /**

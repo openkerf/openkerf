@@ -191,12 +191,12 @@ adds another.
 
 ![The sheet bar above the bed with three tabs — "Sheet 1 500×300", "Lid 300×200" and "Offcut 180×120" — and a plus button.](images/21-sheets.png)
 
-Clicking the tab you are already on opens its fields: **Name**, **Width** and
-**Height**, in millimetres, plus a row showing the material. Set the width and height to the
+Clicking the tab you are already on opens **Sheet settings** in the panel on the right:
+**Name**, **Width** and **Height**, in millimetres, and the material. Set the width and height to the
 piece of material actually lying on the bed, not to the bed — that is what the
 shapes-outside-the-sheet warnings are measured against.
 
-Sheets in full — the editor, moving work between them, what happens when you
+Sheets in full — their settings, moving work between them, what happens when you
 remove one — are in [The bed](canvas.md#sheets).
 
 The material is chosen once, in the top bar. The chip beside the machine name
@@ -338,9 +338,8 @@ above engraving, the panel says "Cutting comes before engraving." and puts it ri
 with one press.
 
 The quickest way to put shapes in a layer is the colour strip along the bottom of
-the bed. With nothing selected it reads "Colour for new work" and "Click a
-colour for what you draw next". With a selection it becomes "Selection to layer"
-and "Click a colour to move these 4 shapes to that layer".
+the bed. With nothing selected it reads "Colour for new work": a click there is the
+colour of what you draw next. With a selection it becomes "Selection to layer" and "Click a colour to move these 4 shapes to that layer".
 
 If you do not know what speed and power your material wants, do not guess: the
 wizard's own advice is "Unsure? Burn a test grid first." A layer

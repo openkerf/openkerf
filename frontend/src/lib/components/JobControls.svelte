@@ -1975,10 +1975,12 @@
 		vertical-align: baseline;
 	}
 	.swatch.numbered {
+		display: inline-grid;
+		place-items: center;
+		flex: none;
 		width: 16px;
 		height: 16px;
-		line-height: 16px;
-		text-align: center;
+		line-height: 1;
 		font-size: var(--text-xs);
 		font-variant-numeric: tabular-nums;
 		border-radius: var(--radius-sharp);

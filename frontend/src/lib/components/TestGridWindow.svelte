@@ -165,6 +165,7 @@
 		border: 1px solid var(--line);
 		font-family: var(--font-mono);
 		font-size: var(--text-xs);
+		line-height: 1;
 	}
 	/* Where you are is a state, not an action: ink, so the window's one teal button is
 	   its main one. */
@@ -173,5 +174,7 @@
 		background: var(--text-1);
 		border-color: var(--text-1);
 		color: var(--surface-1);
+		/* Plex Mono has no heavier one, and the browser smears its own. */
+		font-weight: 500;
 	}
 </style>

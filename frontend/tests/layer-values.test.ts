@@ -305,14 +305,14 @@ test('a tested setting that was edited is called tested nowhere, and the Job tab
 	};
 	try {
 		const before = await look();
-		assert.match(before.line, /^Tested on this material: 8 mm\/s, 40 %/);
+		assert.match(before.line, /^Tested on this material: 8 mm\/s, 40%/);
 		assert.equal(before.badge, 'Tested');
 		assert.equal(before.job, 'tested');
 		assert.match(before.risk, /3 layers have settings that are not tested/);
 
 		await send('PATCH', `/api/library/presets/${preset.id}`, { speed_mm_s: 40 });
 		const after = await look();
-		assert.match(after.line, /^Your setting for this material: 40 mm\/s, 40 %/);
+		assert.match(after.line, /^Your setting for this material: 40 mm\/s, 40%/);
 		assert.equal(after.badge, 'Changed since the test');
 		assert.equal(after.job, 'changed since the test');
 		assert.match(after.risk, /4 layers have settings that are not tested/);
@@ -368,7 +368,7 @@ test('Use brings the line spacing along, and the line says so', async (t) => {
 	const { page, close } = await open(browser, DESK, 'en');
 	try {
 		await choose(page, ids[1]);
-		assert.equal(await known(page), 'Tested on this material: 8 mm/s, 40 %, 254 dpi Use');
+		assert.equal(await known(page), 'Tested on this material: 8 mm/s, 40%, 254 dpi Use');
 		await page.locator('.layer-editor .known .link').click();
 		await page.locator('.layer-editor .known .used').waitFor({ timeout: 5000 });
 		assert.equal((await layerOf(ids[1]))?.dpi, 254);
@@ -494,7 +494,7 @@ test('a change is sent while the page is still waiting for the design', async (t
 		await until('a read that hangs', async () => asked > 0);
 		await put(page, 'power', '55');
 		await page.keyboard.press('Enter');
-		await until('55 %', async () => (await layerOf(ids[3]))?.power === 550);
+		await until('55%', async () => (await layerOf(ids[3]))?.power === 550);
 		await put(page, 'label', 'Rim');
 		await page.keyboard.press('Enter');
 		await until('the name', async () => (await layerOf(ids[3]))?.label === 'Rim');

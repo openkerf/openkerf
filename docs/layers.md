@@ -133,7 +133,7 @@ the shape on the bed and the number in the list here.
 
 ## Speed, power and passes
 
-![The Layers tab with the last layer, "Outline", chosen. In the edit area its number and name, "3 shapes" and the ⋯, the four kinds Cut, Lines, Area and Dots with Cut chosen, and the fields Speed, Power and Passes. Under them: "Your setting for this material: 14 mm/s, 60 %" with "Use".](images/10-layer-detail.png)
+![The Layers tab with the last layer, "Outline", chosen. In the edit area its number and name, "3 shapes" and the ⋯, the four kinds Cut, Lines, Area and Dots with Cut chosen, and the fields Speed, Power and Passes. Under them: "Your setting for this material: 14 mm/s, 60%" with "Use".](images/10-layer-detail.png)
 
 The three fields stand in the edit area: **Speed** in mm/s, **Power** as a
 percentage up to 100, **Passes** as a whole number from 1. Type, and press Enter or

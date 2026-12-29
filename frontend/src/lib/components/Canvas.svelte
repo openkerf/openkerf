@@ -24,6 +24,7 @@
 		type SnapGuide
 	} from '$lib/snapping';
 	import { penPath, penPreview, HANDLE_THRESHOLD_PX, type PenPoint } from '$lib/pen';
+	import { placeNumbers } from '$lib/layer-numbers';
 	import { bandMode, bandSelection, boxOf, pickAt, type Selectable } from '$lib/selecting';
 
 	let {
@@ -1561,12 +1562,20 @@
 				id: element.id,
 				number,
 				colour: streek.color,
-				x: x0,
-				y: y0,
+				box: [x0, y0, x1, y1] as [number, number, number, number],
 				dim: streek.dimmed
 			});
 		}
-		return labels;
+		return placeNumbers(labels, {
+			px: mmPerPx,
+			size: labelSize,
+			bed,
+			// The arrows, the X and the Y of the zero point, and the ring of a head that is there.
+			taken: [
+				[-10, -10, 27, 10],
+				[-10, 10, 11, 24]
+			].map((box) => box.map((v) => v * mmPerPx) as [number, number, number, number])
+		});
 	});
 
 	// ── Vastklikken ────────────────────────────────────────────────────────────
@@ -1744,7 +1753,7 @@
 		{
 			items: [25, 50, 100, 200, 400].map((value) => ({
 				id: `z-${value}`,
-				label: `${value} %`,
+				label: `${value}%`,
 				on: procent === value,
 				run: () => naarProcent(value)
 			}))
@@ -1992,8 +2001,10 @@
 				<!-- An empty bed is a blank page: without text nobody knows where to start.
 				     Catches no pointer, because you have to be able to draw through it. -->
 				<div class="blank">
-					<h2>{t('canvas.empty.title')}</h2>
-					<p>{t('canvas.empty.body')}</p>
+					<div class="words">
+						<h2>{t('canvas.empty.title')}</h2>
+						<p>{t('canvas.empty.body')}</p>
+					</div>
 					<!-- The two ways in without drawing. Buttons and not a sentence about a menu:
 					     which menu holds them differs per screen width. -->
 					<div class="ways" class:drawing={!selectTool}>
@@ -2449,8 +2460,8 @@
 						<text
 							style="font-size: {labelSize}px; fill: {label.colour}; fill-opacity: {label.dim ? 0.5 : 1}"
 							class="layer-number mono"
-							x={label.x + 2 * mmPerPx}
-							y={label.y - 3 * mmPerPx}
+							x={label.x}
+							y={label.y}
 						>{label.number}</text>
 					{/each}
 
@@ -3163,6 +3174,8 @@
 </div>
 
 <style>
+	/* As high as the strip it stands for, or the bed moves with every change of tab. */
+	.drawing-colours > summary { min-height: max(26px, var(--target-min)); }
 	.drawing-colours { background: var(--surface-1); border-top: 1px solid var(--line); padding: var(--space-2) var(--space-3); }
 	/* As long as space is held the cursor says what a click does now. Without that
 	   difference the canvas looks broken: you click and no frame appears. */
@@ -3327,7 +3340,18 @@
 		pointer-events: none;
 		user-select: none;
 	}
+	/* The grid is not a ground to read on: the words have a piece of bed without it. */
+	.blank .words {
+		display: grid;
+		justify-items: center;
+		gap: var(--space-2);
+		padding: var(--space-3) var(--space-4);
+		border-radius: var(--radius-card);
+		background: var(--bed);
+		box-shadow: 0 0 16px 8px var(--bed);
+	}
 	.blank h2 {
+		margin: 0;
 		font-size: var(--text-lg);
 		font-weight: 600;
 		letter-spacing: -0.01em;
@@ -3348,6 +3372,7 @@
 	   not only out of reach: a button that does not answer is worse than none. */
 	.blank .ways.drawing { visibility: hidden; }
 	.blank p {
+		margin: 0;
 		max-width: 34ch;
 		font-size: var(--text-sm);
 		line-height: 1.45;

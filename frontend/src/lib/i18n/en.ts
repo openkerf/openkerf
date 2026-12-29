@@ -423,7 +423,7 @@ export const en = {
 	'action.zoomAll': 'Show everything',
 	'action.zoomSelection': 'Show the selection',
 	'action.zoomBed': 'Show the whole bed',
-	'action.zoomHundred': '100 % (actual size)',
+	'action.zoomHundred': '100% (actual size)',
 	'action.snap': 'Snap',
 	'action.layerNumbers': 'Show layer numbers',
 	'action.rescue': 'Move design to bed',
@@ -523,7 +523,6 @@ export const en = {
 	'page.leftOut': '{name}: {reason}',
 	'page.working': 'Working out the result…',
 	'common.dismiss': 'Close message',
-	'common.done': 'Done',
 	'common.save': 'Save',
 	'common.remove': 'Remove',
 	'common.close': 'Close',
@@ -662,7 +661,6 @@ export const en = {
 	'palette.nothingRemembered': 'nothing used yet',
 	'palette.clickHintOne': 'Click a colour to move this shape to that layer',
 	'palette.clickHintMany': 'Click a colour to move these {n} shapes to that layer',
-	'palette.clickHintNew': 'Click a colour for what you draw next',
 	'palette.inUse': 'in use',
 	'palette.newWork': 'new work',
 
@@ -1048,7 +1046,7 @@ export const en = {
 	'panel.row.passes': '{kind}, {n}×',
 	'panel.row.passesHidden': '{kind}, {n}×, hidden',
 	'panel.row.speed': 'Speed of {label}: {value} mm/s',
-	'panel.row.power': 'Power of {label}: {value} %',
+	'panel.row.power': 'Power of {label}: {value}%',
 	'panel.row.passesOf': 'Passes of {label}: {value}',
 	'panel.row.holdsAll': 'Holds the selection',
 	'panel.row.holdsSome': 'Holds part of the selection',
@@ -1058,8 +1056,8 @@ export const en = {
 		one: '1 shape stayed where it was, because this layer cannot burn it.',
 		other: '{n} shapes stayed where they were, because this layer cannot burn them.'
 	},
-	'panel.known.values': '{speed} mm/s, {power} %',
-	'panel.known.valuesPasses': '{speed} mm/s, {power} %, {passes}×',
+	'panel.known.values': '{speed} mm/s, {power}%',
+	'panel.known.valuesPasses': '{speed} mm/s, {power}%, {passes}×',
 	'panel.known.valuesDpi': '{values}, {n} dpi',
 	'panel.known.tested': 'Tested on this material: {values}',
 	'panel.known.own': 'Your setting for this material: {values}',
@@ -1160,7 +1158,7 @@ export const en = {
 		other: '{n} squares'
 	},
 	'panel.grid.someCells': '{on} of {n} squares',
-	'panel.grid.cellSaid': 'Row {row}, column {column}: {speed} mm/s, {power} %',
+	'panel.grid.cellSaid': 'Row {row}, column {column}: {speed} mm/s, {power}%',
 	'panel.grid.remove': 'Remove test grid',
 	'panel.addLayer': 'Add layer',
 	'panel.moved.rotated': 'rotated to {angle}°',
@@ -2334,6 +2332,8 @@ export const en = {
 		other: '{n} shapes'
 	},
 	'sheets.materialNotFilled': 'not entered',
+	'sheets.settings': 'Sheet settings',
+	'sheets.settings.open': 'Click again for the settings of this sheet.',
 	'sheets.tiling.head': 'Larger than the bed',
 	'sheets.tiling.why':
 		'A sheet larger than the bed is burned in tiles. The tiles overlap, and marks in the overlap line them up. These values decide how much room that takes.',

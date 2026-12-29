@@ -332,7 +332,10 @@ a workshop PC often has no network.
 - **Label** (600, 12px, 0.06em, UPPERCASE, Muted Ink): section headings such as "LAYERS"
   (`.label-section`). Labels are for sections, not for controls.
 - **Value** (Mono 400, 14px, tabular figures): every number, unit and coordinate. The
-  `.mono` class does this, and number inputs get it automatically.
+  `.mono` class does this, and number inputs get it automatically. Never heavier than 500:
+  Mono has no 600, and the browser smears one of its own.
+- **Unit:** a space before it that does not break (3 mm, 12 mm/s), none before % and ×. In a
+  column of values (the library) the number is Mono and its unit 12px Sans in Muted Ink.
 
 The scale runs 12 / 14 / 16 / 18 / 24px. Below 1200px it moves one step up (13 / 15 / 18 /
 24), with the same steps assigned differently. 12px is by far the most used size; the app
@@ -481,6 +484,7 @@ There is one definition (`.btn`), and `tests/one-button.test.ts` refuses a secon
   outline at 1px offset, a teal border and a Panel White well.
 - **Invalid / Disabled:** `aria-invalid` turns the border Stop Red; disabled turns the
   text Muted Ink.
+- **Choice list:** the same well with our own 16px chevron, 8px from the right edge.
 - **Number field:** a stepper, − [value] + in one well, with hairlines between the parts,
   the value centred in Mono, and the stepper buttons at least 32px square with the Hover
   Veil. The compact form puts a one-letter Mono label beside it and the unit inside it.
@@ -492,6 +496,9 @@ filled with Coolant Teal, weight 500, not outlined, so nothing moves when it cha
 can be seen from a metre away. A disabled chosen segment keeps a Muted Ink fill.
 
 ### Chips and badges
+- **Line:** the text of a control has a line of whole pixels, `--line-control` (20px) and
+  `--line-control-small` (16px), and a bar draws its rule inside itself
+  (`inset 0 -1px 0`), so the text stands in the middle to a quarter of a pixel.
 - **Chip:** a small choice switched on and off. A 26px Hairline pill on Panel White with
   12px Ink text; on, it takes the accent tint and accent edge while the letter stays Ink.
 - **Badge:** a word that reports a state. A Raised Grey pill with 12px/500 Muted Ink; the
@@ -523,7 +530,7 @@ size.
   on hover; disabled, Muted Ink without underline.
 
 ### Navigation
-- **Tabs:** the right panel's tabs share the width equally, 36px high (44px touch), weight
+- **Tabs:** the right panel's tabs share the width equally, 38px high like the action bar beside them (44px touch), weight
   500 Muted Ink; the current tab is Ink with a solid 2px Coolant Teal underline sitting on
   the row's hairline, inset 16px from the tab's edges. Focus ring sits inside.
 - **Tool rail:** 40px items at 6px corners in Muted Ink; hover Raised Grey with Ink. The
@@ -568,7 +575,7 @@ Place for a new text).
   selection. Another tab, another tool or the back arrow closes it as well, and none of them
   applies.
 - Closing goes back to the tab it was opened from.
-- What takes effect at once (material, notifications) has no footer, only the way back.
+- What takes effect at once (material, sheet settings, notifications) has no footer, only the way back.
 - One page at a time. The values you typed are there again when it opens again.
 
 ### Picture on the bed (signature)
