@@ -123,7 +123,7 @@ def test_focus_is_only_offered_when_the_device_knows_it(motion):
     assert "focus" in caps
     # The test device does not know it, so it is not offered either.
     if not caps["focus"]:
-        with pytest.raises(DesignError, match="focusz"):
+        with pytest.raises(DesignError, match="cannot do this"):
             motion.focus(2)
 
 

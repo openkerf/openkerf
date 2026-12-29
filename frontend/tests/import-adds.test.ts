@@ -123,7 +123,7 @@ test('what came in is selected, so it can be dragged into place', async (t) => {
 		return marks.length;
 	});
 	const text = await page.evaluate(() => document.body.innerText);
-	assert.match(text, /imported and selected/i, `no word about what came in:\n${text.slice(0, 300)}`);
+	assert.match(text, /added and selected/i, `no word about what came in:\n${text.slice(0, 300)}`);
 	assert.ok(chosen <= 1 || chosen === 1, `selection covers ${chosen} shapes`);
 });
 

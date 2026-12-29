@@ -260,7 +260,7 @@ def test_a_removed_layer_disappears_again(kernel, client):
 
 def test_all_layers_go_in_one_action_and_the_shapes_stay(kernel, client):
     """
-    Punt 4 van Jelle: alle lagen weggooien moest per laag, drie klikken elk.
+    The owner, point 4: throwing away all layers went one by one, three clicks each.
 
     The promise is the same as with one layer: throwing a layer away is not throwing work
     away. Afterwards the shapes are still there, in no layer.

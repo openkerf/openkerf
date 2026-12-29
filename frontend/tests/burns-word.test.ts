@@ -177,7 +177,7 @@ for (const width of [1440, 1024]) {
 		const head = await header(scene.rectInOff, width);
 		assert.match(
 			head.text,
-			/does not burn/,
+			/switched off/,
 			`the selection card said "${head.text}" and not the Layers row's own word`
 		);
 		assert.ok(head.chipWidth > 0, `the layer chip is ${head.chipWidth} px wide`);
@@ -191,7 +191,7 @@ for (const width of [1440, 1024]) {
 			`the chips beside a long name are ${head.chipsWidth} px wide`
 		);
 		assert.ok(head.chipWidth > 0, `the layer chip is ${head.chipWidth} px wide`);
-		assert.match(head.text, /does not burn/, `the card said "${head.text}"`);
+		assert.match(head.text, /switched off/, `the card said "${head.text}"`);
 		// And the chip itself is whole, not clipped to make room for the word.
 		assert.match(
 			head.headText,
@@ -222,7 +222,7 @@ test('the pre-flight names the switched-off layer, in the same word', async (t) 
 		}));
 		const row = seen.rows.find((r) => r.includes(scene.offLabel));
 		assert.ok(row, `the table has no row for "${scene.offLabel}": ${JSON.stringify(seen.rows)}`);
-		assert.match(row!, /does not burn/, `the row read "${row}"`);
+		assert.match(row!, /switched off/, `the row read "${row}"`);
 		const off = seen.notices.find((n) => n.includes(scene.offLabel));
 		assert.ok(
 			off,

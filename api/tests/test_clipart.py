@@ -151,9 +151,10 @@ def test_a_source_that_answers_nonsense_says_so_plainly(kernel):
 
     shop = Clipart(kernel, Drawing(kernel), fetch=fetch)
 
-    assert shop.search("heart", sources=["wikimedia", "openclipart"])[
-        "unavailable"
-    ] == {"openclipart": "gave an unexpected answer"}
+    unavailable = shop.search("heart", sources=["wikimedia", "openclipart"])["unavailable"]
+    assert {source: said["code"] for source, said in unavailable.items()} == {
+        "openclipart": "clipart.sourceOdd"
+    }
 
 
 def test_the_licence_travels_along(shop):
@@ -179,7 +180,8 @@ def test_a_source_that_is_down_does_not_hold_up_the_rest(kernel):
     found = shop.search("heart", sources=["wikimedia", "openclipart"])
 
     assert [r["source"] for r in found["results"]] == ["Wikimedia Commons"]
-    assert found["unavailable"] == {"openclipart": "did not answer in time"}
+    assert found["unavailable"]["openclipart"]["text"] == "Openclipart did not answer in time."
+    assert list(found["unavailable"]) == ["openclipart"]
 
 
 def test_both_down_is_reported_not_pretended_empty(kernel):
@@ -238,8 +240,8 @@ def test_what_a_laser_cannot_do_is_reported(inserter):
     """
     result = inserter.insert("https://upload.wikimedia.org/mess.svg")
 
-    assert any("gradients" in note for note in result["notes"])
-    assert any("text" in note for note in result["notes"])
+    assert any("gradients" in note["text"] for note in result["notes"])
+    assert any("text in this drawing" in note["text"] for note in result["notes"])
 
 
 def test_a_random_address_is_not_fetched(inserter):
@@ -294,7 +296,7 @@ def test_a_very_busy_drawing_is_flagged(kernel):
 
     result = shop.insert("https://upload.wikimedia.org/busy.svg")
 
-    assert any("loose paths" in note for note in result["notes"])
+    assert any("separate paths" in note["text"] for note in result["notes"])
 
 
 def watcher(kernel):

@@ -17,6 +17,7 @@ import time
 
 from .commands import CommandRunner
 from .link import is_ruida, links_for
+from .refusals import Refusal, fault, note
 
 # Settings a first-time setup actually needs. Everything else stays available
 # through the full sheet listing, but the wizard leads with these.
@@ -120,19 +121,8 @@ def _coerce(value, value_type):
     return str(value)
 
 
-class MachineError(RuntimeError):
-    """
-    A refusal the user can act on, in the user's own terms.
-
-    `code` is optional and exists for one reason: the interface can then say it in
-    the reader's language. The message is English — the source language of this
-    layer — and is what a client without a catalogue shows: curl, a script, a log.
-    A raise without a code is one whose message only a developer reads.
-    """
-
-    def __init__(self, message: str, code: str | None = None):
-        super().__init__(message)
-        self.code = code
+class MachineError(Refusal):
+    """A refusal the user can act on. See `refusals.Refusal` for the code and the values."""
 
 
 class MachineManager:
@@ -253,7 +243,10 @@ class MachineManager:
         for device in self.kernel.services("device"):
             if device.path == path:
                 return device
-        raise MachineError(f"Unknown machine: {path}")
+        raise MachineError(
+            "That machine is no longer there. Choose another one.",
+            code="machine.unknown",
+        )
 
     def create(self, info_key: str, label: str | None = None) -> dict:
         """
@@ -267,7 +260,11 @@ class MachineManager:
         """
         known = {entry["key"] for family in self.catalog() for entry in family["machines"]}
         if info_key not in known:
-            raise MachineError(f"Unknown kind of machine: {info_key}")
+            raise MachineError(
+                "This kind of machine is not known in this version of OpenKerf. Choose "
+                "another one from the list.",
+                code="machine.unknownKind",
+            )
 
         before = {device.path for device in self.kernel.services("device")}
         self.runner.run(f"device add {info_key}")
@@ -277,7 +274,7 @@ class MachineManager:
             if device.path not in before
         ]
         if not created:
-            raise MachineError("The engine created no machine.")
+            raise fault("The engine created no machine.")
 
         device = created[0]
         if label:
@@ -364,7 +361,11 @@ class MachineManager:
         device = self._find(path)
         if self.kernel.device is device:
             # Destroying the active service leaves the kernel without a device.
-            raise MachineError("The active machine cannot be removed.")
+            raise MachineError(
+                "This is the active machine, so it cannot be removed. Make another "
+                "machine active first.",
+                code="machine.removeActive",
+            )
         # Its line goes with it, before the kernel can hand the slot to somebody else.
         links_for(self.kernel).forget(device.path)
         device.destroy()
@@ -454,11 +455,19 @@ class MachineManager:
         applied = {}
         for attr, value in values.items():
             if attr not in types:
-                raise MachineError(f"Unknown setting: {attr}")
+                raise MachineError(
+                    f"Unknown setting: {attr}",
+                    code="machine.unknownSetting",
+                    values={"setting": attr},
+                )
             try:
                 coerced = _coerce(value, types[attr])
             except (TypeError, ValueError) as e:
-                raise MachineError(f"Invalid value for {attr}: {value}") from e
+                raise MachineError(
+                    f"“{value}” does not fit this setting. Fill in a number.",
+                    code="machine.badValue",
+                    values={"value": value},
+                ) from e
             setattr(device, attr, coerced)
             applied[attr] = coerced
             # The device listens for these to re-realize its view and pipes.
@@ -589,8 +598,9 @@ class MachineManager:
         info_key = self._info_key(device)
         if info_key is None:
             raise MachineError(
-                "It cannot be traced which type this machine comes from; "
-                "a profile made from it could not be created elsewhere."
+                "OpenKerf does not know what kind this machine is, so its profile "
+                "would not work anywhere else.",
+                code="machine.profileNoKind",
             )
         return {
             "format": PROFILE_FORMAT,
@@ -612,23 +622,38 @@ class MachineManager:
         if isinstance(data, (str, Path)):
             source = Path(data)
             if not source.exists():
-                raise MachineError("That file is not there (any more).")
+                raise MachineError(
+                    "That file is no longer there. Choose it again.",
+                    code="machine.profileGone",
+                )
             try:
                 data = json.loads(source.read_text())
             except ValueError as e:
-                raise MachineError("This file is not a readable profile.") from e
+                raise MachineError(
+                    "This machine profile cannot be read. The file may be damaged; "
+                    "export it again.",
+                    code="machine.profileUnreadable",
+                ) from e
         if not isinstance(data, dict) or data.get("format") != PROFILE_FORMAT:
             raise MachineError(
-                "This file did not come from OpenKerf. A machine profile ends "
-                f"in {PROFILE_SUFFIX}."
+                "This is not a machine profile of OpenKerf. Choose a file that ends in "
+                f"{PROFILE_SUFFIX}.",
+                code="machine.profileNotOurs",
+                values={"suffix": PROFILE_SUFFIX},
             )
         if int(data.get("version") or 0) > PROFILE_VERSION:
             raise MachineError(
-                "This profile comes from a newer version of OpenKerf. Update first."
+                "This profile comes from a newer version of OpenKerf. Update OpenKerf "
+                "first.",
+                code="machine.profileTooNew",
             )
         machine = data.get("machine")
         if not isinstance(machine, dict) or not machine.get("info"):
-            raise MachineError("This profile does not say which machine type it is for.")
+            raise MachineError(
+                "This profile does not say what kind of machine it is for. Export it "
+                "again from the other computer.",
+                code="machine.profileIncomplete",
+            )
         return data
 
     def preview_profile(self, data) -> dict:
@@ -736,41 +761,53 @@ USB_SIGNATURES = (
     {
         "vid": 0x1A86,
         "pid": 0x5512,
-        "title": "K40-board (CH341)",
+        "title": note("machine.found.k40", "K40 controller (CH341)"),
         "kind": "co2-k40",
         "keys": ("m2-nano", "m3-nano"),
         "confidence": "waarschijnlijk",
-        "why": "This is the CH341 chip on the M2 and M3 Nano boards of a K40.",
+        "why": note(
+            "machine.why.k40",
+            "This chip (CH341) is in the M2 and M3 Nano controllers of a K40.",
+        ),
         "settings": {},
     },
     {
         "vid": 0x0471,
         "pid": 0x0999,
-        "title": "Newly-besturing",
+        "title": note("machine.found.newly", "Newly controller"),
         "kind": "co2-ruida",
         "keys": ("g3v8-raylaser",),
         "confidence": "waarschijnlijk",
-        "why": "This USB identity belongs to the Newly JCZ controller.",
+        "why": note(
+            "machine.why.newly",
+            "This USB device identifies itself as a Newly controller.",
+        ),
         "settings": {},
     },
     {
         "vid": 0x9588,
         "pid": 0x9899,
-        "title": "Galvo-besturing (BJJCZ / Balor)",
+        "title": note("machine.found.galvo", "Galvo controller (BJJCZ / Balor)"),
         "kind": "galvo",
         "keys": ("balor-fiber", "balor-fiber-mopa", "balor-co2", "balor-uv"),
         "confidence": "waarschijnlijk",
-        "why": "The LMC controller of a fibre or UV galvo announces itself like this.",
+        "why": note(
+            "machine.why.galvo",
+            "The controller of a fiber or UV galvo identifies itself like this.",
+        ),
         "settings": {},
     },
     {
         "vid": 0x9588,
         "pid": 0x9980,
-        "title": "Galvo-besturing (BJJCZ / Balor)",
+        "title": note("machine.found.galvo", "Galvo controller (BJJCZ / Balor)"),
         "kind": "galvo",
         "keys": ("balor-fiber", "balor-fiber-mopa", "balor-co2", "balor-uv"),
         "confidence": "waarschijnlijk",
-        "why": "The LMC controller of a fibre or UV galvo announces itself like this.",
+        "why": note(
+            "machine.why.galvo",
+            "The controller of a fiber or UV galvo identifies itself like this.",
+        ),
         "settings": {},
     },
 )
@@ -782,7 +819,7 @@ SERIAL_SIGNATURES = (
     {
         "vid": 0x0403,
         "pid": 0x6001,
-        "title": "FTDI-seriële poort",
+        "title": note("machine.found.serialPort", "Serial port ({chip})", chip="FTDI"),
         # Not a Ruida, although an RDC6442 hangs off USB through this very chip: OpenKerf
         # keeps the line to a Ruida itself, over the network only (`link.py`), so a Ruida
         # found here would be a machine that can never connect. A Ruida is found by the
@@ -790,47 +827,56 @@ SERIAL_SIGNATURES = (
         "kind": "diode",
         "keys": ("grbl-generic",),
         "confidence": "onzeker",
-        "why": "An FTDI chip sits on some GRBL frames and on many other devices.",
+        "why": note(
+            "machine.why.ftdi",
+            "This chip is in some GRBL lasers, and in many other devices.",
+        ),
         "settings": {},
     },
     {
         "vid": 0x1A86,
         "pid": 0x7523,
-        "title": "CH340-seriële poort",
+        "title": note("machine.found.serialPort", "Serial port ({chip})", chip="CH340"),
         "kind": "diode",
         "keys": ("grbl-generic", "grbl-fluidnc"),
         "confidence": "onzeker",
-        "why": "The CH340 is on nearly every GRBL diode frame, and on many other devices.",
+        "why": note(
+            "machine.why.ch340",
+            "This chip is in nearly every diode laser with GRBL, and in many other devices.",
+        ),
         "settings": {},
     },
     {
         "vid": 0x1A86,
         "pid": 0x55D4,
-        "title": "CH9102-seriële poort",
+        "title": note("machine.found.serialPort", "Serial port ({chip})", chip="CH9102"),
         "kind": "diode",
         "keys": ("grbl-generic", "grbl-fluidnc"),
         "confidence": "onzeker",
-        "why": "The CH9102 is the successor to the CH340 on newer GRBL boards.",
+        "why": note("machine.why.ch9102", "This chip is in newer GRBL controllers."),
         "settings": {},
     },
     {
         "vid": 0x10C4,
         "pid": 0xEA60,
-        "title": "CP210x-seriële poort",
+        "title": note("machine.found.serialPort", "Serial port ({chip})", chip="CP210x"),
         "kind": "diode",
         "keys": ("grbl-generic", "grbl-fluidnc"),
         "confidence": "onzeker",
-        "why": "The CP2102 is on ESP32 boards, FluidNC among them.",
+        "why": note(
+            "machine.why.cp2102",
+            "This chip is in ESP32 controllers, such as those with FluidNC.",
+        ),
         "settings": {},
     },
     {
         "vid": 0x2341,
         "pid": None,
-        "title": "Arduino-board",
+        "title": note("machine.found.arduino", "Arduino"),
         "kind": "diode",
         "keys": ("grbl-generic",),
         "confidence": "onzeker",
-        "why": "GRBL has traditionally run on an Arduino Uno with a shield.",
+        "why": note("machine.why.arduino", "GRBL often runs on an Arduino Uno."),
         "settings": {},
     },
 )
@@ -875,9 +921,9 @@ class MachineScanner:
 
     def scan(self, network: bool = True, seconds: float = 2.0) -> dict:
         started = time.monotonic()
-        notes: list[str] = []
+        notes: list[dict] = []
         candidates: list[dict] = []
-        searched: list[str] = []
+        searched: list[dict] = []
 
         candidates += self._scan_usb(notes, searched)
         candidates += self._scan_serial(notes, searched)
@@ -897,19 +943,27 @@ class MachineScanner:
         try:
             import usb.core
         except ImportError:
-            notes.append("USB not searched: pyusb is not installed.")
+            notes.append(
+                note(
+                    "machine.scan.noUsb",
+                    "USB was not searched: this computer misses the software for it (pyusb).",
+                )
+            )
             return []
 
         try:
             devices = list(usb.core.find(find_all=True))
         except Exception as e:  # noqa: BLE001 — libusb throws a whole zoo
             notes.append(
-                "USB not searched: the operating system gave no access "
-                f"to the USB bus ({type(e).__name__})."
+                note(
+                    "machine.scan.usbDenied",
+                    "USB was not searched: this computer gave no access to it ({error}).",
+                    error=type(e).__name__,
+                )
             )
             return []
 
-        searched.append("USB")
+        searched.append(note("machine.searched.usb", "USB"))
         found = []
         for device in devices:
             signature = self._match(
@@ -935,16 +989,28 @@ class MachineScanner:
         try:
             from serial.tools import list_ports
         except ImportError:
-            notes.append("Serial ports not searched: pyserial is missing.")
+            notes.append(
+                note(
+                    "machine.scan.noSerial",
+                    "The serial ports were not searched: this computer misses the software for "
+                    "them (pyserial).",
+                )
+            )
             return []
 
         try:
             ports = list(list_ports.comports())
         except Exception as e:  # noqa: BLE001
-            notes.append(f"Serial ports not searched ({type(e).__name__}).")
+            notes.append(
+                note(
+                    "machine.scan.serialFailed",
+                    "The serial ports could not be searched ({error}).",
+                    error=type(e).__name__,
+                )
+            )
             return []
 
-        searched.append("seriële poorten")
+        searched.append(note("machine.searched.serial", "serial ports"))
         found = []
         for port in ports:
             signature = self._match(SERIAL_SIGNATURES, port.vid, port.pid)
@@ -971,15 +1037,23 @@ class MachineScanner:
         subnet = self._local_subnet()
         if subnet is None:
             notes.append(
-                "Network not searched: this computer has no address in a "
-                "local netwerk."
+                note(
+                    "machine.scan.noNetwork",
+                    "The network was not searched: this computer is not on a local network.",
+                )
             )
             return []
 
         try:
             probe = ruida_probe_packet()
         except ImportError:
-            notes.append("Network not searched: the Ruida module is missing from the engine.")
+            notes.append(
+                note(
+                    "machine.scan.noRuida",
+                    "The network was not searched: this version of MeerK40t cannot look "
+                    "for a Ruida.",
+                )
+            )
             return []
 
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -989,12 +1063,16 @@ class MachineScanner:
         except OSError:
             sock.close()
             notes.append(
-                f"Network not searched: port {RUIDA_LISTEN_PORT} is already in use. "
-                "Something is probably already talking to a Ruida."
+                note(
+                    "machine.scan.portTaken",
+                    "The network was not searched: port {port} is in use. Another program is "
+                    "probably connected to a Ruida.",
+                    port=str(RUIDA_LISTEN_PORT),
+                )
             )
             return []
 
-        searched.append(f"netwerk {subnet}")
+        searched.append(note("machine.searched.network", "network {subnet}", subnet=str(subnet)))
         replies: dict[str, bytes] = {}
         try:
             sock.settimeout(0.2)
@@ -1017,27 +1095,30 @@ class MachineScanner:
 
         if not replies:
             notes.append(
-                f"Nothing on {subnet} answered on port {RUIDA_SEND_PORT}. "
-                "Is the machine on and is it on the same network?"
+                note(
+                    "machine.scan.noAnswer",
+                    "No Ruida answered on {subnet}. Check that the machine is on and on the same "
+                    "network.",
+                    subnet=str(subnet),
+                )
             )
 
         return [
             self._candidate(
                 {
-                    "title": "Ruida controller on the network",
+                    "title": note("machine.found.ruida", "Ruida controller on the network"),
                     "kind": "co2-ruida",
                     "keys": ("ruida-beta",),
                     "confidence": "zeker",
-                    "why": (
-                        "This address answered the question the Ruida driver "
-                        "asks when it connects."
+                    "why": note(
+                        "machine.why.ruida",
+                        "This address answered the way a Ruida does.",
                     ),
                 },
                 kind_id=f"udp:{ip}",
                 transport="netwerk",
                 where=ip,
-                detail=f"answered on port {RUIDA_SEND_PORT}",
-                settings={"interface": "udp", "address": ip},
+                                settings={"interface": "udp", "address": ip},
             )
             for ip in sorted(replies, key=_ip_sort_key)
         ]

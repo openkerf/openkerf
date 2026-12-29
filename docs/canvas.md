@@ -7,10 +7,9 @@ how the view moves, and how sheets work.
 
 ![An empty bed with rulers in millimetres along the top and left, the tool rail on the left, and the words "Empty bed" in the middle with the buttons Open… and Add a design…](images/05-canvas-empty.png)
 
-A fresh bed says **Empty bed**, with "Open a project, add a design, or pick a shape on the
-left and click the bed." and the buttons **Open…** and **Add a design…**.
-That block disappears as soon as there is work on the bed, and also while a job is
-running.
+A fresh bed says **Empty bed**, with "Add a design, open a project, or draw with the tools
+on the left." and the buttons **Open…** and **Add a design…**. That block disappears as
+soon as there is work on the bed, and also while a job is running.
 
 ## What is drawn on the bed
 
@@ -27,7 +26,7 @@ running.
   corner of the bed with its name in the corner, whenever it is smaller than the bed.
 - The **origin mark** at 0,0: two short arrows marked X (to the right) and Y (downwards),
   the directions the machine counts in. This mark never moves.
-- If you have set a zero point of your own, a small cross marked `0`, and a dotted frame
+- If you have set a zero point of your own, a small cross marked `0`, and a dotted outline
   showing where the work will land, labelled **burns here**.
 - The **laser head**, as a circle with a crosshair through the whole bed. Its position is
   read out as "Laser head at 120.5 by 80.0 millimetres", or "Position of the laser head
@@ -40,21 +39,21 @@ The rail on the left holds eight tools; one is active at a time.
 | Tool | What it does |
 | --- | --- |
 | **Select** | The resting state: pick things up, move, scale, rotate. |
-| **Nodes — pick a shape first, then drag the points** | Drag the points of one shape, add and remove them, and bend a straight piece into a curve. |
+| **Nodes: select a shape, then drag its points** | Drag the points of one shape, add and remove them, and bend a straight piece into a curve. |
 | **Rectangle** | Click the bed and a 20 mm square is placed there. |
-| **Circle** | Click the bed and a circle 20 mm across is placed there. |
+| **Ellipse** | Click the bed and a circle 20 mm across is placed there. |
 | **Line** | The first click sets the start, the second the end. The line follows the pointer in between. |
-| **Point — one spot, for a Dots layer** | One click, one spot, and no size to give it. It lands in a **Dots** layer — the only kind that burns a point — and the tool stays in hand, because points are placed in rows for perforating or for drill marks. Escape or the Select tool ends it. |
-| **Pen — click points, Enter finishes** | Click for a corner, press and pull for a curve. Enter or a double-click finishes it open; clicking back on the first point closes it; Escape throws away what you had. |
+| **Point: one spot, for a Dots layer** | One click, one spot, and no size to give it. It lands in a **Dots** layer — the only kind that burns a point — and the tool stays in hand, because points are placed in rows for perforating or for drill marks. Escape or the Select tool ends it. |
+| **Pen: click for a corner, drag for a curve, Enter to finish** | Click for a corner, press and pull for a curve. Enter or a double-click finishes it open; clicking back on the first point closes it; Escape cancels the line. |
 | **Text** | Click the bed and the **Place text** window opens, with the text itself, **Height (mm)**, **Letter spacing** and **Alignment**. |
 | **Measure** | Two clicks; the distance in millimetres stays on the bed until you start again. |
 
 At the foot of the rail, below a line, sit **Place image** and the buttons that open a
-window of their own: **Generators — grid, circle, polygon, box, QR**, **Search clipart in
-public collections**, **Series — one design burned once per row of a list**, **Test grid**
-and the material library. The tools at the top are modes — what the next click on the bed
-does, with the chosen one tinted; the buttons at the foot open something and leave the
-mode as it was.
+window of their own: **Generators: repeats, boxes, codes and more**, **Search
+clipart in public collections**, **Series: one design with different text on each copy**, **Test
+grid** and the material library. The tools at the top are modes — what the next click on
+the bed does, with the chosen one tinted; the buttons at the foot open something and leave
+the mode as it was.
 
 On a tablet the rail keeps **Select** and **Rectangle** at the top and **Material** and
 **Test grid** at the foot, each with its word under it. Everything else is under
@@ -66,8 +65,9 @@ everywhere else in the app: the arrow keys walk it, Escape or a tap beside it cl
 Placing a shape snaps just as dragging does, so a new rectangle lands on the grid line you
 put it on and not 3.7 mm beside it.
 
-**When it goes wrong.** Every tool except Select needs an edit token. Without one the
-button is dimmed and its tooltip reads, for example, "Rectangle — requires a token".
+**When it goes wrong.** Every tool except Select needs the access code. Without it the
+button is dimmed and its tooltip reads, for example, "Rectangle: enter the access
+code first".
 
 ## Selecting: an outline is a line, not a surface
 
@@ -78,7 +78,7 @@ its middle. The inside of a rectangle is not clickable, and that is on purpose: 
 you draw *inside* that rectangle — a hole, a label, a part nested to save material — stays
 reachable instead of being swallowed by the shape lying over it. There is a hit zone a few
 pixels wide around the contour, so you do not have to hit a hairline exactly. Where that
-zone lies over something else — a letter close to the edge of its frame — the click takes
+zone lies over something else — a letter close to the edge of its box — the click takes
 the shape whose line or face is actually under the pointer; between two equally close, the
 smaller one.
 
@@ -116,9 +116,9 @@ move, a cut-out over its panel, two rectangles of the same size.
 
 A plain click takes the one actually under the pointer, as above; when they all are, the
 smallest, and between equals the top one. **Alt+click walks down the pile**: whatever is selected
-now, the next one below it is taken, and from the bottom it starts again at the top. Where
-you are is said in words beside the selection count above the bed: "Shape 2 of 4 under the
-pointer — Alt+click for the next." That line disappears again after a few seconds.
+now, the next one below it is taken, and from the bottom it starts again at the top. Where you
+are is said in words beside the selection count above the bed: "Shape 2 of 4 under the pointer.
+Alt+click selects the next one." That line disappears again after a few seconds.
 
 ![The right-click menu on the bed, opened over overlapping shapes, with a submenu "Under the pointer" listing numbered shapes with their measures](images/08-under-pointer.png)
 
@@ -137,8 +137,8 @@ the path of a running job. Its measure stands underneath it, live: `60.0 × 40.0
 
 - **Move**: drag anywhere inside the frame. Or use the arrow keys — 0.1 mm a press, 1 mm
   with shift held. The panel says the same over its column of numbers, as a tooltip:
-  "Drag the box to move, the corners to scale. Arrow keys: 0.1 mm, with shift 1 mm." At
-  1199 px and below, where nothing can hover, it stands under the column as a line.
+  "Drag to move, or a corner to scale. Arrow keys: 0.1 mm, with Shift 1 mm." At 1199 px and below, where
+  nothing can hover, it stands under the column as a line.
 - **Scale**: drag one of the four corner handles. The opposite corner stays put.
 - **Rotate**: drag the round handle on the stem above the frame. Hold shift and it locks to
   steps of 15 degrees. A turn of less than half a degree is treated as a tremble and
@@ -148,19 +148,20 @@ the path of a running job. Its measure stands underneath it, live: `60.0 × 40.0
 - **Nodes** puts the shape's own points on screen; drag one and the shape follows. It does
   more than dragging — see [Curves, points and pieces](#curves-points-and-pieces) below.
 
-Only one command goes to the engine, when you let go. Until then what you see is a preview,
+Only one command goes to MeerK40t, when you let go. Until then what you see is a preview,
 shape and all.
 
 **When it goes wrong.** The Nodes tool says why nothing is happening, in a line under the
 bed:
 
-- "Nodes works on one shape. Click one on the bed."
-- "Nodes works on one shape at a time; 3 are selected. Click just one of them."
-- "This shape has no loose points. Make it a path first with Combine, in the panel on the
+- "Click the shape whose nodes you want to edit."
+- "You can edit the nodes of one shape at a time; 3 are selected. Click one of
+  them."
+- "This shape has no nodes. Turn it into a path first with Combine, in the panel on the
   right."
-- "The nodes of this shape could not be read. Try clicking it again; if it keeps failing, the
-  engine is not answering." — the shape may well be editable; this one says the question
-  itself did not get an answer, which is a different thing from a shape that has no points.
+- "The nodes of this shape cannot be read. Click it again. If it keeps failing, OpenKerf is
+  not responding." — the shape may well be editable; this one says the question itself did
+  not get an answer, which is a different thing from a shape that has no points.
 
 ## Locking a shape
 
@@ -195,13 +196,13 @@ stops an accident.
 
 Two more things worth knowing:
 
-- A selection with one locked shape in it refuses **as a whole**: "1 of the 2 shapes you
-  picked are locked, so nothing was moved." Doing it to the loose ones and saying so
+- A selection with one locked shape in it refuses **as a whole**: "1 shape in the
+  selection is locked, so nothing was changed. Unlock first, then try again." Doing it to the loose ones and saying so
   afterwards would leave a half-moved drawing and no way back except undo.
 - The copy of a locked shape is not locked itself — otherwise every duplicate would have to
   be unlocked before you could place it, which is the opposite of what duplicating is for.
 
-The flag is the engine's own, so a design locked here opens locked in MeerK40t's own
+The flag is MeerK40t's own, so a design locked here opens locked in MeerK40t's own
 interface as well.
 
 ## What a shape does in a series
@@ -211,23 +212,23 @@ them. Two things a shape on the bed can carry belong to that, and both are on th
 rather than in the list, because they are properties of your drawing.
 
 **A text can read from the list.** Put a column name in curly brackets — `{name}` — and the
-text says something different on every plate. Right-click the text and the menu has **Insert
-a column**: one row per column of the list, labelled with the column's own name. With exactly
+text says something different on every sheet. Right-click the text and the menu has **Insert
+column**: one row per column of the list, labelled with the column's own name. With exactly
 one column there is no submenu and the row *is* that column, reading **Insert {column}**;
-with no list attached the row is greyed and says why — "No list is attached in the Series
-window".
+with no list attached the row is greyed and says why — "Add a list in the Series window
+first".
 
 The panel on the right then carries two lines instead of one: the text as you typed it, in
-quotation marks, and under it what it comes out as for the plate that is next — "For the burn
-now on the bed this reads “Anna”." The two are different facts. The first says which column
-the tag reads; the second says what the machine is about to cut.
+quotation marks, and under it what it comes out as for the sheet that is next — "On the bed
+now: 'Anna'." The two are different facts. The first says which column the tag reads; the
+second says what the machine is about to cut.
 
-**A shape can burn only once.** A jig frame is cut on the first plate and then holds the rest
-of them in turn, so right-click it and choose **Burn only once** — "In a series this shape
-burns on the first plate only — a jig frame, or the pockets the pieces sit in". The same row
-reads **Burn on every plate** on a shape that already carries the mark: "This shape goes onto
-every plate of the series again". The mark can be set before there is any list, it travels in
-the project file, and outside a series it withholds nothing.
+**A shape can burn only once.** A jig is cut on the first sheet and then holds the rest
+of them in turn, so right-click it and choose **First sheet only** — "Burns only on the first
+sheet of a series, like a jig". The same row reads **Burn on every sheet** on a shape that
+already carries the mark: "This shape burns on every sheet of the series again". The mark can
+be set before there is any list, it travels in the project file, and outside a series it
+withholds nothing.
 
 The window itself, the list and the run at the machine are on [Variable
 text](variable-text.md).
@@ -242,19 +243,18 @@ top of work that was already there, a generator run twice with the same numbers.
 
 **Remove duplicates…** looks for them. It is in the right-click menu on a shape (then it
 searches the selection) and in the right-click menu on the empty bed (then it searches the
-whole sheet). It opens **Shapes lying on top of each other** with the count first:
+whole sheet). It opens **Shapes on top of each other** with the count first:
 
-> 3 shapes lie on top of another one, in 2 places. Removing them leaves the one that was
-> there first in each place.
+> 3 shapes lie on top of another one, in 2 places. The oldest one stays in each place.
 
-![The window "Shapes lying on top of each other": the sentence counting three shapes in two
+![The window "Shapes on top of each other": the sentence counting three shapes in two
 places, the line about a duplicate burning twice, and the buttons Cancel and Remove
 3.](images/32-duplicates.png)
 
 Looking and removing are two steps on purpose, because removing changes nothing you can see:
 the drawing looks identical afterwards, so the number in the question and the number in the
 note ("3 duplicates removed.") are the only evidence you get. With nothing to remove it says
-so — "No two shapes in this design lie on top of each other." — and offers no button.
+so — "No shapes lie on top of each other." — and offers no button.
 
 What counts as the same shape is what the laser cannot tell apart: the same kind of shape,
 and the same points rounded to a tenth of a millimetre. That tolerance is a decision —
@@ -275,8 +275,7 @@ an import: the **Pen** draws them, the **Nodes** tool changes them afterwards.
 
 ![A path with a curved piece on the bed, the node tool active. The points sit on the line as
 round knots, one of them filled to show it is in hand, with a square handle on a tether
-beside it. The right-click menu on that node offers "Add a node here", "Make this piece
-straight" and "Remove this node".](images/27-nodes.png)
+beside it. The right-click menu on that node offers "Add node", "Make this straight" and "Remove node".](images/27-nodes.png)
 
 ### Drawing one with the pen
 
@@ -291,8 +290,8 @@ because a finger on a trackpad moves a pixel or two between pressing and letting
 two pixels every corner came out slightly bent.
 
 The hint under the bed says what the keys do while you are drawing: "Click for a corner,
-drag for a curve. Enter finishes the line, Backspace takes back the last point, Escape
-stops." A double-click finishes it too. Clicking back on the first point closes the shape.
+drag for a curve. Enter finishes, Backspace removes the last point, Escape stops." A
+double-click finishes it too. Clicking back on the first point closes the shape.
 
 The line you see while drawing is computed from the same numbers that are sent when you
 finish, so the preview is not an impression of the result — it is the result.
@@ -310,17 +309,15 @@ knot takes it **in hand** — it fills in — and that is what the operations be
 because removing a node has to know which one you mean. A node can also be reached with the
 keyboard: tab to it and press Enter or space.
 
-The hint under the bed is the short version: "Double-click the line to add a node. With a
-node in hand: Delete removes it, Shift+U curves the piece after it, Shift+L straightens it."
+The hint under the bed is the short version: "Double-click the line for a new node. On a
+node: Delete removes it, Shift+U curves, Shift+L straightens."
 
 Right-click a node and its three rows stand there in full:
 
-- **Add a node here** — "Halfway along the piece after this node. A double-click on the line
-  puts one exactly where you click."
-- **Make this piece a curve** — "The line stays where it is and gets a handle to pull it
-  with." On a piece that is already curved the row reads **Make this piece straight**
-  instead.
-- **Remove this node** — red, and at the bottom of the menu.
+- **Add node** — "Halfway to the next node. Double-click the line to choose the spot."
+- **Make this a curve** — "The line stays put and gets a handle to bend it." On a piece
+  that is already curved the row reads **Make this straight** instead.
+- **Remove node** — red, and at the bottom of the menu.
 
 A curve is carried by the **piece between two points**, not by a point, which is why the
 rows say "this piece" and why a handle appears on a tether beside the knot rather than on
@@ -329,12 +326,12 @@ different things. Only the pieces touching the node in hand show their handles �
 of fifty points, every handle at once would put a hundred squares on the bed.
 
 Dragging a handle bends the piece live, and the line follows the handle rather than waiting
-for the server to answer.
+for OpenKerf to answer.
 
 **When it goes wrong.** A greyed row in the node menu says why:
 
-- "Click a node on the shape first" — nothing is in hand yet.
-- "This is the last node; there is no piece after it" — the end of an open line has nothing
+- "Click a node first" — nothing is in hand yet.
+- "This is the last node; nothing comes after it" — the end of an open line has nothing
   leaving it, so there is nothing to bend or to divide.
 - "A closed shape needs three nodes" and "A line needs two nodes" — removing this one would
   leave no shape behind.
@@ -355,11 +352,11 @@ hold the part in the sheet until you push it out by hand.
 right open on Bridges: the tick "Leave bridges in the cut", a Number of 4 and a Length per
 bridge of 2 mm, with the read-back sentence underneath.](images/26-bridges.png)
 
-The quick way is the right-click menu: **Add bridges (4 × 2 mm)** — "Small gaps in the cut,
-so the part stays in the sheet instead of dropping into the machine". Four of 2 mm is one
-per side of a rectangle, so the part hangs on four corners instead of tipping on one. The
-same row reads **Remove bridges** on a shape that has them: "The cut closes again and the
-part comes loose". The keyboard shortcut is in [Reference](reference.md#bridges).
+The quick way is the right-click menu: **Add bridges (4 × 2 mm)** — "Leaves small gaps in
+the cut, so the part stays in place". Four of 2 mm is one per side of a rectangle, so the
+part hangs on four corners instead of tipping on one. The same row reads **Remove bridges**
+on a shape that has them: "The cut closes again and the part comes loose". The keyboard
+shortcut is in [Reference](reference.md#bridges).
 
 The two numbers are in the panel on the right, under **Bridges**, because they are values
 you set and read back:
@@ -373,10 +370,10 @@ The two fields are independent: typing a length leaves the number as it was, and
 way round.
 
 Underneath stands what you have actually asked for, in millimetres of contour: "4 bridges of
-2 mm, spread over a contour of 200 mm. What is left to cut is 192 mm." With several shapes
-selected that are not all the same size, the sentence quotes the tightest of them, because
-that is the one that runs out of contour first. And when the bridges sit at places of their
-own rather than evenly: "At 10, 40 and 70 percent along the contour, each 2 mm long."
+2 mm on an outline of 200 mm. That leaves 192 mm to cut." With several shapes selected that
+are not all the same size, the sentence quotes the tightest of them, because that is the one
+that runs out of contour first. And when the bridges sit at places of their own rather than
+evenly: "At 10, 40 and 70 percent of the outline, each 2 mm long."
 
 **The gaps are drawn on the bed.** The outline is shown with the bridges cut out of it,
 because that is what the machine will cut — a value you cannot see is a value you cannot
@@ -386,27 +383,21 @@ notches in its outline is not what happens.
 **When it goes wrong.**
 
 - Not every kind of shape can carry them. On a line, a text or an image the panel says so:
-  "This shape carries no bridges. They work on a rectangle, an ellipse, a polyline or a path
-  — not on a line, text or an image." The menu row is greyed with the short version, "A line,
-  text or an image carries no bridges".
-- Bridges only mean something to a cut. In a line or area layer — and on a shape in
-  no layer at all — the panel keeps the fields and says so instead of promising a cut:
-  "This shape is not in a cut layer, so bridges change nothing yet. They only matter to a
-  cut." That sentence stands whether the tick is on or off; with it off in a cut layer the
-  line reads "No bridges — small gaps that hold the part in the sheet — so this shape comes
-  loose the moment the cut closes."
+  "Bridges work on a rectangle, ellipse, polyline or path. Not on a line, text or image." The
+  menu row is greyed with the short version, "A line, text or image cannot have bridges".
+- Bridges only mean something to a cut. In a line or area layer — and on a shape in no
+  layer at all — the panel keeps the fields and says so instead of promising a cut: "This
+  shape is not in a cut layer. Bridges only work when cutting." That sentence stands
+  whether the tick is on or off; with it off in a cut layer the line reads "Without bridges
+  this shape comes loose when it is cut."
 - Too much bridge for the contour is refused, with the arithmetic in the sentence. Measured
-  on a 60 × 40 mm rectangle, four bridges of 30 mm came back as "4 bridges of 30 mm take 120
-  mm of the contour of meerk40t:7, and that contour is 200.0 mm long; at most half of it may
-  be bridge. Use fewer or shorter bridges." The shape is named by the label you gave it, and
-  by its internal name where you gave it none. With more than one shape selected the sentence
+  on a 60 × 40 mm rectangle, four bridges of 30 mm came back as "An outline of 200 mm is
+  too short for 4 bridges of 30 mm: at most half may be bridge. Use fewer or shorter bridges." With more than one shape selected the sentence
   also says how many of them would have been fine, and it names the tightest one — on a
   nested sheet of forty parts, knowing that one of them is too small does not tell you which.
-- More than 200 in one contour: "More than 200 bridges in one contour is not a cut any
-  more." At that point the outline is a dotted line.
+- More than 200 in one contour: "That is too many bridges for one outline. Use at most 200." At that point the outline is a dotted line.
 - A mixed selection where the shapes carry different bridges says so before you overwrite
-  them: "These shapes have different bridges. Setting a number here gives them all the
-  same."
+  them: "These shapes have different bridges. A number here gives them all the same."
 
 ## Stencils: bridging what would fall out
 
@@ -422,9 +413,7 @@ looked at together, because whether a ring is one path with two contours or two 
 inside one another is a drawing decision and not a stencil one. The window says what it found
 before you set anything, because the numbers only mean something together:
 
-> 4 islands would fall out. 8 bridges go in.
-> The shortest bridge has to span 3.6 mm — that is the thickness of the material at its
-> narrowest.
+> 4 islands would fall out. 8 bridges go in. The shortest bridge is 3.6 mm long.
 
 ![The word OpenKerf on the bed as outlined lettering, cut as a stencil: the counter of the O, of the p and of both e's each hang on two bridges. Each bridge is a break in the inner line, a break in the outer line at the same place, and two short cuts across the letter's stroke joining their ends, so the bridge stands out as a little tongue of material. The n, K, r and f are untouched, because nothing in them would fall out.](images/45-stencil.png)
 
@@ -436,8 +425,8 @@ Two settings, and both are worth understanding rather than accepting:
 
 The crossing figure beside them is the one that decides whether the width is sane. On 60 mm
 Arial lettering the stroke of an **O** is 3.6 mm, so a 3 mm bridge is very nearly the whole
-thickness of the letter — and the window says so: *The bridge is wider than the gap it
-spans, so it will look like a solid block rather than a bridge.*
+thickness of the letter — and the window says so: *The bridge is wider than the gap, so it
+will look like a solid block.*
 
 **What a bridge is here, and why it is four cuts.** A gap in the island's own outline would
 join it to the opening, and an opening is a void — so a bridge starts as a *pair* of gaps,
@@ -462,7 +451,7 @@ the machine cuts. Bridges the shape already carried disappear with it, because t
 in the path now and applying both would take them out twice.
 
 **One thing a bridge cannot be, and where the app says so.** A gap has to fit inside the
-contour it sits on, because the engine's gap machinery measures along the whole path of a
+contour it sits on, because MeerK40t's gap machinery measures along the whole path of a
 shape and wraps at its end — it has no notion of a separate contour. A gap centred a
 millimetre and a half from the end of one contour therefore spills onto the next one, and in
 a word the next contour is the next letter: the crossing cut is then drawn across the word
@@ -472,20 +461,17 @@ widths has nowhere to put one. When that happens the window says it, because it 
 fault here that cannot be seen on the drawing — the shape looks finished and the island
 still drops out:
 
-> One island is too small for a bridge of this width and will fall out. Try a narrower
+> One island is too small for this bridge width and will fall out. Try a narrower
 > bridge.
 
 **When it goes wrong.**
 
 - A single-stroke typeface has no inside, so nothing in it can fall out and there is nothing
-  to bridge: *"9 of these contours are open lines rather than outlines, so nothing in them
-  can fall out. A stencil needs an outline typeface; a single-stroke one draws letters with
-  strokes and has no inside."* Place the text again in an outline typeface from the font
-  picker. (Measured: the word "Stencil" is ten contours in the engine's built-in Hershey
+  to bridge: *"9 of these outlines are open lines, so nothing can fall out of them. Choose
+  closed shapes, or text in an outline font."* Place the text again in an outline typeface from the font
+  picker. (Measured: the word "Stencil" is ten contours in MeerK40t's built-in Hershey
   font, of which nine are open; in Arial it is nine closed ones.)
-- A shape with no holes needs no bridges, and says a different thing: *"Nothing in this
-  shape would fall out: there is no part of it that the cut would set loose. It needs no
-  bridges."*
+- A shape with no holes needs no bridges, and says a different thing: *"Nothing falls out of this shape, so it needs no bridges."*
 - A bridge under 0.6 mm is refused — a CO₂ cut is 0.1 to 0.3 mm wide itself, so it would
   burn away and the island would fall out anyway.
 - Too much bridge for the contour is refused with the arithmetic, exactly as it is for
@@ -516,8 +502,8 @@ onto a line that is not drawn is a riddle.
 **Alt inverts it for one movement.** With snapping on, holding Alt lets you place something
 freely; with snapping off, holding Alt turns it on for that one drag. The magnet button in
 the zoom bar bottom right switches it for longer, and remembers your choice between
-sessions. Its tooltip says which way it stands: "Snapping is on — hold Alt to skip it for
-one move" or "Snapping is off — hold Alt to use it for one move".
+sessions. Its tooltip says which way it stands: "Snapping is on. Hold Alt to skip it once"
+or "Snapping is off. Hold Alt to use it once".
 
 Alt has two other jobs on the bed, and they do not clash: Alt+click on a shape goes deeper
 into the pile (that is a click without movement), and Alt+drag on the empty bed pans the
@@ -525,31 +511,27 @@ view.
 
 ### Right-click on the empty bed
 
-A right-click on a shape is about that shape; a right-click on empty bed is about
-the view and the whole design. It gives, in this order: **Paste here** ("The
-top-left corner lands where you clicked"), **Select all** and **Clear selection**;
-then, under the heading **View**, the four zoom states — **Fit everything in
-view**, **To the selection**, **The whole bed** and **100 % — actual size**; then
-two switches, **Snap to grid and shapes** and **Layer numbers next to the
-shapes**; then **Remove duplicates…**, which searches the whole sheet (see [Shapes lying on
-top of each other](#shapes-lying-on-top-of-each-other)); and at the bottom **Put
-everything on the bed**, which pulls the whole design back inside the bed, "Including what lies off screen and cannot be
-clicked". That last one is the only way to reach a shape you have dragged out of
-sight and can no longer click.
+A right-click on a shape is about that shape; a right-click on empty bed is about the view and the whole design. It
+gives, in this order: **Paste here** ("The top left corner lands where you clicked"), **Select all** and **Deselect**;
+then, under the heading **View**, the four zoom states — **Show everything**, **Show the selection**, **Show the whole
+bed** and **100 % (actual size)**; then two switches, **Snap** and **Show layer numbers**; then **Remove duplicates…**,
+which searches the whole sheet (see [Shapes lying on top of each other](#shapes-lying-on-top-of-each-other)); and at the
+bottom **Move design to bed**, which pulls the whole design back inside the bed, "Also what lies off screen, where you
+cannot click it". That last one is the only way to reach a shape you have dragged out of sight and can no longer click.
 
 A group of rows on that menu is not about the view at all: the doors to the five
 workspaces. **Show cut path** (⌥P) opens the window that walks through the job in
-the order the machine will burn it — here as well as in the pre-flight, because
+the order the machine will burn it — here as well as in the check, because
 this is where you are while you are still drawing; see
-[Burning](job.md#the-cut-path). Under it stand **Set up a series** (see [Variable
+[Burning](job.md#the-cut-path). Under it stand **Set up series** (see [Variable
 text](variable-text.md#the-series-window)), **Material library**, **Test grid**,
 **Generators** and **Search clipart**. Each of them is the second door to a button
 on the tool rail, and the one you find while you are already right-clicking the
 bed. What you do in those windows is a write, so all five are greyed out with
-"Requires a token" when this session may not write.
+"Enter the access code first" when this session may not write.
 
 Every row, with its shortcut and the reason it can be greyed out, is in
-[Reference](reference.md#right-click-on-the-canvas).
+[Reference](reference.md#right-click-on-the-bed).
 
 ## Moving the view
 
@@ -559,18 +541,18 @@ Every row, with its shortcut and the reason it can be greyed out, is in
 - **Hold space** and drag to pan; the cursor becomes a hand. The middle mouse button and
   Alt+drag do the same.
 - The **zoom bar** bottom right has minus, plus, the current scale as a percentage, and a
-  **Fit** button ("Fit everything in view (3)").
+  **Show everything** button ("Show everything (3)").
 - The percentage is a real scale: at 100% a 10 mm line on the bed is 10 mm on your screen.
-  Click it and a menu offers **Fit everything in view**, **To the selection**, **The whole
-  bed** and **100 % — actual size**, plus fixed steps of 25, 50, 100, 200 and 400 %.
+  Click it and a menu offers **Show everything**, **Show the selection**, **Show the whole
+  bed** and **100 % (actual size)**, plus fixed steps of 25, 50, 100, 200 and 400 %.
 - On the keyboard: `3` fits everything, `2` goes to the selection, `0` shows the whole bed,
-  `1` is actual size, `+` and `-` step in and out. "To the selection" falls back to fitting
-  everything when nothing is selected, so the key always does something sensible.
+  `1` is actual size, `+` and `-` step in and out. "Show the selection" falls back to
+  fitting everything when nothing is selected, so the key always does something sensible.
 
 ## Layer numbers beside the shapes
 
 Each shape is drawn in the colour of the layer it belongs to, and beside it stands that
-layer's number — the same number as in the layer list and in the pre-flight. Colour alone is
+layer's number — the same number as in the layer list and in the check. Colour alone is
 not enough to tell ten layers apart, especially not on a 1.2 pixel line or for a
 colour-blind eye, so the number is the safety net.
 
@@ -579,7 +561,7 @@ the bed unreadable; zoom in and they appear. What you have selected yourself alw
 its number, at any zoom level.
 
 The button with the numbered-lines icon in the zoom bar turns them off and on. Its tooltip
-says "Layer numbers next to the shapes are on" or "… are off".
+says "Layer numbers are on" or "… are off".
 
 Two other renderings you will meet: a shape in **grey dotted** lines is in no layer at all
 and will not be burned; a shape drawn **thinner and half transparent** is in a layer that is
@@ -593,8 +575,8 @@ marker a ring fills up with the progress.
 
 It is a trace, not a kerf. The machine reports where the head is, not whether the laser was
 on, so the jumps between shapes are in the line as well. A strip under the bed says so in
-words: "Trace of the head — measured, including the jumps between shapes." followed by
-"62% shows as a ring around the head."
+words: "Measured path of the head, including the jumps between shapes." followed by "The
+ring around the head shows 62%."
 
 ## Off the bed, off the sheet
 
@@ -602,8 +584,8 @@ A shape that crosses an edge lights up on the bed with a glow under it, and a st
 the bed says what is wrong, each sentence in a tinted box with its own icon — red for the
 bed, amber for the sheet. Two different problems, two sentences:
 
-- "One shape lies outside the bed — the head does not reach there." (or "3 shapes lie …")
-- "One shape lies outside Sheet 1 — there is no material there."
+- "One shape lies outside the bed. The head cannot reach it." (or "3 shapes lie …")
+- "One shape lies outside Sheet 1. There is no material there."
 
 Shapes that are not going to be burned anyway — in no layer, or in a layer set not to burn
 — are left out of this count. A false alarm teaches you to ignore the real one.
@@ -619,30 +601,30 @@ A sheet is the piece of material you put in the machine — not the bed. A proje
 several, and each is a document of its own: what you see on the bed is exactly what gets
 burned.
 
-![The sheet bar above the canvas with several sheet tabs, each showing a name and a size, and a plus button at the end](images/21-sheets.png)
+![The sheet bar above the bed with several sheet tabs, each showing a name and a size, and a plus button at the end](images/21-sheets.png)
 
 The row of tabs above the bed is the sheet bar. Each tab carries the sheet's name and its
 size (`300×200`); hovering adds the material, if one is filled in. Click a tab to switch to
 that sheet. The **+** at the end adds one ("Add a sheet"). A new sheet starts with the
 layers of the sheet you were on — their kind, colour, name, speed, power and passes — still
 empty, so the next import onto it lands in the layers you already set up. It takes that
-sheet's material and thickness as well: the next sheet is usually the next piece of the
-same board; change it in the sheet's editor if it is not.
+sheet's material and thickness as well: the next sheet is usually the next piece of the same material; change it in the sheet's editor if it is not.
 
 Click the tab you are already on and a small editor opens under it, with:
 
 - **Name**
 - **Width** and **Height** in millimetres
-- **Material** — the button shows the material and thickness of this sheet, or "not filled
-  in". It opens the same material window as the chip in the top bar; the choice is made in
-  one place only.
-- **Remove the sheet**, and **Done** to close the editor.
+- **Material** — the button shows the material and thickness of this sheet, or "not
+  entered". It opens the same material window as the chip in the top bar; the choice is
+  made in one place only.
+- **Remove sheet**, and **Done** to close the editor.
 
-**When it goes wrong.** Removing a sheet that has work on it asks first: "Sheet 2 holds 7
-elements. Removing it throws that work away — this cannot be undone.", with the button
-**Remove the sheet and 7 elements** beside Cancel. The count is asked of the server at that
-moment, not read off the screen, so a sheet you have just switched to is never mistaken for
-an empty one. An empty sheet goes without a question. The last sheet cannot go at all — the
-button is dimmed and reads "A project has at least one sheet".
+**When it goes wrong.** Removing a sheet that has work on it asks first: "Remove Sheet 2
+with 7 elements? You cannot undo this.", with the button **Remove sheet and 7 shapes**
+beside Cancel. The count is asked of OpenKerf at that moment, not read off the screen, so
+a sheet you have just switched to is never mistaken for an empty one. An empty sheet goes
+without a question. The last sheet cannot go at all — the button is dimmed and reads "A
+project needs at least one sheet".
 
-On the **Job** tab, the colour strip is collapsed under **Colour for new work**. Open it to change drawing defaults; choosing a drawing tool shows the strip directly. The full palette remains visible on Edit and Layers.
+On the **Burn** tab, the colour strip is collapsed under **Colour for new work**. Open it to change drawing defaults; choosing a drawing tool shows the strip directly. The full palette remains visible on Edit and
+Layers.

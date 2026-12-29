@@ -593,9 +593,6 @@
 					})}
 				</p>
 			{/if}
-			<p class="help below">
-				{t('cutpath.built', { seconds: i18n.number(answer.built_in_s ?? 0, 2) })}
-			</p>
 		</div>
 	{/if}
 </Dialog>

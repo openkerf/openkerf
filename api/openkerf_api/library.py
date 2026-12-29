@@ -17,6 +17,8 @@ import sqlite3
 import unicodedata
 from pathlib import Path
 
+from .refusals import Refusal, fault, field_label
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS machine_profile (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -289,29 +291,8 @@ MATERIAL_FAMILIES = {
 }
 
 
-class LibraryError(RuntimeError):
-    """
-    A refusal the user can act on, in the user's own terms.
-
-    `code` is optional and exists for one reason: the interface can then say it in
-    the reader's language. The message is English — the source language of this
-    layer — and is what a client without a catalogue shows: curl, a script, a log.
-    A raise without a code is one whose message only a developer reads.
-
-    `values` carries the numbers the sentence needs, for the refusal whose only variable
-    is a constant of ours: the interface then has the number and can put it in its own
-    sentence. `refuse()` reads it off any exception (server.py:150-152), so nothing else
-    has to change. A refusal whose numbers are *measured* per call keeps its English
-    sentence — a translated sentence without the numbers says less than an English one
-    with them.
-    """
-
-    def __init__(
-        self, message: str, code: str | None = None, values: dict | None = None
-    ):
-        super().__init__(message)
-        self.code = code
-        self.values = values
+class LibraryError(Refusal):
+    """A refusal the user can act on. See `refusals.Refusal` for the code and the values."""
 
 
 def default_path(kernel) -> Path:
@@ -576,7 +557,7 @@ class Library:
         `/api/library/active-machine` at the same time, and several of those ask for the
         active profile — so three requests drove through that gap and three profiles for the
         same laser stood in the list. Measured with eight simultaneous calls: eight profiles.
-        Jelle's library has two `lihuiyu-device` rows with the same second on them.
+        The owner's library has two `lihuiyu-device` rows with the same second on them.
 
         What stays is the oldest profile; presets, grids and settings from the duplicates
         move to it, because they are about the same machine.
@@ -621,7 +602,8 @@ class Library:
         name = str(fields.get("name") or "").strip()
         if not name:
             raise LibraryError(
-                "A machine profile needs a name.", code="library.machine.needsName"
+                "A machine needs a name.",
+                code="library.machine.needsName",
             )
         with self._connect() as db:
             cursor = db.execute(
@@ -660,7 +642,7 @@ class Library:
 
         The name is a copy of what the machine is called in the engine, and that copy stays
         fresh. Otherwise the library still holds the name from the moment the profile came
-        into being: at Jelle's the device is called "KH-5030 50W" and the profile still "K50
+        into being: at one owner the device is called "KH-5030 50W" and the profile still "K50
         CO2", and on a fresh installation that is the internal name of MeerK40t's default
         device ("lihuiyu-device"). Then nobody can tell their machines apart. Renaming
         happens at the machine itself; here it is only followed up.
@@ -678,7 +660,8 @@ class Library:
         path = str(device_path or "").strip()
         if not path:
             raise LibraryError(
-                "There is no active machine to attach to.",
+                "There is no active machine for this in the library. Choose a machine "
+                "first.",
                 code="library.machine.noneActive",
             )
         name = str(label or "").strip() or path
@@ -786,15 +769,20 @@ class Library:
             ).fetchone()
         if row is None:
             raise LibraryError(
-                f"Machine profile {machine_id} does not exist.",
+                "This machine is no longer in the library. Open the library again.",
                 code="library.machine.unknown",
             )
         usage = self.machine_usage(machine_id)
         if usage["presets"] or usage["test_grids"]:
             raise LibraryError(
-                f"'{row['name']}' still carries {usage['presets']} setting(s) and "
-                f"{usage['test_grids']} test grid(s). Remove or move those first.",
+                f"“{row['name']}” still has material settings ({usage['presets']}) and "
+                f"test grids ({usage['test_grids']}). Move or remove those first.",
                 code="library.machine.inUse",
+                values={
+                    "name": row['name'],
+                    "settings": usage['presets'],
+                    "grids": usage['test_grids'],
+                },
             )
         with self._connect() as db:
             db.execute("DELETE FROM machine_profile WHERE id = ?", (machine_id,))
@@ -827,7 +815,7 @@ class Library:
         """
         if source_id == target_id:
             raise LibraryError(
-                "Choose a different machine profile to move this one's work into.",
+                "A machine cannot be merged with itself. Choose another one.",
                 code="library.machine.mergeSelf",
             )
         alive = {str(p) for p in (live_paths or []) if p}
@@ -842,20 +830,20 @@ class Library:
             for missing, row in ((source_id, source), (target_id, target)):
                 if row is None:
                     raise LibraryError(
-                        f"Machine profile {missing} does not exist.",
+                        "This machine is no longer in the library. Open the library "
+                        "again.",
                         code="library.machine.unknown",
                     )
             if active_path and source["device_path"] == active_path:
                 raise LibraryError(
-                    "This is the machine you are working on; move the other profile "
-                    "into this one instead.",
+                    "This is the machine you are working on, so it stays. Merge the "
+                    "other one into this one instead.",
                     code="library.machine.mergeActive",
                 )
             if source["device_path"] in alive and target["device_path"] in alive:
                 raise LibraryError(
-                    "Both of these profiles belong to a machine that exists. Two lasers "
-                    "are not one, and merging them would file one machine's measurements "
-                    "under the other.",
+                    "Both of these machines exist, so merging would mix up their "
+                    "measurements. Merge only with a machine that is gone.",
                     code="library.machine.mergeTwoReal",
                 )
             moved["presets"] = db.execute(
@@ -913,8 +901,8 @@ class Library:
         """
         if not machine_id:
             raise LibraryError(
-                "There is no machine active, so there is nothing to attach these "
-                "presets to.",
+                "There is no active machine to put these settings with. Choose a "
+                "machine first.",
                 code="library.adopt.noMachine",
             )
         with self._connect() as db:
@@ -923,7 +911,7 @@ class Library:
             ).fetchone()
             if row is None:
                 raise LibraryError(
-                    f"Machine profile {machine_id} does not exist.",
+                    "This machine is no longer in the library. Open the library again.",
                     code="library.machine.unknown",
                 )
             presets = db.execute(
@@ -960,7 +948,10 @@ class Library:
             else:
                 values.append(_number(fields[key], key, optional=True))
         if not parts:
-            raise LibraryError("Nothing to update.", code="library.machine.nothingToUpdate")
+            raise LibraryError(
+                "Nothing was sent to change on this machine.",
+                code="library.machine.nothingToUpdate",
+            )
         with self._connect() as db:
             db.execute(
                 f"UPDATE machine_profile SET {', '.join(parts)} WHERE id = ?",
@@ -980,7 +971,10 @@ class Library:
     def add_material(self, name: str, synonyms=None, import_batch: str = "") -> dict:
         name = str(name or "").strip()
         if not name:
-            raise LibraryError("A material needs a name.", code="library.material.needsName")
+            raise LibraryError(
+                "A material needs a name.",
+                code="library.material.needsName",
+            )
         joined = "|".join(str(s).strip() for s in (synonyms or []) if str(s).strip())
         try:
             with self._connect() as db:
@@ -997,7 +991,9 @@ class Library:
             # A code has to answer to exactly one sentence or the interface can only ever
             # show one of the two translated.
             raise LibraryError(
-                f"Material '{name}' already exists.", code="library.material.exists"
+                f"There is already a material called “{name}”. Choose another name.",
+                code="library.material.exists",
+                values={"name": name},
             ) from e
         row["synonyms"] = [s for s in row["synonyms"].split("|") if s]
         return row
@@ -1015,7 +1011,7 @@ class Library:
             ).fetchone()
             if row is None:
                 raise LibraryError(
-                    f"Material {material_id} does not exist.",
+                    "This material is no longer in the library. Choose another one.",
                     code="library.material.unknown",
                 )
 
@@ -1058,7 +1054,7 @@ class Library:
             ).fetchone()
             if row is None:
                 raise LibraryError(
-                    f"Material {material_id} does not exist.",
+                    "This material is no longer in the library. Choose another one.",
                     code="library.material.unknown",
                 )
             fields = {}
@@ -1066,7 +1062,8 @@ class Library:
                 clean = str(name).strip()
                 if not clean:
                     raise LibraryError(
-                        "A material needs a name.", code="library.material.needsName"
+                        "A material needs a name.",
+                        code="library.material.needsName",
                     )
                 taken = db.execute(
                     "SELECT id FROM material WHERE name = ? COLLATE NOCASE AND id <> ?",
@@ -1082,8 +1079,8 @@ class Library:
                     # catalogue and a translator has to be able to read it.
                     name = clean
                     raise LibraryError(
-                        f"There is already a material called '{name}'. Merge the two "
-                        "instead of giving them the same name.",
+                        f"There is already a material called “{name}”. Merge the two, "
+                        "or choose another name.",
                         code="library.material.nameTaken",
                         values={"name": name},
                     )
@@ -1094,7 +1091,8 @@ class Library:
                 )
             if not fields:
                 raise LibraryError(
-                    "Nothing to update.", code="library.material.nothingToUpdate"
+                    "Nothing was sent to change on this material.",
+                    code="library.material.nothingToUpdate",
                 )
             db.execute(
                 "UPDATE material SET "
@@ -1122,7 +1120,7 @@ class Library:
         """
         if source_id == target_id:
             raise LibraryError(
-                "A material cannot be merged into itself.",
+                "A material cannot be merged with itself. Choose another one.",
                 code="library.material.mergeSelf",
             )
         with self._connect() as db:
@@ -1133,7 +1131,8 @@ class Library:
                 ).fetchone()
                 if row is None:
                     raise LibraryError(
-                        f"Material {material_id} does not exist.",
+                        "This material is no longer in the library. Choose another "
+                        "one.",
                         code="library.material.unknown",
                     )
                 rows[material_id] = row
@@ -1193,10 +1192,16 @@ class Library:
         carries = usage["presets"] or usage["test_grids"] or usage["grid_recipes"]
         if carries and not with_everything:
             raise LibraryError(
-                f"'{usage['name']}' still carries {usage['presets']} setting(s), "
-                f"{usage['test_grids']} test board(s) and {usage['grid_recipes']} "
-                "recipe(s). Remove it with everything on it, or move those first.",
+                f"“{usage['name']}” still has settings ({usage['presets']}), test grids "
+                f"({usage['test_grids']}) and saved forms ({usage['grid_recipes']}). "
+                "Move those first, or remove the material with everything in it.",
                 code="library.material.inUse",
+                values={
+                    "name": usage['name'],
+                    "settings": usage['presets'],
+                    "grids": usage['test_grids'],
+                    "forms": usage['grid_recipes'],
+                },
             )
         with self._connect() as db:
             preset_ids = [
@@ -1255,25 +1260,29 @@ class Library:
         material_id = fields.get("material_id")
         if material_id is None:
             raise LibraryError(
-                "A preset belongs to a material.", code="library.preset.needsMaterial"
+                "A setting belongs to a material. Choose a material first.",
+                code="library.preset.needsMaterial",
             )
         operation = str(fields.get("operation") or "").strip()
         if operation not in OPERATIONS:
             raise LibraryError(
                 f"Unknown operation: {operation or '(empty)'}",
                 code="library.preset.unknownOperation",
+                values={"operation": operation or '(empty)'},
             )
         source = str(fields.get("source") or "handmatig")
         if source not in SOURCES:
             raise LibraryError(
-                f"Unknown source: {source}", code="library.preset.unknownSource"
+                f"Unknown source: {source}",
+                code="library.preset.unknownSource",
+                values={"source": source},
             )
 
         speed = _number(fields.get("speed_mm_s"), "speed_mm_s", positive=True)
         power = _number(fields.get("power_percent"), "power_percent", positive=True)
         if power > 100:
             raise LibraryError(
-                "power_percent cannot go above 100.",
+                f"The power of a setting cannot be higher than {100} percent.",
                 code="library.preset.powerRange",
                 values={"max": 100},
             )
@@ -1318,7 +1327,9 @@ class Library:
                 preset_id = cursor.lastrowid
         except sqlite3.IntegrityError as e:
             raise LibraryError(
-                "That material does not exist.", code="library.preset.unknownMaterial"
+                "The material of this setting is no longer in the library. Choose "
+                "another one.",
+                code="library.preset.unknownMaterial",
             ) from e
         return self.preset(preset_id)
 
@@ -1341,7 +1352,8 @@ class Library:
             ).fetchone()
         if row is None:
             raise LibraryError(
-                f"Preset {preset_id} does not exist.", code="library.preset.unknown"
+                "This setting is no longer in the library. Choose another one.",
+                code="library.preset.unknown",
             )
         return _preset_row(row)
 
@@ -1381,8 +1393,9 @@ class Library:
         if rejected:
             raise LibraryError(
                 f"Cannot be changed: {', '.join(rejected)}. Material, operation and "
-                "source belong to the identity of a preset.",
+                "source belong to the setting itself.",
                 code="library.preset.fixedField",
+                values={"fields": ', '.join(rejected)},
             )
         if not updates:
             return self.preset(preset_id)
@@ -1466,7 +1479,7 @@ class Library:
             cursor = db.execute("DELETE FROM preset WHERE id = ?", (preset_id,))
             if not cursor.rowcount:
                 raise LibraryError(
-                    f"Preset {preset_id} does not exist.",
+                    "This setting is no longer in the library. Choose another one.",
                     code="library.preset.unknown",
                 )
             # The square that produced it names it by id inside a JSON string, where no
@@ -1510,7 +1523,8 @@ class Library:
             ]
             if not preset_ids and not material_ids:
                 raise LibraryError(
-                    f"There is no import called '{key}' in this library.",
+                    "This import is no longer in the library, so there is nothing to "
+                    "take back.",
                     code="library.import.unknownBatch",
                 )
             db.execute("DELETE FROM preset WHERE import_batch = ?", (key,))
@@ -1560,7 +1574,8 @@ class Library:
             ).fetchone()
         if row is None:
             raise LibraryError(
-                f"Test grid {grid_id} does not exist.", code="library.grid.unknown"
+                "This test grid is no longer in the library. Choose another one.",
+                code="library.grid.unknown",
             )
         return _grid_row(row)
 
@@ -1621,7 +1636,7 @@ class Library:
             for point in clean:
                 if not (0 <= point["x"] <= 1 and 0 <= point["y"] <= 1):
                     raise LibraryError(
-                        "A corner lies outside the photo.",
+                        "A corner lies outside the photo. Drag it onto the photo.",
                         code="library.grid.cornerOutside",
                     )
         with self._connect() as db:
@@ -1711,28 +1726,32 @@ class Library:
         """
         name = str(name or "").strip()
         if not name:
-            raise LibraryError("A recipe needs a name.", code="library.recipe.needsName")
+            raise LibraryError(
+                "Give this test grid form a name first.",
+                code="library.recipe.needsName",
+            )
         if len(name) > 60:
             raise LibraryError(
-                "Keep the name under 60 characters.",
+                f"This name is too long. Use at most {60} characters.",
                 code="library.recipe.nameTooLong",
                 values={"max": 60},
             )
         if not isinstance(settings, dict):
             raise LibraryError(
-                "A recipe consists of settings.", code="library.recipe.needsSettings"
+                "A saved form consists of settings.",
+                code="library.recipe.needsSettings",
             )
         clean = _recipe_settings(settings)
         if not clean:
             raise LibraryError(
-                "There were no usable settings in this recipe.",
+                "There were no usable settings in this form.",
                 code="library.recipe.emptySettings",
             )
         if material_id is not None and not any(
             m["id"] == material_id for m in self.materials()
         ):
             raise LibraryError(
-                f"Material {material_id} does not exist.",
+                "This material is no longer in the library. Choose another one.",
                 code="library.material.unknown",
             )
         with self._connect() as db:
@@ -1761,7 +1780,8 @@ class Library:
             if recipe["id"] == recipe_id:
                 return recipe
         raise LibraryError(
-            f"Recipe {recipe_id} does not exist.", code="library.recipe.unknown"
+            "This saved test grid form is no longer there. Choose another one.",
+            code="library.recipe.unknown",
         )
 
     def remove_grid_recipe(self, recipe_id: int) -> dict:
@@ -1769,7 +1789,7 @@ class Library:
             cursor = db.execute("DELETE FROM grid_recipe WHERE id = ?", (recipe_id,))
             if not cursor.rowcount:
                 raise LibraryError(
-                    f"Recipe {recipe_id} does not exist.",
+                    "This saved test grid form is no longer there. Choose another one.",
                     code="library.recipe.unknown",
                 )
         return {"removed": recipe_id}
@@ -1882,7 +1902,7 @@ class Library:
             ).fetchone()
             if row is None:
                 raise LibraryError(
-                    f"Test grid {grid_id} does not exist.",
+                    "This test grid is no longer in the library. Choose another one.",
                     code="library.grid.unknown",
                 )
             self._remove_grids(db, [grid_id])
@@ -1897,7 +1917,8 @@ class Library:
         safe = (suffix or "").lower()
         if safe not in (".jpg", ".jpeg", ".png", ".webp", ".heic"):
             raise LibraryError(
-                f"Unknown photo format: {suffix or '(none)'}",
+                "This photo has a format OpenKerf does not know. Use a JPG, PNG or "
+                "WebP.",
                 code="library.photo.unknownFormat",
             )
         target = self.photos / f"grid-{grid['id']}{safe}"
@@ -1919,8 +1940,9 @@ class Library:
                 break
         else:
             raise LibraryError(
-                f"Cell {row},{column} does not belong to grid {grid_id}.",
+                f"Cell {row},{column} does not belong to this grid.",
                 code="library.grid.unknownCell",
+                values={"row": row, "column": column},
             )
         with self._connect() as db:
             db.execute(
@@ -1995,12 +2017,13 @@ class Library:
         source = Path(path)
         if not source.exists():
             raise LibraryError(
-                "That file is not there (any more).", code="library.bundle.missingFile"
+                "This library file is no longer there. Choose it again.",
+                code="library.bundle.missingFile",
             )
         if not zipfile.is_zipfile(source):
             raise LibraryError(
-                "This is not an OpenKerf library. A library file ends "
-                f"in {BUNDLE_SUFFIX}.",
+                "This is not a library of OpenKerf. Choose a file that ends in "
+                f"{BUNDLE_SUFFIX}.",
                 code="library.bundle.notALibrary",
                 values={"suffix": BUNDLE_SUFFIX},
             )
@@ -2009,23 +2032,27 @@ class Library:
             index = BUNDLE_INDEX if BUNDLE_INDEX in names else LEGACY_BUNDLE_INDEX
             if index not in names:
                 raise LibraryError(
-                    "This file holds no library.", code="library.bundle.noIndex"
+                    "There is no library in this file. Choose another one.",
+                    code="library.bundle.noIndex",
                 )
             try:
                 data = json.loads(bundle.read(index))
             except ValueError as e:
                 raise LibraryError(
-                    "The library in this file is damaged.",
+                    "The library in this file is damaged. Export it again on the other "
+                    "computer.",
                     code="library.bundle.damaged",
                 ) from e
         if not isinstance(data, dict) or data.get("format") != BUNDLE_FORMAT:
             raise LibraryError(
-                "This file did not come from an OpenKerf library.",
+                "This file did not come from the library of OpenKerf. Choose another "
+                "one.",
                 code="library.bundle.wrongFormat",
             )
         if int(data.get("version") or 0) > BUNDLE_VERSION:
             raise LibraryError(
-                "This file comes from a newer version of OpenKerf. Update first.",
+                "This library comes from a newer version of OpenKerf. Update OpenKerf "
+                "first.",
                 code="library.bundle.tooNew",
             )
         return data
@@ -2151,11 +2178,16 @@ class Library:
         import zipfile
 
         if mode not in ("merge", "replace"):
-            raise LibraryError(f"Unknown choice: {mode}", code="library.bundle.unknownMode")
+            raise LibraryError(
+                f"Unknown choice: {mode}",
+                code="library.bundle.unknownMode",
+                values={"mode": mode},
+            )
         if on_conflict not in ("mine", "file"):
             raise LibraryError(
                 f"Unknown choice on a clash: {on_conflict}",
                 code="library.bundle.unknownConflict",
+                values={"choice": on_conflict},
             )
         data = self.read_bundle(path)
         linked = _merge_map(merge_materials)
@@ -2654,10 +2686,7 @@ def _fresh_grid_uid(db, wanted: str | None = None) -> str:
         candidate = mint_uid()
         if free(candidate):
             return candidate
-    raise LibraryError(
-        "Could not find a free name for this board; try again.",
-        code="library.grid.noFreeUid",
-    )
+    raise fault("No free uid for a test grid after repeated tries.")
 
 
 def _grid_row(row) -> dict:
@@ -2987,6 +3016,7 @@ def _starter_state(value) -> str:
         raise LibraryError(
             f"Unknown state for the starting-values offer: {state}",
             code="library.machine.unknownStarterState",
+            values={"state": state},
         )
     return state
 
@@ -2998,7 +3028,7 @@ def _watt(value):
         return None
     if not (WATT_MIN <= number <= WATT_MAX):
         raise LibraryError(
-            f"A tube power between {WATT_MIN} and {WATT_MAX} watt, please.",
+            f"The tube power has to be between {WATT_MIN:g} and {WATT_MAX:g} watt.",
             code="library.machine.wattRange",
             values={"min": WATT_MIN, "max": WATT_MAX},
         )
@@ -3009,7 +3039,7 @@ def _percent(value):
     number = _number(value, "power_percent", positive=True)
     if number > 100:
         raise LibraryError(
-            "power_percent cannot go above 100.",
+            f"The power of a setting cannot be higher than {100} percent.",
             code="library.preset.powerRange",
             values={"max": 100},
         )
@@ -3027,8 +3057,9 @@ def _charring(value) -> str:
     text = str(value or "").strip().lower()
     if text not in CHARRING:
         raise LibraryError(
-            f"Charring is one of {', '.join(CHARRING)}, and not {value!r}.",
+            f"Charring is one of {', '.join(CHARRING)}.",
             code="library.preset.charring",
+            values={"known": ', '.join(CHARRING)},
         )
     return text
 
@@ -3048,8 +3079,8 @@ def _kerf(value):
         # script, a log — got "out of range" and no range. The English half was the
         # stale one here, not the translation.
         raise LibraryError(
-            f"The catalogue holds a kerf between 0 and {KERF_MAX_MM} millimetres, "
-            f"and this one is {number}.",
+            f"The shared catalogue takes a kerf between 0 and {KERF_MAX_MM:g} mm, and "
+            f"this one is {number:g} mm.",
             code="library.preset.kerfRange",
             values={"kerf": number, "max": KERF_MAX_MM},
         )
@@ -3061,19 +3092,21 @@ def _number(value, name: str, positive: bool = False, optional: bool = False):
         if optional:
             return None
         raise LibraryError(
-            f"{name} is required.", code="library.value.required", values={"field": name}
+            f"“{field_label(name)}” is still empty. Fill it in.",
+            code="library.value.required",
+            values={"field": name},
         )
     try:
         number = float(value)
     except (TypeError, ValueError) as e:
         raise LibraryError(
-            f"{name} has to be a number.",
+            f"“{field_label(name)}” is not a number yet. Fill in a number.",
             code="library.value.notANumber",
             values={"field": name},
         ) from e
     if positive and number <= 0:
         raise LibraryError(
-            f"{name} has to be greater than zero.",
+            f"“{field_label(name)}” is zero or less. Fill in a number above zero.",
             code="library.value.notPositive",
             values={"field": name},
         )

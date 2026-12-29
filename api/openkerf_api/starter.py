@@ -169,7 +169,7 @@ class Starter:
             # answering to two sentences means the interface can only ever translate one
             # of them. Two situations, two codes, one sentence each.
             raise LibraryError(
-                "There is no machine active, so there is no offer to put away.",
+                "There is no active machine, so there is no offer to close.",
                 code="library.starter.dismissNoMachine",
             )
         # `update_machine` hands the row back, so the offer below is computed on what is
@@ -196,16 +196,16 @@ class Starter:
         """
         if profile is None:
             raise LibraryError(
-                "There is no machine active, so there is nothing to fetch presets "
-                "for.",
+                "There is no active machine to fetch settings for. Choose a machine "
+                "first.",
                 code="library.starter.noMachine",
             )
         name = str(profile.get("name") or "this machine")
         kind = str(profile.get("laser_type") or "unknown")
         if kind == "unknown":
             raise LibraryError(
-                f"OpenKerf does not know what kind of laser {name} is. A CO2 preset "
-                "on a diode is not a starting point.",
+                f"OpenKerf does not know what kind of laser {name} is, and a CO2 "
+                "setting does not suit a diode. Fill in the kind first.",
                 code="library.starter.needsKind",
                 values={"machine": name},
             )
@@ -213,9 +213,8 @@ class Starter:
             profile.get("starter_state") != "power_unknown"
         ):
             raise LibraryError(
-                f"OpenKerf does not know how powerful {name} is, so it cannot tell "
-                "which presets would suit it. Fill in the tube power, or say you are "
-                "not sure and see everything for this kind of laser.",
+                f"OpenKerf does not know how powerful {name} is, so it cannot choose "
+                "settings. Fill in the tube power, or say that you are not sure.",
                 code="library.starter.needsWatt",
                 values={"machine": name},
             )
@@ -225,9 +224,10 @@ class Starter:
             mine = coverage(self.library, profile["id"])["mine"]
             if mine:
                 raise LibraryError(
-                    f"{name} already has {mine} setting(s) of its own. Starting values "
-                    "are only offered to a machine that has none.",
+                    f"{name} already has settings of its own. Starting values are only "
+                    "for a machine without any.",
                     code="library.starter.notEmpty",
+                    values={"machine": name},
                 )
 
         rows, missing = self._rows(profile, wanted)
@@ -236,16 +236,18 @@ class Starter:
             # because the answer is "your library is ahead of your screen, look again"
             # and not "the catalogue has nothing for you"; the drawer refreshes on it.
             raise LibraryError(
-                f"{name} already carries the setting(s) you picked.",
+                f"{name} already has the settings you picked.",
                 code="library.starter.alreadyHere",
+                values={"machine": name},
             )
         if not rows:
             watt = profile.get("power_watt")
             raise LibraryError(
-                "The shared catalogue holds no starting point for "
-                f"{f'a {watt:g} W ' if watt else 'a '}{kind} laser yet."
-                + (f" Unknown setting(s): {', '.join(missing)}." if missing else ""),
+                f"The shared catalogue has no settings for {name} yet. Burn a test grid "
+                "to find your own.",
                 code="library.starter.nothingSuits",
+                values={"machine": name},
+                technical=f"Not in the catalogue: {', '.join(missing)}." if missing else None,
             )
 
         # The date so a reader can tell which import it was, and four random characters

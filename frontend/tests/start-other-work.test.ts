@@ -114,7 +114,7 @@ test('pressed before the screen knows, it is refused and nothing is sent', async
 		await now(page).click();
 		await until(async () => seen.length === 1, 'the start');
 		assert.deepEqual(seen, [{ path: '/api/job/start', right: false }]);
-		await page.getByText('nothing has been sent to the machine').first().waitFor();
+		await page.getByText('has changed since you looked at it, so nothing was sent').first().waitFor();
 		held = false;
 		await prepare(page).waitFor({ timeout: 4000 });
 	} finally {
@@ -165,7 +165,7 @@ test('what is no other work does not stand in the way', async (t) => {
 		await page.waitForTimeout(700);
 		await goes('loading the page again');
 
-		await page.locator('.topbar').getByRole('button', { name: 'Show frame' }).first().click();
+		await page.locator('.topbar').getByRole('button', { name: 'Show outline' }).first().click();
 		await until(async () => seen.at(-1)?.path === '/api/machine/frame', 'the frame');
 		assert.equal(seen.at(-1)?.right, true);
 	} finally {

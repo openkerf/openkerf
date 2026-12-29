@@ -450,8 +450,7 @@ def test_no_refusal_code_answers_to_two_different_sentences():
     "Material 'x' already exists." (adding) and "There is already a material called 'x'.
     Merge the two instead…" (renaming), and `library.starter.noMachine` carried both
     "nothing to put away" (dismissing) and "nothing to fetch settings for" (staging).
-    Both are split now. The allow-list below is the debt this check found in code that
-    predates the rule; it is a list of names, not an approval, and it must not grow.
+    Both are split now, and so are the six this check found in older code.
     """
     import ast
 
@@ -481,11 +480,8 @@ def test_no_refusal_code_answers_to_two_different_sentences():
                     )
 
     doubled = {code for code, said in wordings.items() if len(said) > 1}
-    older_debt = {
-        "bridges.needsCount", "draw.needsTwo", "focus.notANumber",
-        "focus.powerTooHigh", "nodes.needsNumber", "plate.noSize",
-    }
-    assert doubled == older_debt
+    # The allow-list that stood here is empty: every code has one sentence now.
+    assert doubled == set()
     # And the codes this round introduced are on the right side of it.
     assert "library.material.nameTaken" in wordings
     assert "library.material.exists" in wordings

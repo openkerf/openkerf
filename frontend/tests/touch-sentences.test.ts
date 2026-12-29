@@ -14,19 +14,18 @@
  * were left on the other side of it. Measured at 1024 x 900 on the same seed, on this
  * build against untouched main:
  *
- *   - the drag hint ("Drag the box to move, the corners to scale. Arrow keys: 0.1 mm,
- *     with shift 1 mm.") — on screen on main, nowhere here, and it is the only place
- *     in the interface that names the nudge distances;
- *   - "Off: the work burns at the coordinates you drew it on." — on screen on main,
- *     a title here;
- *   - "Off. The work burns where you drew it. …" — on screen on main, a title here.
+ *   - the drag hint ("Drag to move, or a corner to scale. Arrow keys: 0.1 mm, with Shift 1 mm.") — on
+ *     screen on main, nowhere here;
+ *   - "The work burns where you drew it." — on screen on main, a title here;
+ *   - "Select two marks that are also on your material." — the same.
  *
  * Room was not the reason: with the drag hint gone the Edit card left 92.4 px of empty
  * panel under it at 1024 and 259.7 px at 1440.
  *
- * What is pinned: at 1024 each of the three stands on the screen, and at 1440 each of
- * them is a title and not a paragraph — the density the repairs won on the desk is not
- * given back to buy the touch screen its sentence.
+ * What is pinned: at 1024 each of the three stands on the screen. At 1440 the drag hint
+ * is a title and not a paragraph. The other two stand on the screen there too, inside a
+ * fold the reader opened: a reader who opened "Print and cut" found "Off", "Off" and a
+ * grey button, and the only explanation in a tooltip.
  *
  * The fourth sentence of the same break, `job.keysHere`, only shows while a job is
  * running, which is the one state this app may not be put into to measure something.
@@ -51,9 +50,9 @@ const code = (file: string) =>
 		.replace(/<!--[\s\S]*?-->/g, '')
 		.replace(/\/\*[\s\S]*?\*\//g, '');
 
-const DRAG = 'Drag the box to move';
-const ORIGIN = 'the work burns at the coordinates';
-const PRINTCUT = 'The work burns where you drew it';
+const DRAG = 'Drag to move, or a corner to scale';
+const ORIGIN = 'The work burns where you drew it';
+const PRINTCUT = 'Select two marks that are also on your material';
 
 let reachable = false;
 let browser: Browser | null = null;
@@ -110,15 +109,15 @@ async function atWidth(width: number) {
 				)
 			};
 		});
-		await page.click('.panel .tab:has-text("Job")');
+		await page.click('.panel .tab:has-text("Burn")');
 		await page.locator('.machinevouw > summary').click();
 		for (const summary of await page.locator('.machinevouw details.origin > summary').all()) await summary.click();
-		await page.waitForSelector('.origin p.help[title]', { timeout: 20000 });
+		await page.waitForSelector('.origin p.help', { timeout: 20000 });
 		await page.waitForTimeout(500);
 		const off = await page.evaluate(() =>
 			[...document.querySelectorAll('.origin')].map((block) => ({
 				visible: (block as HTMLElement).innerText.replace(/\s+/g, ' '),
-				sentence: block.querySelector('p.help[title]')?.getAttribute('title') ?? null
+				sentences: [...block.querySelectorAll('p.help')].map((p) => (p.textContent ?? '').trim())
 			}))
 		);
 		return { edit, off };
@@ -142,7 +141,7 @@ test('at 1024 the three sentences stand on the screen', async (t) => {
 	}
 });
 
-test('at 1440 the same three sentences are a title and not a paragraph', async (t) => {
+test('at 1440 the drag hint is a title, and an opened fold says its sentence once', async (t) => {
 	if (!reachable || !browser) return noServer(t, BASE);
 	const { edit, off } = await atWidth(1440);
 	assert.ok(!edit.visible.includes(DRAG), 'the drag hint is a paragraph again at 1440');
@@ -151,13 +150,10 @@ test('at 1440 the same three sentences are a title and not a paragraph', async (
 		`the drag hint is not a title either: ${JSON.stringify(edit.titles)}`
 	);
 	for (const needle of [ORIGIN, PRINTCUT]) {
-		assert.ok(
-			!off.some((block) => block.visible.includes(needle)),
-			`"${needle}" is a paragraph again at 1440`
-		);
-		assert.ok(
-			off.some((block) => (block.sentence ?? '').includes(needle)),
-			`"${needle}" is not a title either at 1440`
+		assert.equal(
+			off.flatMap((block) => block.sentences).filter((line) => line.includes(needle)).length,
+			1,
+			`"${needle}" does not stand on the screen once at 1440`
 		);
 	}
 });

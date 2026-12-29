@@ -125,7 +125,18 @@
 	});
 
 	// The types python-barcode can handle that make sense on a laser.
-	const BARCODES = ['code128', 'code39', 'ean13', 'ean8', 'upca', 'itf', 'issn'];
+	// By the name on the packaging of a scanner, not by the library's key.
+	const BARCODES: Record<string, string> = {
+		code128: 'Code 128',
+		code39: 'Code 39',
+		ean13: 'EAN-13',
+		ean8: 'EAN-8',
+		upca: 'UPC-A',
+		itf: 'ITF',
+		issn: 'ISSN'
+	};
+	/** How many digits these take; the check digit comes behind them by itself. */
+	const DIGITS: Record<string, number> = { ean13: 12, ean8: 7, upca: 11 };
 
 	// "Grid" was called the same as the test grid, and that is something else
 	// entirely. "Repeat" says what it does.
@@ -478,7 +489,7 @@
 					: t('gen.tail.fits', { parts: preview.parts.length })
 			}`;
 		const b = preview.bounds;
-		const size = (v: number) => (v >= 100 ? v.toFixed(0) : v.toFixed(1));
+		const size = (v: number) => i18n.number(v, v >= 100 ? 0 : 1);
 		return ` — ${t('gen.tail.size', { width: size(b[2] - b[0]), height: size(b[3] - b[1]) })}`;
 	});
 	let actionKey = $derived<MessageKey>(
@@ -535,7 +546,7 @@
 			</div>
 			<div class="pair">
 				<NumberField label={t('gen.gapX')} unit="mm" step={0.5} bind:value={grid.gap_x_mm} />
-				<NumberField label={t('gen.gapY')} unit="mm" step={0.5} bind:value={grid.gap_y_mm} />
+				<NumberField label={t('gen.hinge.rows')} unit="mm" step={0.5} bind:value={grid.gap_y_mm} />
 			</div>
 			<!-- The one thing in this dialog that reads from outside the drawing. It goes
 			     through `opdracht()` with everything else, so the preview and the button
@@ -642,14 +653,14 @@
 					bind:value={bar.text}
 				/></label
 			>
-			{#if ['ean13', 'ean8', 'upca'].includes(bar.kind)}
-				<p class="help">{t('gen.barcode.numeric', { type: bar.kind.toUpperCase() })}</p>
+			{#if DIGITS[bar.kind]}
+				<p class="help">{t('gen.barcode.numeric', { type: BARCODES[bar.kind], digits: DIGITS[bar.kind] })}</p>
 			{/if}
 			<label>
 				<span>{t('gen.barcode.type')}</span>
 				<select bind:value={bar.kind}>
-					{#each BARCODES as item (item)}
-						<option value={item}>{item}</option>
+					{#each Object.entries(BARCODES) as [kind, name] (kind)}
+						<option value={kind}>{name}</option>
 					{/each}
 				</select>
 			</label>

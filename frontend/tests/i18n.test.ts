@@ -111,6 +111,8 @@ test('the source language has no empty or duplicate messages', () => {
 	for (const [key, value] of Object.entries(en)) {
 		const text = typeof value === 'string' ? value : (value as { other: string }).other;
 		assert.ok(text && text.trim().length > 0, `${key} is empty`);
+		// A refusal calls a field what the form calls it, so these double on purpose.
+		if (key.startsWith('api.field.')) continue;
 		// The same text under two keys is not wrong, but it is a sign that there is
 		// one key too many — the message says which two.
 		const earlier = seen.get(text);
@@ -159,16 +161,31 @@ test('every api.* key answers to a refusal the API can actually send', () => {
 	// has nothing to answer to.
 	const templates = [...python.matchAll(/code=f"([a-zA-Z0-9.]*)\{\w+\}"/g)].map((m) => m[1]);
 	const words = new Set([...python.matchAll(/"([A-Za-z_][A-Za-z0-9_]*)"/g)].map((m) => m[1]));
+	const notes = notesInPython(python);
 	const sends = (code: string) =>
 		python.includes(`code="${code}"`) ||
+		notes.has(code) ||
+		// The state of a tile run names its refusal, and `burn` and `align` raise that one.
+		python.includes(`"code": "${code}"`) ||
 		templates.some((prefix) => {
 			const tail = code.startsWith(prefix) ? code.slice(prefix.length) : '';
 			return tail.length > 0 && !tail.includes('.') && words.has(tail);
 		});
 	const orphans = Object.keys(en)
-		.filter((key) => key.startsWith('api.'))
+		.filter((key) => key.startsWith('api.') && !key.startsWith('api.field.'))
 		.filter((key) => !sends(key.slice(4)));
 	assert.deepEqual(orphans, [], `translations for refusals the API no longer sends: ${orphans}`);
+	// `api.field.*` is no refusal but the name of a field inside one. The API has the same
+	// names (`refusals.FIELDS`) for whoever reads its own sentence, so the two have to agree.
+	const fields = readFileSync(join(here, '..', '..', 'api', 'openkerf_api', 'refusals.py'), 'utf8');
+	const block = /^FIELDS = \{\n([\s\S]*?)^\}/m.exec(fields)?.[1] ?? '';
+	const theirs = [...block.matchAll(/^ {4}"(\w+)": "([^"]*)",$/gm)].map(([, name, label]) => [
+		`api.field.${name.replace(/_(\w)/g, (_, next: string) => next.toUpperCase())}`,
+		label
+	]);
+	const ours = Object.entries(en).filter(([key]) => key.startsWith('api.field.'));
+	assert.ok(theirs.length > 0, 'no field name read from refusals.py');
+	assert.deepEqual(Object.fromEntries(ours), Object.fromEntries(theirs));
 });
 
 /**
@@ -201,6 +218,28 @@ function refusalsInPython(python: string): Map<string, string> {
 		const code = /^[^)]*?code="([a-zA-Z0-9.]+)"/.exec(rest);
 		if (!parts.length || !code) continue;
 		found.set(code[1], parts.join(''));
+	}
+	return found;
+}
+
+/**
+ * What the API says in an answer without refusing, by code, with its English.
+ *
+ * `refusals.note("code", "text", …)`: the text names its values as `{name}`, exactly as
+ * the catalogue does, so these are compared letter for letter.
+ */
+function notesInPython(python: string): Map<string, string[]> {
+	const found = new Map<string, string[]>();
+	for (const said of python.matchAll(/\bnote\(\s*"([a-zA-Z0-9.]+)",\s*/g)) {
+		let rest = python.slice(said.index + said[0].length);
+		const parts: string[] = [];
+		for (;;) {
+			const piece = /^\s*"((?:[^"\\]|\\.)*)"/.exec(rest);
+			if (!piece) break;
+			parts.push(piece[1]);
+			rest = rest.slice(piece[0].length);
+		}
+		found.set(said[1], [...(found.get(said[1]) ?? []), parts.join('')]);
 	}
 	return found;
 }
@@ -250,39 +289,12 @@ test('the English of a refusal is the sentence the API sends', () => {
 	// its code in a variable, and `rotary.homeWhileActive` is handed its whole sentence in
 	// one. Nothing static can pair those with a key.
 	//
-	// The eight below are the ones that already differed, named one by one and not
-	// counted, so that the debt is in the code instead of in somebody's memory. They are
-	// written up in `.superpowers/sdd/2026-09-03-ruida-upload/zinnen-uiteen.md`, sentence
-	// beside sentence. **This list may shrink and may never grow**: a new refusal whose
-	// two halves disagree is a mistake being made now, and that is what this test is for.
-	// Three where the API's sentence names something the header does not carry — a
-	// console command, an element id, an engine type — so the catalogue says the same
-	// thing without it ("That combination", "That shape is gone"). Deliberate, and
-	// decided so: the repair would be to let the value travel, and for these three the
-	// value is not a word in either language.
-	//
-	// This list was eight and is the first one here ever to shrink. Two went when
-	// `stencil.tooMuchBridge` and `library.material.nameTaken` let their values
-	// travel — the bridge count and width, and the name the user typed a second ago.
-	// Three more went with the halves that had simply drifted: `library.preset.kerfRange`,
-	// where the API was the stale half while its numbers were already being sent, and
-	// `gen.noQrLib` and `gen.noBarcodeLib`, which differed only in quotation marks
-	// around a package name. It may shrink again and it may never grow.
-	const ALREADY_APART = new Set([
-		'draw.booleanEmpty',
-		'edit.staleElement',
-		'nodes.notEditable',
-		// `project.exists` and `project.missing` (`projects.py`) name the project in the
-		// sentence they raise, and `ProjectError` carries no `values=` for it — so, like
-		// the three above, the catalogue says the same thing without naming it.
-		'project.exists',
-		'project.missing'
-	]);
+	// There was a list here of refusals whose two halves differed: eight, then five, because
+	// a sentence of the API named something the header did not carry. It is empty now, and it
+	// stays that way: the value travels, or neither half names it.
 	const python = sources(join(here, '..', '..', 'api', 'openkerf_api'), [], /\.py$/)
 		.map((p) => readFileSync(p, 'utf8'))
 		.join('\n');
-	const apart: string[] = [];
-	const together: string[] = [];
 	const fresh: string[] = [];
 	for (const [code, sentence] of refusalsInPython(python)) {
 		// A plural is compared on its `other`, which is the branch the Python writes: a
@@ -307,8 +319,7 @@ test('the English of a refusal is the sentence the API sends', () => {
 						`api.${code} (the singular)\n    API: ${asOneSentence(sentence)}\n    en : ${asOneSentence(said)}`
 					);
 		const same = asOneSentence(ours) === asOneSentence(sentence);
-		(same ? together : apart).push(code);
-		if (!same && !ALREADY_APART.has(code))
+		if (!same)
 			fresh.push(
 				`api.${code}\n    API: ${asOneSentence(sentence)}\n    en : ${asOneSentence(ours)}`
 			);
@@ -321,30 +332,79 @@ test('the English of a refusal is the sentence the API sends', () => {
 	// reader cannot pair with a key, each for the reason given above; a new one is either a
 	// mistake or a line to add here on purpose.
 	const CANNOT_BE_READ = [
-		// Put together by `edits._takes_only`: another sentence per kind of layer, one code.
-		'layer.takesOnly',
 		'rotary.homeWhileActive',
 		'series.notAWholeNumber.first',
 		'series.notAWholeNumber.last',
 		'series.notAWholeNumber.padding',
 		'series.notAWholeNumber.step',
+		'series.staleGeometry',
+		'series.stalePlaces',
+		'tiles.sheetGone',
+		'tiles.stale',
 		'upload.interrupted',
 		'upload.stalled'
 	];
 	const unread = Object.keys(en)
-		.filter((key) => key.startsWith('api.'))
+		.filter((key) => key.startsWith('api.') && !key.startsWith('api.field.'))
 		.map((key) => key.slice(4))
-		.filter((code) => !refusalsInPython(python).has(code))
+		.filter((code) => !refusalsInPython(python).has(code) && !notesInPython(python).has(code))
 		.sort();
 	assert.deepEqual(
 		unread,
 		CANNOT_BE_READ,
 		'the refusals this test cannot read have changed — a new one is out of reach, or one of these can be read now'
 	);
-	// And the list stays honest: a code on it that no longer differs has been repaired,
-	// and then it comes off, or the next divergence hides behind it.
-	const mended = [...ALREADY_APART].filter((code) => !apart.includes(code));
-	assert.deepEqual(mended, [], `these no longer differ — take them off the list: ${mended.join(', ')}`);
+	// Five of those are said in a state first — of the series, the tile run, the rotary — and
+	// raised from there, so no raise carries the sentence. It is still in the source, whole.
+	const whole = python.replace(/"\s*\n(?:\s*#[^\n]*\n)*\s*f?"/g, '');
+	for (const code of [
+		'rotary.homeWhileActive',
+		'series.staleGeometry',
+		'series.stalePlaces',
+		'tiles.sheetGone',
+		'tiles.stale'
+	])
+		assert.ok(
+			whole.includes(String(en[`api.${code}`])),
+			`${code}: the state says something else than the catalogue`
+		);
+});
+
+test('what the API says without refusing is in the catalogue, word for word', () => {
+	const python = sources(join(here, '..', '..', 'api', 'openkerf_api'), [], /\.py$/)
+		.map((p) => readFileSync(p, 'utf8'))
+		.join('\n');
+	const notes = notesInPython(python);
+	assert.ok(notes.size > 0, 'no note(...) read from the API');
+	for (const [code, texts] of notes)
+		for (const text of texts) assert.equal(en[`api.${code}`], text, `api.${code}`);
+});
+
+test('a refusal that names a button names it as the button is called', () => {
+	// The reader looks for these words on the screen. The button changes in one place, and
+	// without this its old name stays behind in the refusal.
+	const quoted = {
+		'api.internal': 'queue.messages',
+		'api.camera.notAllowed': 'queue.messages',
+		'api.series.runGoing': 'series.burnThis',
+		'api.tiles.stale': 'tiles.stop',
+		'api.tiles.noMarks': 'tiles.stop'
+	};
+	const pressed = ['api.job.noQueue', 'api.job.stoppedBeforeStart', 'api.machine.movementStopped'];
+	for (const [name, catalogue] of Object.entries({ en, ...TRANSLATIONS })) {
+		for (const [refusal, button] of Object.entries(quoted))
+			assert.match(
+				String(catalogue[refusal]),
+				new RegExp(`["“]${catalogue[button]}["”]`),
+				`${name}: ${refusal} does not say “${catalogue[button]}”`
+			);
+		for (const refusal of pressed)
+			assert.match(
+				String(catalogue[refusal]),
+				new RegExp(`\\b${catalogue['transport.stop']}\\b`),
+				`${name}: ${refusal} does not say “${catalogue['transport.stop']}”`
+			);
+	}
 });
 
 test('every translation has exactly the keys of the source language', () => {
@@ -454,6 +514,8 @@ test('the translation is not accidentally still the source language', () => {
 		'canvas.bedSize', // "bed … mm": a unit, and a noun Dutch spells the same way
 		'setup.head.machines', // "OpenKerf — machines", a window title around the product name
 		'rotary.head', // "Rotary — OpenKerf", the same, and a rotary is a rotary in the workshop
+		'library.air', // "Air assist": what the machine and its panel call it, in Dutch too
+		'series.plate.sheet', // a name, a size and mm around the one word "is"
 		'sheets.tiling.overlap' // "Overlap (mm)": Dutch borrowed the word whole, and mm is mm
 	]);
 	for (const [language, catalogue] of Object.entries(TRANSLATIONS)) {
@@ -585,17 +647,98 @@ test('a refusal may bring the number its sentence needs', async () => {
 			}
 		});
 
-	assert.equal(apiError(refusal(), 'English.'), 'More than 200 bridges in one contour is not a cut any more.');
+	assert.equal(apiError(refusal(), 'English.'), 'That is too many bridges for one outline. Use at most 200.');
 	bindLanguage(() => 'nl');
-	assert.equal(apiError(refusal(), 'English.'), 'Meer dan 200 bruggen in één omtrek is geen snede meer.');
+	assert.equal(apiError(refusal(), 'English.'), 'Dat zijn te veel bruggen voor één omtrek. Neem er hoogstens 200.');
 	bindLanguage(() => 'en');
 
-	// Rubbish in the header leaves the placeholder visible rather than throwing: a broken
-	// header must not take the message down with it.
+	// Rubbish in the header must not take the message down with it, and must not leave a
+	// hole in it either: `{max}` on a screen is no number. The API's own sentence has it.
 	const broken = new Response(null, {
 		headers: { 'X-OpenKerf-Error': 'bridges.tooMany', 'X-OpenKerf-Error-Values': 'nope' }
 	});
-	assert.match(apiError(broken, 'English.'), /\{max\}/);
+	assert.equal(apiError(broken, 'English.'), 'English.');
+});
+
+test('a refusal never shows a hole where a value should be', async () => {
+	// The header can go missing on the way — a proxy that drops what it does not know, an
+	// older API. Every refusal that names something then says the API's own sentence, which
+	// has the value in it.
+	const { apiError, bindLanguage } = await import('../src/lib/i18n/core.ts');
+	const names = Object.keys(en).filter((key) => key.startsWith('api.') && !key.startsWith('api.field.'));
+	for (const language of ['en', 'nl'] as const) {
+		bindLanguage(() => language);
+		for (const key of names) {
+			const said = apiError(
+				new Response(null, { headers: { 'X-OpenKerf-Error': key.slice(4) } }),
+				'The sentence of the API.'
+			);
+			assert.doesNotMatch(said, /\{\w+\}|undefined|null|NaN/, `${key} in ${language}`);
+			if (placeholders(en[key]).length) assert.equal(said, 'The sentence of the API.', key);
+		}
+	}
+	bindLanguage(() => 'en');
+});
+
+test('a name in a refusal stays exactly as it was typed', async () => {
+	// `json.dumps` in `server.refuse` writes the header, so everything outside ASCII comes in
+	// as an escape: a header is one line of Latin-1, and a project is called what it is called.
+	const { apiError, bindLanguage } = await import('../src/lib/i18n/core.ts');
+	const said = (header: string) =>
+		apiError(
+			new Response(null, {
+				headers: { 'X-OpenKerf-Error': 'project.missing', 'X-OpenKerf-Error-Values': header }
+			}),
+			'English.'
+		);
+	bindLanguage(() => 'nl');
+	const around = (name: string) => String(nl['api.project.missing']).replace('{name}', name);
+	assert.equal(said('{"name": "\\u00c9\\u00e9n"}'), around('Één'));
+	assert.equal(said('{"name": "a \\"b\\" c"}'), around('a "b" c'));
+	assert.equal(said('{"name": "twee\\nregels"}'), around('twee\nregels'));
+	// A name that looks like a number or like a placeholder is still a name.
+	assert.equal(said('{"name": "1000"}'), around('1000'));
+	assert.equal(said('{"name": "{name}"}'), around('{name}'));
+	bindLanguage(() => 'en');
+});
+
+test('a field in a refusal is called what the screen calls it', async () => {
+	const { apiError, bindLanguage } = await import('../src/lib/i18n/core.ts');
+	const key = Object.keys(en).find(
+		(name) =>
+			name.startsWith('api.') && placeholders(en[name]).join() === 'field'
+	);
+	assert.ok(key, 'no refusal names a field any more');
+	const refusal = () =>
+		new Response(null, {
+			headers: {
+				'X-OpenKerf-Error': key.slice(4),
+				'X-OpenKerf-Error-Values': '{"field": "font_size_mm"}'
+			}
+		});
+	for (const [language, catalogue] of [
+		['en', en],
+		['nl', nl]
+	] as const) {
+		bindLanguage(() => language);
+		const said = apiError(refusal(), 'English.');
+		assert.ok(said.includes(String(catalogue['api.field.fontSizeMm'])), said);
+		assert.doesNotMatch(said, /_mm/);
+	}
+	bindLanguage(() => 'en');
+});
+
+test('the refusal for a fault of our own points at the place the text is', () => {
+	// "The technical text is under …" with a name nobody can find on the screen is worse than
+	// not saying it. The heading belongs to the job panel, so it can change without this one.
+	for (const [language, catalogue] of [
+		['en', en],
+		['nl', nl]
+	] as const)
+		assert.ok(
+			String(catalogue['api.internal']).includes(`“${catalogue['queue.messages']}”`),
+			`${language}: ${catalogue['api.internal']}`
+		);
 });
 
 test('a list of numbers is not separated by the decimal mark', async () => {
@@ -694,7 +837,6 @@ test('one English word does not quietly become two Dutch ones', () => {
 		Cut: 'the clipboard (Knippen) and the operation (Snijden) — English is the ambiguous one',
 		Group: 'a verb (Groeperen) and a thing (Groep)',
 		Burning: 'a phase you are in (Aan het branden) and a column heading (Branden)',
-		'Leave it': 'a connection you leave hanging, a sheet you leave standing',
 		Size: 'the format of a generated shape (Formaat) and the measure of a corner (Maat)',
 		up: 'a direction to move in (naar boven) and an axis to raise (omhoog)',
 		left: 'a direction to shift in (naar links) and which corner (links)'

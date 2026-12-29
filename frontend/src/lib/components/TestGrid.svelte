@@ -3,7 +3,7 @@
 	import { i18n, t } from '$lib/i18n/index.svelte';
 	// Numbers in the reader's own notation, and a refusal in the reader's own language
 	// when the engine sent a code for it.
-	import { apiError, mm, number } from '$lib/i18n/core.ts';
+	import { apiError, mm, noteText, number, type Note } from '$lib/i18n/core.ts';
 	import { shown } from '$lib/shown.svelte';
 	import { operations, type LibraryStore } from '$lib/library.svelte';
 	import NumberField from './NumberField.svelte';
@@ -110,7 +110,7 @@
 	let previewErrorCode = $state<string | null>(null);
 	let done = $state<{ id: number; cellen: number } | null>(null);
 	/** One thing the engine says about the board that is nobody's refusal. */
-	type Warning = { code: string; text: string };
+	type Warning = Note;
 	// The measures in the plan are numbers, row_axis/column_axis are words.
 	type Plan = Record<string, number> & {
 		row_axis?: As;
@@ -507,11 +507,12 @@
 	}
 	let brandtijd = $derived(duur(preview?.plan.seconds));
 
-	/** "0.05 mm", "60%", "12 mm/s" — the axis value as it ends up on the wood. */
+	/** "0.05 mm", "60%", "12 mm/s", with the reader's decimal mark. The numbers beside the
+	 *  drawn squares keep the point: they stand there as they are engraved. */
 	function show(as: As, value: number | null | undefined) {
 		if (value === null || value === undefined) return '';
 		const eenheid = AXIS_UNIT[as];
-		return eenheid === '%' ? `${value}%` : `${value} ${eenheid}`;
+		return eenheid === '%' ? `${number(value)}%` : `${number(value)} ${eenheid}`;
 	}
 
 	// The preview is drawn in real pixels rather than in millimetres: an SVG with a
@@ -841,9 +842,10 @@
 			const data = await response.json().catch(() => null);
 			if (!response.ok) {
 				recipeError =
-					typeof data?.detail === 'string'
-						? data.detail
-						: t('grid.recipe.saveFailed', { status: response.status });
+					apiError(
+						response,
+						data?.detail ?? t('grid.recipe.saveFailed', { status: response.status })
+					);
 				return;
 			}
 			await fetchRecipes();
@@ -881,8 +883,8 @@
 
 	/** "11 Aug" — the date of the grid the setting comes from. */
 	function kortedatum(ruw: string) {
-		const d = new Date(String(ruw).replace(' ', 'T'));
-		if (Number.isNaN(d.getTime())) return ruw;
+		const d = i18n.date(ruw);
+		if (!d) return ruw;
 		return new Intl.DateTimeFormat(i18n.locale, { day: 'numeric', month: 'short' }).format(d);
 	}
 
@@ -956,13 +958,10 @@
 				// The sentence says to look first; the next press is about what stands there.
 				if (shown.refused(response)) boardWork = null;
 				const data = await response.json().catch(() => null);
-				const notice = data?.detail;
-				machineError =
-					typeof notice === 'string'
-						? notice
-						: Array.isArray(notice?.output)
-							? notice.output.join(' ')
-							: `De machine weigerde dit (${response.status}).`;
+				machineError = apiError(
+					response,
+					data?.detail ?? t('error.engineRefused', { status: response.status })
+				);
 				return;
 			}
 			naarMachine = ready;
@@ -1178,6 +1177,7 @@
 						<div class="paar">
 							<NumberField
 								label={t('grid.from')}
+								ariaLabel={t('grid.fromAria', { axis: axisLabel(as) })}
 								step={INVOER[as].step}
 								min={0}
 								max={INVOER[as].max ?? null}
@@ -1185,6 +1185,7 @@
 							/>
 							<NumberField
 								label={t('grid.to')}
+								ariaLabel={t('grid.toAria', { axis: axisLabel(as) })}
 								step={INVOER[as].step}
 								min={0}
 								max={INVOER[as].max ?? null}
@@ -1194,6 +1195,7 @@
 						<div class="paar">
 							<NumberField
 								label={t('grid.stepsLabel')}
+								ariaLabel={t('grid.stepsAria', { axis: axisLabel(as) })}
 								unit={as === assen[0] ? t('grid.stepsUnit.rows') : t('grid.stepsUnit.columns')}
 								step={1}
 								min={2}
@@ -1372,10 +1374,7 @@
 									</p>
 								{/if}
 								{#each boardWarnings as warning (warning.code)}
-									<!-- The engine's own sentence: it carries the numbers this side
-									     cannot know, and it reaches curl and the logs in the same
-									     words. -->
-									<Notice tone="warn" live>{warning.text}</Notice>
+									<Notice tone="warn" live>{noteText(warning)}</Notice>
 								{/each}
 							{/if}
 						</div>
@@ -1711,6 +1710,8 @@
 			<Notice tone="ok" live>
 				<p class="done-title">{t('grid.done.title', { id: done.id })}</p>
 				<p class="flat">{t('grid.done.body', { cells: done.cellen })}</p>
+				<!-- "Start now" sends at once, without the check the Burn tab does. -->
+				<p class="flat"><strong>{t('grid.done.safety')}</strong></p>
 				<div class="branden">
 					<button
 						class="btn"
@@ -1726,7 +1727,7 @@
 						title={machineDisconnected(device) ? t('job.notResponding') : naarMachine === 'start' ? t('reason.busy') : undefined}
 						onclick={() => machineActie('/api/job/start', 'start', 'start-ready')}
 					>
-						{naarMachine === 'start' ? t('grid.starting') : t('job.startJob')}
+						{naarMachine === 'start' ? t('grid.starting') : t('job.startNow')}
 					</button>
 				</div>
 				{#if naarMachine === 'frame-ready'}
@@ -1761,7 +1762,7 @@
 				<button
 					class="btn primary"
 					disabled={busy || !preview || previewError !== null}
-				title={busy ? t('reason.busy') : (previewError ?? t('reason.noneYet'))}
+				title={busy ? t('reason.busy') : (previewError ?? (preview ? undefined : t('reason.noneYet')))}
 					onclick={generate}
 				>
 					{#if busy}

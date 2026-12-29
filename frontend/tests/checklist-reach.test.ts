@@ -107,7 +107,7 @@ test('every line of the checklist is readable where the arming step shows it', a
 
 	const items = await page.evaluate(() => {
 		const found = [...document.querySelectorAll('li')].filter((n) =>
-			/Lid closed|Extraction and air|Workpiece is clamped/.test(n.textContent ?? '')
+			/Lid is closed|Extraction and air|Material lies flat/.test(n.textContent ?? '')
 		);
 		return found.map((n) => {
 			const box = n.getBoundingClientRect();

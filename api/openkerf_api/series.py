@@ -95,6 +95,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .edits import DesignError
+from .refusals import note
 
 #: How many rows we carry. A workshop does not read a two-thousand-row list, and
 #: paging is code written for a reader who does not exist. If somebody arrives with
@@ -149,15 +150,14 @@ def require_column_name(name: str) -> str:
     text = (name or "").strip()
     if "{" in text or "}" in text:
         raise DesignError(
-            "A column name cannot contain a curly bracket, because that is what "
-            "marks a placeholder. Rename the column in your file.",
+            "A column name cannot hold a curly bracket. Rename the column in your file "
+            "and import it again.",
             code="series.badColumnName",
         )
     if reserved_column(text):
         raise DesignError(
-            "A column cannot be called date, time or version, or begin with op_ — "
-            "the engine keeps those names. Rename the column in your file and "
-            "import it again.",
+            "A column cannot be called date, time or version, or start with op_. "
+            "Rename it in your file and import it again.",
             code="series.reservedColumn",
         )
     return text
@@ -344,9 +344,8 @@ def no_such_column(column: str) -> DesignError:
     two the reader got wrong: the placeholder, or the list.
     """
     return DesignError(
-        f"There is no column called {column} in the list, so this text would burn "
-        "nothing. Take the placeholder out of the text, or add the column to the list "
-        "and import it again.",
+        f"There is no column “{column}” in the list, so this text would burn nothing. "
+        "Change the text, or import a list that has the column.",
         code="series.unknownColumn",
         values={"column": column},
     )
@@ -460,8 +459,8 @@ def require_values(column: str, rows) -> None:
     """
     if rows and all(not str(row.get(column, "")).strip() for row in rows):
         raise DesignError(
-            f"Every row is missing a value in {column}, so there is nothing to burn. "
-            "Fill the column in, or switch off skipping blank rows.",
+            f"The column “{column}” is empty in every row, so there is nothing to burn. "
+            "Fill the column in and import the list again.",
             code="series.everyRowBlank",
             values={"column": column},
         )
@@ -488,8 +487,8 @@ def _decode(data) -> tuple[str, str]:
         data = data.encode("utf-8")
     if not isinstance(data, (bytes, bytearray, memoryview)):
         raise DesignError(
-            "This file is not text this app can read. Save it from your spreadsheet "
-            "as CSV UTF-8 and try again.",
+            "This file is not a list OpenKerf can read. Save it in your spreadsheet as "
+            "CSV UTF-8 and try again.",
             code="series.unreadable",
         )
     raw = bytes(data)
@@ -512,8 +511,8 @@ def _decode(data) -> tuple[str, str]:
             break
         return text, encoding
     raise DesignError(
-        "This file is not text this app can read. Save it from your spreadsheet as "
-        "CSV UTF-8 and try again.",
+        "This file is not a list OpenKerf can read. Save it in your spreadsheet as CSV "
+        "UTF-8 and try again.",
         code="series.unreadable",
     )
 
@@ -680,14 +679,12 @@ def _name_columns(cells, has_header: bool, warnings: list) -> list[str]:
         names.append(wanted)
     if renamed:
         warnings.append(
-            {
-                "code": "series.renamedColumns",
-                "text": (
-                    "Some columns had no name or the same name twice, so they are "
-                    f"called {', '.join(renamed)} here."
-                ),
-                "values": {"columns": renamed},
-            }
+            note(
+                "series.renamedColumns",
+                "Some columns had no name, or a name that was already used. They are now "
+                "called {columns}.",
+                columns=renamed,
+            )
         )
     return names
 
@@ -712,9 +709,9 @@ def _require_no_braces(rows, columns) -> None:
                     # The column is quoted because the commonest column in this
                     # feature is called `name`, and "a curly bracket in the column name"
                     # reads as a sentence about the column's *name*.
-                    f"Row {number} has a curly bracket in the column \u201c{column}\u201d, "
-                    "and a curly bracket cannot be burned as a bracket. Take it out of "
-                    "the cell.",
+                    f"Row {number} has a curly bracket in the column “{column}”, and "
+                    "that cannot be burned. Take it out of the file and import it "
+                    "again.",
                     code="series.braceInCell",
                     values={"row": number, "column": column},
                 )
@@ -747,8 +744,8 @@ def read_rows(data, has_header=None) -> dict:
     text = _lines(text)
     if not text.strip():
         raise DesignError(
-            "This file is empty. Save your list from the spreadsheet again and "
-            "check that there is something in it.",
+            "This file is empty. Save your list from the spreadsheet again and choose "
+            "it once more.",
             code="series.emptyFile",
         )
 
@@ -756,8 +753,8 @@ def read_rows(data, has_header=None) -> dict:
     table = _split(text, delimiter)
     if not table:
         raise DesignError(
-            "This file is empty. Save your list from the spreadsheet again and "
-            "check that there is something in it.",
+            "This file is empty. Save your list from the spreadsheet again and choose "
+            "it once more.",
             code="series.emptyFile",
         )
 
@@ -768,16 +765,17 @@ def read_rows(data, has_header=None) -> dict:
 
     if not body:
         raise DesignError(
-            "This file has column names but no rows under them.",
             # Its own code, and not `series.noRows`, which the attach half raises for a
             # list that arrives empty. One code carries one translated sentence, and
             # these two ask for different things: fill the file in, or pick another one.
+            "This file has column names but no rows below them. Add rows and import it "
+            "again.",
             code="series.headerOnly",
         )
     if len(body) > MAX_ROWS:
         raise DesignError(
-            f"This list has {len(body)} rows and this app carries at most "
-            f"{MAX_ROWS}.",
+            f"This list has {len(body)} rows, and a series takes at most {MAX_ROWS}. "
+            "Split the list.",
             code="series.tooManyRows",
             values={"rows": len(body), "max": MAX_ROWS},
         )
@@ -802,14 +800,14 @@ def read_rows(data, has_header=None) -> dict:
         rows.append(row)
     if ragged:
         warnings.append(
-            {
-                "code": "series.raggedRows",
-                "text": (
-                    f"{ragged} of the {len(rows)} rows do not have {width} values; "
-                    "the ones that were missing are read as blank."
-                ),
-                "values": {"rows": ragged, "columns": width},
-            }
+            note(
+                "series.raggedRows",
+                "Of the {rows} rows, {ragged} do not have {columns} values. A missing value "
+                "is read as empty.",
+                rows=len(rows),
+                ragged=ragged,
+                columns=width,
+            )
         )
 
     _require_no_braces(rows, columns)
@@ -859,8 +857,7 @@ def _whole_number(value, what: str) -> int:
         number = int(value)
     except (TypeError, ValueError) as e:
         raise DesignError(
-            f"Numbered rows run from one whole number to another, and the {NAMES[what]} "
-            "is not a whole number.",
+            f"The {NAMES[what]} has to be a whole number.",
             code=f"series.notAWholeNumber.{what}",
             values={"which": what},
         ) from e
@@ -891,25 +888,23 @@ def rows_from_numbers(
     name = require_column_name(column or "number")
     if not name:
         raise DesignError(
-            "A numbered list needs a column name, because that is what goes between "
-            "the curly brackets in the text.",
             # Its own code: `series.badColumnName` is the one for a name that *has* a
             # curly bracket in it, and one code carries one translated sentence. Two
             # sentences under one code means one of the two surfaces says the wrong
             # thing the moment the catalogue answers it.
+            "A numbered list needs a name for its column. Fill one in.",
             code="series.needsColumnName",
         )
 
     if stride == 0:
         raise DesignError(
-            "A step of nothing never reaches the last number. Count in ones, or in "
-            "whatever step the parts really go up by.",
+            "With a step of zero the counting never ends. Use 1, or another step.",
             code="series.numberStepZero",
         )
     if width < 0 or width > MAX_PADDING:
         raise DesignError(
-            f"A number written {width} digits wide is not a part number. Use 0 for "
-            f"no padding, or up to {MAX_PADDING}.",
+            f"A number of {width} digits is not possible. Use 0 for no zeros in front, "
+            f"or at most {MAX_PADDING}.",
             code="series.badPadding",
             values={"padding": width, "max": MAX_PADDING},
         )
@@ -917,14 +912,15 @@ def rows_from_numbers(
     count = (end - start) // stride + 1 if (end - start) * stride >= 0 else 0
     if count < 1:
         raise DesignError(
-            f"Counting from {start} to {end} in steps of {stride} makes no rows at "
-            "all. Turn the step around, or swap the two ends.",
+            f"Counting from {start} to {end} in steps of {stride} gives no rows. Turn "
+            "the step around, or swap the first and last number.",
             code="series.emptyRange",
             values={"first": start, "last": end, "step": stride},
         )
     if count > MAX_ROWS:
         raise DesignError(
-            f"This list has {count} rows and this app carries at most {MAX_ROWS}.",
+            f"This list has {count} rows, and a series takes at most {MAX_ROWS}. Split "
+            "the list.",
             code="series.tooManyRows",
             values={"rows": count, "max": MAX_ROWS},
         )
@@ -1500,18 +1496,15 @@ class Series:
             return (
                 True,
                 "places",
-                "The design has changed since this series began: a sheet now holds a "
-                "different number of places, so the rows fall into different burns. "
-                "What is already burned belongs to the old design; carrying on would "
-                "give you half old and half new.",
+                "The number of places on the sheet has changed, so the next burn no longer "
+                "fits the list. Stop the series and start it again.",
             )
         if run.get("fingerprint") != self._fingerprint():
             return (
                 True,
                 "geometry",
-                "The design has changed since this series began: the shapes have moved "
-                "or been altered. What is already burned belongs to the old design; "
-                "carrying on would give you half old and half new.",
+                "The design has changed, so the next burn would not match the ones before. "
+                "Stop the series and start it again.",
             )
         return False, "", ""
 
@@ -1677,9 +1670,8 @@ class Series:
         if ghosts:
             if data is None:
                 raise DesignError(
-                    "No list is attached, so a text with a placeholder in it cannot "
-                    "become anything. Attach a list in the Series window, or take the "
-                    "placeholder out of the text.",
+                    "A text uses a column, but there is no list. Import a list in the "
+                    "Series window, or change the text.",
                     code="series.noList",
                 )
             # The first missing column carries the sentence; the window lists them all.
@@ -1706,13 +1698,11 @@ class Series:
         data = self._read()
         if (data or {}).get("run"):
             raise DesignError(
-                "A series is going, so this button would burn one plate and count "
                 # Not "the Series panel": there is no such panel. The button that counts
                 # the plates is "Burn this one", in the series block at the head of the
                 # Job panel, and a refusal that sends the reader to a room that does not
                 # exist is worse than one that says nothing.
-                "nothing. Press Burn this one instead: that is the button that counts "
-                "the plates.",
+                "A series is going. Press “Burn this one”, or stop the series.",
                 code="series.runGoing",
             )
         self.vet()
@@ -1735,8 +1725,8 @@ class Series:
         """
         if (self._read() or {}).get("run"):
             raise DesignError(
-                "A series is going, and a series and a tile run both decide what the "
-                "next burn is. Finish or stop the series first.",
+                "A series is going, and tiles cannot run at the same time. Finish or "
+                "stop the series first.",
                 code="series.runGoingTiles",
             )
 
@@ -1776,8 +1766,8 @@ class Series:
         """
         if (self._read() or {}).get("run"):
             raise DesignError(
-                "A series is going. Stop it before you replace the drawing, because the "
-                "plates you have already burned belong to the design that would go.",
+                "A series is going, and it belongs to the design you have open. Stop "
+                "the series before you open another design.",
                 code="series.runGoingProject",
             )
 
@@ -1794,8 +1784,8 @@ class Series:
         """
         if (data or {}).get("run"):
             raise DesignError(
-                "A series is going. Stop it before you change the list, otherwise what "
-                "has been burned no longer matches what is left.",
+                "A series is going, so the list stays as it is. Stop the series before "
+                "you change the list.",
                 code="series.listLocked",
             )
 
@@ -1820,13 +1810,14 @@ class Series:
         rows = list((read or {}).get("rows") or [])
         if not columns or not rows:
             raise DesignError(
-                "This list has no rows in it, so there is nothing to burn.",
+                "This list has no rows, so there is nothing to burn. Import another "
+                "list.",
                 code="series.noRows",
             )
         if len(rows) > MAX_ROWS:
             raise DesignError(
-                f"This list has {len(rows)} rows and this app carries at most "
-                f"{MAX_ROWS}.",
+                f"This list has {len(rows)} rows, and a series takes at most "
+                f"{MAX_ROWS}. Split the list.",
                 code="series.tooManyRows",
                 values={"rows": len(rows), "max": MAX_ROWS},
             )
@@ -1990,8 +1981,8 @@ class Series:
             # would leave a project half opened. Saying what is wrong with the list and
             # keeping the drawing is the better half of a bad bargain.
             raise DesignError(
-                "The list in this project file cannot be read, so the project has "
-                "opened without it. Import the list again from your spreadsheet.",
+                "The list in this project cannot be read, so the project was opened "
+                "without it. Import the list again.",
                 code="series.bundleUnreadable",
             ) from e
         if payload is None:
@@ -2000,8 +1991,8 @@ class Series:
             return
         if not isinstance(payload, dict):  # pragma: no cover - a hand-edited bundle
             raise DesignError(
-                "The list in this project file cannot be read, so the project has "
-                "opened without it. Import the list again from your spreadsheet.",
+                "The list in this project cannot be read, so the project was opened "
+                "without it. Import the list again.",
                 code="series.bundleUnreadable",
             )
         source = dict(payload.get("source") or {})
@@ -2039,7 +2030,7 @@ class Series:
         data = self._read()
         if data is None:
             raise DesignError(
-                "No list is attached, so there is no row to burn. Import a list in the "
+                "There is no list, so there is no row to burn. Import a list in the "
                 "Series window first.",
                 code="series.nothingAttached",
             )
@@ -2047,7 +2038,7 @@ class Series:
             number = int(row)
         except (TypeError, ValueError) as e:
             raise DesignError(
-                "A row is counted with a whole number, starting at the first row.",
+                "Rows are counted from 1. Fill in a whole number.",
                 code="series.badRow",
             ) from e
         rows = len(data.get("rows") or [])
@@ -2055,7 +2046,8 @@ class Series:
             # The sentence counts from one because that is how the burn list is
             # numbered on the screen; the API counts from nought, like the rows.
             raise DesignError(
-                f"This list has {rows} rows, so it cannot start at row {number + 1}.",
+                f"This list has {rows} rows, so it cannot start at row {number + 1}. "
+                "Choose an earlier row.",
                 code="series.startPastEnd",
                 values={"rows": rows, "row": number + 1},
             )
@@ -2070,7 +2062,10 @@ class Series:
         """The run block, or the refusal that says there is none."""
         run = (data or {}).get("run")
         if not run:
-            raise DesignError("There is no series going.", code="series.noRun")
+            raise DesignError(
+                "There is no series going. Start one first.",
+                code="series.noRun",
+            )
         return dict(run)
 
     def _burns(self, data) -> list[list[int]]:
@@ -2092,9 +2087,8 @@ class Series:
     def _blank_here(self, row: int) -> DesignError:
         """The refusal for a pointer parked on a row that is being skipped."""
         return DesignError(
-            f"Row {row + 1} has nothing in it for the columns this design burns, and "
-            "blank rows are being skipped, so there is no burn here. Switch off "
-            "skipping blank rows, or move to another row.",
+            f"Row {row + 1} is empty and empty rows are skipped, so nothing burns here. "
+            "Choose another row, or do not skip empty rows.",
             code="series.blankRow",
             values={"row": row + 1},
         )
@@ -2151,8 +2145,8 @@ class Series:
             going = None
         if going:
             raise DesignError(
-                "A tile run is going, and a tile run and a series both decide what the "
-                "next burn is. Finish or stop one of the two.",
+                "A tile run is going, and a series cannot run at the same time. Finish "
+                "or stop the tile run first.",
                 code="series.otherRunGoing",
             )
 
@@ -2182,7 +2176,7 @@ class Series:
         data = self._read()
         if data is None:
             raise DesignError(
-                "No list is attached, so there is no row to burn. Import a list in the "
+                "There is no list, so there is no row to burn. Import a list in the "
                 "Series window first.",
                 code="series.nothingAttached",
             )
@@ -2191,8 +2185,8 @@ class Series:
             # which plates are already burned, and that is an afternoon's counting the
             # operator cannot get back by looking at the bed.
             raise DesignError(
-                "A series is already going. Stop it first — starting another one would "
-                "throw away which plates have been burned.",
+                "A series is already going. Starting again would lose which sheets "
+                "have been burned, so stop it first.",
                 code="series.alreadyStarted",
             )
         self._refuse_other_run()
@@ -2203,8 +2197,8 @@ class Series:
         self.vet()
         if not self._used_columns(data):
             raise DesignError(
-                "None of the text on the bed comes from the list, so every burn would "
-                "be the same. Put a column into a text first.",
+                "No text on the bed uses the list, so every burn would be the same. "
+                "Put a column in a text first.",
                 code="series.nothingVariable",
             )
         burns = self._burns(data)
@@ -2213,9 +2207,8 @@ class Series:
             # `vet()` catches the simpler case where one column is blank all the way
             # down; this is the ragged one, where each row is missing a different value.
             raise DesignError(
-                "Every row in this list is missing a value the design needs, so with "
-                "blank rows skipped there is nothing to burn. Switch off skipping "
-                "blank rows, or fill the list in.",
+                "Every row misses a value and empty rows are skipped, so nothing "
+                "burns. Fill in the list, or do not skip empty rows.",
                 code="series.noBurns",
             )
         # `set_row` owns the two refusals about a row — not a whole number, past the end
@@ -2264,23 +2257,17 @@ class Series:
         if stale:
             # Two codes for the two reasons, because the two sentences differ and one
             # code can carry only one translated sentence.
-            raise DesignError(
-                message,
-                code=(
-                    "series.stalePlaces"
-                    if reason == "places"
-                    else "series.staleGeometry"
-                ),
-            )
+            if reason == "places":
+                raise DesignError(message, code="series.stalePlaces")
+            raise DesignError(message, code="series.staleGeometry")
         burns = self._burns(data)
         index = self._burn_at(data, burns)
         rows = burns[index]
         done = rows_in(run.get("done"))
         if set(rows) <= done and not confirm:
             raise DesignError(
-                "This one has already been burned. Burning it again means the laser "
-                "goes over work that is already there — only do that when the last "
-                "attempt was spoiled. Confirm to carry on.",
+                "This one is already burned. Burning again goes over the same work: "
+                "only do that when the last attempt failed. Confirm to go on.",
                 code="series.alreadyBurned",
             )
         # Last, and immediately before the plan is built: this is where the invariant is
@@ -2391,14 +2378,15 @@ class Series:
             number = int(row)
         except (TypeError, ValueError) as e:
             raise DesignError(
-                "A row is counted with a whole number, starting at the first row.",
+                "Rows are counted from 1. Fill in a whole number.",
                 code="series.badRow",
             ) from e
         burns = self._burns(data)
         index = next((i for i, group in enumerate(burns) if number in group), None)
         if index is None:
             raise DesignError(
-                f"There is no burn for row {number + 1} in this series.",
+                f"There is no burn for row {number + 1} in this series. Choose another "
+                "row.",
                 code="series.noSuchBurn",
                 values={"row": number + 1},
             )

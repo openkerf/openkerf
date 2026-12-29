@@ -23,47 +23,39 @@ import math
 
 from .commands import CommandRunner
 from .design import _visual_angle
+from .refusals import Refusal, field_label
 
 
-class DesignError(RuntimeError):
-    """
-    A refusal the user can act on, in the user's own terms.
-
-    `code` is optional and exists for one reason: the interface can then say it in
-    the reader's language. The message is English — the source language of this
-    layer — and is what a client without a catalogue shows: curl, a script, a log.
-    A raise without a code is one whose message only a developer reads.
-
-    `values` carries the numbers the sentence needs, for the refusal whose only
-    variable is a constant of ours: the interface then has the number and can put it
-    in its own sentence. Measured before this: "More than 200 bridges in one contour
-    is not a cut any more." came out in English in an otherwise Dutch panel, because
-    a code alone could not carry the 200. A refusal whose numbers are *measured* per
-    call still keeps its English sentence — see the note in `en.ts`.
-    """
-
-    def __init__(
-        self, message: str, code: str | None = None, values: dict | None = None
-    ):
-        super().__init__(message)
-        self.code = code
-        self.values = values
+class DesignError(Refusal):
+    """A refusal the user can act on. See `refusals.Refusal` for the code and the values."""
 
 
 def _finite(value, name: str) -> float:
     try:
         number = float(value)
     except (TypeError, ValueError) as e:
-        raise DesignError(f"{name} has to be a number.") from e
+        raise DesignError(
+            f"“{field_label(name)}” has to be a number.",
+            code="value.notANumber",
+            values={"field": name},
+        ) from e
     if not math.isfinite(number):
-        raise DesignError(f"{name} has to be a finite number.")
+        raise DesignError(
+            f"“{field_label(name)}” has to be a number.",
+            code="value.notANumber",
+            values={"field": name},
+        )
     return number
 
 
 def _positive(value, name: str) -> float:
     number = _finite(value, name)
     if number <= 0:
-        raise DesignError(f"{name} has to be greater than zero.")
+        raise DesignError(
+            f"“{field_label(name)}” has to be greater than zero.",
+            code="value.notPositive",
+            values={"field": name},
+        )
     return number
 
 
@@ -143,7 +135,10 @@ def _ids(value) -> list[str]:
     if isinstance(value, str):
         value = [value]
     if not isinstance(value, (list, tuple)) or not value:
-        raise DesignError("Name at least one element.", code="edit.needsElement")
+        raise DesignError(
+            "Select at least one shape first.",
+            code="edit.needsElement",
+        )
     return [str(v) for v in value]
 
 
@@ -200,7 +195,7 @@ class DesignEditor:
         for node_id, node in zip(node_ids, nodes):
             if node is None:
                 raise DesignError(
-                    f"Element {node_id} does not exist (any more). Refresh the design.",
+                    "That shape is no longer there. Select the shapes again.",
                     code="edit.staleElement",
                 )
         return nodes
@@ -264,15 +259,16 @@ class DesignEditor:
             known = [value for value in angles if value is not None]
             if not known:
                 raise DesignError(
-                    "The angle of this selection cannot be read off; "
-                    "use the 1° or 90° steps.",
+                    "These shapes have no single angle to turn from. Use the steps of "
+                    "1° or 90°.",
                     code="edit.mixedAngle",
                 )
             spread = max(known) - min(known)
             if spread > 0.01:
                 raise DesignError(
-                    "These shapes sit at different angles. "
-                    "Turn them with the steps, or make them equal first."
+                    "These shapes stand at different angles. Turn them with the steps, "
+                    "or make their angles equal first.",
+                    code="edit.anglesDiffer",
                 )
             angle -= known[0]
         angle %= 360.0
@@ -315,9 +311,10 @@ class DesignEditor:
         self._refresh()
         if refused and not added:
             raise DesignError(
-                _takes_only(operation, len(refused)),
+                "This layer cannot hold these shapes, so nothing was changed. Dots "
+                "takes only points; Cut and Line engrave take no images. Choose "
+                "another layer.",
                 code="layer.takesOnly",
-                values={"n": len(refused), "kind": _layer_kind(operation)},
             )
         answer = {"operation_id": operation_id, "added": added}
         if refused:
@@ -427,9 +424,8 @@ class DesignEditor:
             # setting beside the DPI of another.
             if not 10 <= dpi <= 2000:
                 raise DesignError(
-                    f"A line spacing of {float(interval_mm):g} mm is outside what a layer "
-                    "can burn. Change the line spacing of this setting to a value between "
-                    "0.013 and 2.5 mm.",
+                    f"A layer cannot burn a line spacing of {float(interval_mm):g} mm. "
+                    "Change it in this setting to a value between 0.013 and 2.5 mm.",
                     code="layer.intervalRange",
                     values={"interval": float(interval_mm)},
                 )
@@ -441,7 +437,10 @@ class DesignEditor:
             if power_percent is not None:
                 percent = _finite(power_percent, "power_percent")
                 if not 0 < percent <= 100:
-                    raise DesignError("power_percent has to be between 0 and 100.")
+                    raise DesignError(
+                        "Power must be above 0 and at most 100 percent.",
+                        code="layer.powerRange",
+                    )
                 operation.power = percent * 10
                 applied["power"] = operation.power
             if passes is not None:
@@ -454,13 +453,19 @@ class DesignEditor:
                 # too low gives stripes.
                 value = _positive(dpi, "dpi")
                 if not 10 <= value <= 2000:
-                    raise DesignError("dpi has to be between 10 and 2000.")
+                    raise DesignError(
+                        "The DPI has to be between 10 and 2000.",
+                        code="layer.dpiRange",
+                    )
                 operation.dpi = value
                 applied["dpi"] = value
             if overscan_mm is not None:
                 distance = _finite(overscan_mm, "overscan_mm")
                 if not 0 <= distance <= 50:
-                    raise DesignError("overscan_mm has to be between 0 and 50.")
+                    raise DesignError(
+                        "Overscan has to be between 0 and 50 mm.",
+                        code="layer.overscanRange",
+                    )
                 # In the engine overscan is a length-with-unit, not a number.
                 operation.overscan = f"{distance}mm"
                 applied["overscan"] = operation.overscan
@@ -473,7 +478,10 @@ class DesignEditor:
     def _operation(self, operation_id: str):
         operation = self._node(operation_id)
         if not str(operation.type).startswith(("op ", "effect ")):
-            raise DesignError(f"{operation_id} is not an operation.")
+            raise DesignError(
+                "This layer is no longer there. Choose another one.",
+                code="layer.gone",
+            )
         return operation
 
     @staticmethod

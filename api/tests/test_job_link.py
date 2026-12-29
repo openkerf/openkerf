@@ -237,7 +237,7 @@ def test_a_second_burn_while_a_job_is_on_the_line_is_refused(
     a_rectangle(kernel)
     built = recording_builds(server, monkeypatch)
     answer = refused(client.post("/api/job/start"), "job.alreadyOnTheMachine")
-    assert "nothing has been sent" in answer.json()["detail"]
+    assert "nothing was sent" in answer.json()["detail"]
     assert link.started == [] and built == []
 
 
@@ -250,7 +250,7 @@ def test_a_job_that_ended_leaves_the_line_free(client, kernel, phase):
     assert len(link.started) == 1
 
 
-def test_the_links_refusal_becomes_a_sentence_with_a_code(client, kernel):
+def test_the_links_refusal_becomes_a_sentence_with_a_code(client, kernel, told):
     link = a_connected_ruida(client, kernel)
     link.refuses = ConnectionError("A file is going to the controller.")
     a_rectangle(kernel)
@@ -258,11 +258,14 @@ def test_the_links_refusal_becomes_a_sentence_with_a_code(client, kernel):
     answer = refused(client.post("/api/job/start"), "job.notStarted")
 
     assert answer.json()["detail"] == (
-        "The machine did not take the job: A file is going to the controller."
+        "The machine did not take the job, and nothing was burned. Check the connection, "
+        "then start again."
     )
-    assert json.loads(answer.headers["X-OpenKerf-Error-Values"]) == {
-        "detail": "A file is going to the controller."
-    }
+    # What the line itself said is English and measured: it goes with the machine's messages.
+    assert "X-OpenKerf-Error-Values" not in answer.headers
+    assert [event["args"] for event in told if event["code"] == "job.notStarted"] == [
+        ["A file is going to the controller."]
+    ]
 
 
 # ------------------------------------------------------- what the screen reads
@@ -310,6 +313,8 @@ def test_status_reads_each_phase_in_the_spoolers_shape(client, kernel):
             "name": "Keyrings",
             "phase": phase,
             "detail": f"The job was {phase} at block 2 of 4.",
+            "code": None,
+            "values": None,
             "finished": 1_000_010.0,
         }
 
@@ -404,8 +409,7 @@ def test_a_ruida_has_no_queue_to_clear(client, kernel):
 
     answer = refused(client.post("/api/spooler/clear"), "job.noQueue")
     assert answer.json()["detail"] == (
-        "This machine has no queue: it holds one job at a time. To end the job on "
-        "it, press Stop."
+        "This machine has no queue: it holds one job at a time. Press Stop to end that job."
     )
 
 
@@ -420,6 +424,49 @@ def test_moving_is_refused_while_a_ruida_burns(client, kernel):
     refused(client.post("/api/machine/jog", json={"dx_mm": 1, "dy_mm": 0}),
             "machine.movingWhileBurning")
     assert not [c for c in link.calls if isinstance(c, tuple)]
+
+
+#: Everything that moves the head or lets go of it, with its refusal.
+HEAD_ROUTES = [
+    ("jog", {"dx_mm": 1, "dy_mm": 0}, "machine.movingWhileBurning"),
+    ("move", {"x_mm": 5, "y_mm": 5}, "machine.movingWhileBurning"),
+    ("home", {}, "machine.movingWhileBurning"),
+    ("home", {"physical": True}, "machine.movingWhileBurning"),
+    ("frame", {"x_mm": 10, "y_mm": 10, "width_mm": 20, "height_mm": 20},
+     "machine.movingWhileBurning"),
+    ("focus", {"distance_mm": 1}, "machine.movingWhileBurning"),
+    ("unlock", {}, "machine.motorsWhileBurning"),
+    ("lock", {}, "machine.motorsWhileBurning"),
+]
+
+
+@pytest.mark.parametrize("route, body, code", HEAD_ROUTES)
+def test_the_head_stays_put_while_a_job_is_paused(client, kernel, route, body, code):
+    """A paused job goes on where the head stopped, so the head must still be there."""
+    link = a_connected_ruida(client, kernel)
+    link.the_job, link.machine = a_job("paused"), "paused"
+    refused(client.post(f"/api/machine/{route}", json=body), code)
+    assert not [c for c in link.calls if isinstance(c, tuple)]
+
+
+@pytest.mark.parametrize("state", ["running", "paused"])
+@pytest.mark.parametrize("route, body, code", HEAD_ROUTES)
+def test_the_head_stays_put_during_a_job_the_panel_started(
+    client, kernel, route, body, code, state
+):
+    """No job of ours on the line; the controller says it burns, and that counts."""
+    link = a_connected_ruida(client, kernel)
+    link.machine = state
+    refused(client.post(f"/api/machine/{route}", json=body), code)
+    assert not [c for c in link.calls if isinstance(c, tuple)]
+
+
+@pytest.mark.parametrize("state", ["idle", "moving", "unknown"])
+def test_a_controller_that_does_not_burn_lets_the_head_move(client, kernel, state):
+    link = a_connected_ruida(client, kernel)
+    link.machine = state
+    answer = client.post("/api/machine/jog", json={"dx_mm": 1, "dy_mm": 0})
+    assert answer.status_code == 200, answer.text
 
 
 def test_an_upload_is_refused_while_a_ruida_burns(client, kernel):
@@ -453,7 +500,7 @@ def test_a_series_burns_plate_by_plate_over_the_line(client, kernel):
     link.the_job = a_job("running", name="Series 1 of 5")
     assert client.post("/api/series/advance", json={}).status_code == 200
     second = refused(client.post("/api/series/burn", json={}), "job.alreadyOnTheMachine")
-    assert second.json()["detail"].endswith("nothing has been sent.")
+    assert "nothing was sent" in second.json()["detail"]
     assert client.get("/api/series").json()["run"]["done"] == [[0, 0]]
 
     link.the_job = a_job("done", name="Series 1 of 5")

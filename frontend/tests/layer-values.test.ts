@@ -292,7 +292,7 @@ test('a tested setting that was edited is called tested nowhere, and the Job tab
 			await page.locator('.layer-editor .known .link').click();
 			await page.locator('.layer-editor .known .used').waitFor({ timeout: 5000 });
 			await row(page, ids[3]).click({ button: 'right' });
-			await page.getByRole('menuitem', { name: 'Choose a material setting…' }).click();
+			await page.getByRole('menuitem', { name: 'Choose material setting…' }).click();
 			const badge = await page.locator('.preset .source').first().innerText({ timeout: 5000 });
 			await page.goto(`${BASE}/?tab=job`, { waitUntil: 'domcontentloaded' });
 			const cells = page.locator('.pf-layers tr', { hasText: 'Outline' }).locator('td');
@@ -306,16 +306,16 @@ test('a tested setting that was edited is called tested nowhere, and the Job tab
 	try {
 		const before = await look();
 		assert.match(before.line, /^Tested on this material: 8 mm\/s, 40 %/);
-		assert.equal(before.badge, 'Verified');
-		assert.equal(before.job, 'verified');
-		assert.match(before.risk, /3 unverified layers/);
+		assert.equal(before.badge, 'Tested');
+		assert.equal(before.job, 'tested');
+		assert.match(before.risk, /3 layers have settings that are not tested/);
 
 		await send('PATCH', `/api/library/presets/${preset.id}`, { speed_mm_s: 40 });
 		const after = await look();
 		assert.match(after.line, /^Your setting for this material: 40 mm\/s, 40 %/);
 		assert.equal(after.badge, 'Changed since the test');
 		assert.equal(after.job, 'changed since the test');
-		assert.match(after.risk, /4 unverified layers/);
+		assert.match(after.risk, /4 layers have settings that are not tested/);
 	} finally {
 		await done();
 	}
@@ -332,7 +332,7 @@ test('numbers that only look tested are not, and the Job tab warns', async (t) =
 			const cells = page.locator('.pf-layers tr', { hasText: layer }).locator('td');
 			await cells.first().waitFor({ timeout: 10000 });
 			const risk = (await page.locator('.help.warn').allInnerTexts()).join(' ');
-			return [(await cells.last().innerText()).trim(), Number(risk.match(/(\d+) unverified/)?.[1] ?? 0)];
+			return [(await cells.last().innerText()).trim(), Number(risk.match(/(\d+) layers have settings that are not tested/)?.[1] ?? 0)];
 		} finally {
 			await close();
 		}
@@ -340,11 +340,11 @@ test('numbers that only look tested are not, and the Job tab warns', async (t) =
 	try {
 		// The same speed and power, typed by hand on a sheet of nothing in particular.
 		await send('PATCH', `/api/design/operations/${ids[3]}`, { speed: preset.speed_mm_s, power_percent: preset.power_percent });
-		assert.deepEqual(await job('Outline'), ['not verified', 4]);
+		assert.deepEqual(await job('Outline'), ['not tested', 4]);
 		await sheetMaterial(material, 3);
-		assert.deepEqual(await job('Outline'), ['verified', 3]);
+		assert.deepEqual(await job('Outline'), ['tested', 3]);
 		await sheetMaterial(material, 5);
-		assert.deepEqual(await job('Outline'), ['not verified', 4]);
+		assert.deepEqual(await job('Outline'), ['not tested', 4]);
 		// A cut setting, put on lines on purpose: those numbers were burned as a cut.
 		await sheetMaterial(material, 3);
 		await send('POST', `/api/library/presets/${preset.id}/apply`, { operation_id: ids[2] });
@@ -380,7 +380,7 @@ test('Use brings the line spacing along, and the line says so', async (t) => {
 
 // ── Moving the selection ──────────────────────────────────────────────────────
 
-test('Put selection in this layer moves it, in one step back', async (t) => {
+test('Put selection in layer moves it, in one step back', async (t) => {
 	if (!reachable || !browser) return noServer(t, BASE);
 	const { ids, shapes } = await four();
 	await send('POST', '/api/design/assign', { ids: [shapes[3]], operation_id: ids[2] });
@@ -411,7 +411,7 @@ test('a layer that will not take the selection leaves it where it is', async (t)
 		await page.getByRole('menuitem', { name: /Select/ }).click();
 		await choose(page, dots);
 		await page.locator('.layer-editor .put').click();
-		await page.getByText(/points only/).first().waitFor({ timeout: 5000 });
+		await page.getByText(/takes only points/).first().waitFor({ timeout: 5000 });
 		assert.deepEqual((await layerOf(ids[3]))?.element_ids, [shapes[3]]);
 	} finally {
 		await close();

@@ -651,7 +651,7 @@
 		<h2 class="label-section section-label">{t('panel.selection')}</h2>
 		<div class="selected">
 			<div class="head">
-				<span class="name" title={chosen.length > 1 ? undefined : selected.label}>
+				<span class="name" title={selectionName(chosen)}>
 					{selectionName(chosen)}
 				</span>
 				<!-- How many layers the selection is in used to be a paragraph of its own
@@ -707,7 +707,7 @@
 			     switched-off one the tag would be false for half of what you are
 			     holding, and the warm-coloured chip already says which half. -->
 			{#if burns === 'layerOff'}
-				<p class="burn-off"><span class="badge warn">{t('panel.tag.doesNotBurn')}</span></p>
+				<p class="burn-off"><span class="badge warn">{t('panel.tag.off')}</span></p>
 			{/if}
 			<!-- A locked shape looks the same apart from its handles, so the panel says it
 			     in words and offers the way out in the same place. Above the values,
@@ -1077,7 +1077,7 @@
 						<button
 							class="btn mini"
 							disabled={edits.busy || !image?.adjustments.some((a) => a.enabled)}
-							title={edits.busy ? t('reason.busy') : t('reason.noneYet')}
+							title={edits.busy ? t('reason.busy') : image?.adjustments.some((a) => a.enabled) ? undefined : t('reason.noneYet')}
 							onclick={() => onImageClear?.()}
 						>{t('panel.image.clearAll')}</button>
 					</div>

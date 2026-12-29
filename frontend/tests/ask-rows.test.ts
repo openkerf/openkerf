@@ -108,10 +108,10 @@ function holds(row: Row | null, where: string) {
 	assert.ok(row.buttons.length >= 2, `${where}: fewer than two buttons`);
 	assert.equal(row.justify, 'flex-end', `${where}: the row does not stand at the end of its line`);
 	assert.ok(row.topSpread <= 1, `${where}: the buttons are ${row.topSpread} px apart vertically`);
-	assert.match(row.buttons[0].label, /^(Cancel|Leave it|Not now)/, `${where}: the way out is not the first button — the row reads ${row.buttons.map((b) => b.label).join(' | ')}`);
+	assert.match(row.buttons[0].label, /^(Cancel|Stay connected|Keep sheet|Not now)/, `${where}: the way out is not the first button — the row reads ${row.buttons.map((b) => b.label).join(' | ')}`);
 	assert.doesNotMatch(
 		row.buttons[row.buttons.length - 1].label,
-		/^(Cancel|Leave it|Not now)/,
+		/^(Cancel|Stay connected|Keep sheet|Not now)/,
 		`${where}: the way out is the last button`
 	);
 	for (let i = 1; i < row.buttons.length; i++) {
@@ -193,7 +193,7 @@ test('the sheet removal is answered at the end of its line', async (t) => {
 		await page.locator('.sheets .sheet[aria-pressed=true]').first().click({ timeout: 10000, force: true });
 		await page.waitForTimeout(300);
 		await page
-			.getByRole('button', { name: /Remove the sheet/i })
+			.getByRole('button', { name: /Remove sheet/i })
 			.first()
 			.click({ timeout: 10000, force: true });
 		await page.waitForSelector('.confirm', { timeout: 10000 });

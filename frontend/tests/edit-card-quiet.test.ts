@@ -184,8 +184,8 @@ async function card(ids: string[], tab = 'design') {
 	}
 }
 
-const CAD = 'loose pieces';
-const DRAG = 'Drag the box to move';
+const CAD = 'separate pieces';
+const DRAG = 'Drag to move, or a corner';
 
 test('the CAD-export diagnosis stays away from a text and a generated shape', async (t) => {
 	if (!reachable || !browser) return noServer(t, BASE);

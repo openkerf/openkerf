@@ -214,7 +214,7 @@ test('Try again in the notice only saves, also when that fails', async (t) => {
 	}
 });
 
-test('in the question, a Try again that fails says so and Go on without them still does New', async (t) => {
+test('in the question, a Try again that fails says so and Go on without saving still does New', async (t) => {
 	if (!reachable || !browser) return noServer(t, BASE);
 	await project('State on', 2);
 	const { page, close } = await start(browser);
@@ -226,7 +226,7 @@ test('in the question, a Try again that fails says so and Go on without them sti
 		const question = page.locator('[role="dialog"]');
 		await question.getByRole('button', { name: 'Try again' }).click();
 		await question.getByRole('alert').waitFor({ timeout: 3000 });
-		await question.getByRole('button', { name: 'Go on without them' }).click();
+		await question.getByRole('button', { name: 'Go on without saving' }).click();
 		await until(async () => (await design()).elements.length === 0, 'the empty bed');
 		assert.deepEqual(asked, ['new', 'save', 'new?discard=1']);
 	} finally {
@@ -324,7 +324,7 @@ test('New asks only when the latest change cannot be saved, and Cancel keeps the
 		await page.getByRole('button', { name: 'Cancel' }).click();
 		assert.equal((await design()).elements.length, 2);
 		await fresh();
-		await page.getByRole('button', { name: 'Go on without them' }).click();
+		await page.getByRole('button', { name: 'Go on without saving' }).click();
 		await until(async () => (await design()).elements.length === 0, 'the empty bed');
 		assert.deepEqual(asked, ['', '', '?discard=1']);
 	} finally {

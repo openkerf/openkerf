@@ -27,6 +27,7 @@ import urllib.request
 import threading
 
 from .edits import DesignError
+from .refusals import note
 from .svgtext import outline_texts
 
 # Short: a user who is searching does not wait. A source that takes longer is simply not
@@ -42,6 +43,11 @@ ICONIFY = "https://api.iconify.design"
 USER_AGENT = "OpenKerf/0.1 (https://github.com/openkerf/openkerf)"
 
 SOURCES = ("iconify", "wikimedia", "openclipart")
+SOURCE_NAMES = {
+    "iconify": "Iconify",
+    "wikimedia": "Wikimedia Commons",
+    "openclipart": "Openclipart",
+}
 
 # Icons come as 1em squares in the text colour; without a real size and a real colour the
 # engine does not know what to draw.
@@ -51,12 +57,14 @@ ICON_SIZE = 240
 # a refusal but a note: the engine drops them, and then you ought to know what
 # disappears.
 DROPPED = {
-    "linearGradient": "gradients",
-    "radialGradient": "gradients",
-    "filter": "filters",
-    "mask": "masks",
-    "text": "text (does not become a path)",
-    "image": "embedded pixels",
+    "linearGradient": note("clipart.noGradients", "The gradients in this drawing are left out."),
+    "radialGradient": note("clipart.noGradients", "The gradients in this drawing are left out."),
+    "filter": note("clipart.noFilters", "The filters in this drawing are left out."),
+    "mask": note("clipart.noMasks", "The masks in this drawing are left out."),
+    "text": note(
+        "clipart.noText", "The text in this drawing is left out, because it is not made of lines."
+    ),
+    "image": note("clipart.noPixels", "The image inside this drawing is left out."),
 }
 
 
@@ -78,16 +86,29 @@ class Clipart:
     def search(self, query: str, sources=None, limit: int = 24, page: int = 1) -> dict:
         text = str(query or "").strip()
         if len(text) < 2:
-            raise DesignError("Give at least two letters to search for.")
+            raise DesignError(
+                "Type at least two letters to search.",
+                code="clipart.needsTwoLetters",
+            )
         wanted = [s for s in (sources or SOURCES) if s in SOURCES]
         if not wanted:
-            raise DesignError(f"Unknown source. Choose from {', '.join(SOURCES)}.")
+            raise DesignError(
+                f"Unknown source. Choose from {', '.join(SOURCES)}.",
+                code="clipart.unknownSource",
+                values={"known": ', '.join(SOURCES)},
+            )
         try:
             number = int(page)
         except (TypeError, ValueError) as e:
-            raise DesignError("The page has to be a whole number.") from e
+            raise DesignError(
+                "There are no more results to fetch. Search for another word.",
+                code="clipart.badPage",
+            ) from e
         if not 1 <= number <= 50:
-            raise DesignError("The page has to be between 1 and 50.")
+            raise DesignError(
+                "There are no more results to fetch. Search for another word.",
+                code="clipart.badPage",
+            )
         per_source = max(4, int(limit) // len(wanted))
         offset = (number - 1) * per_source
 
@@ -108,7 +129,7 @@ class Clipart:
             try:
                 found[name] = lookups[name](text, per_source, offset)
             except Exception as error:  # noqa: BLE001 - the reason is the answer
-                problems[name] = self._reason(error)
+                problems[name] = self._reason(name, error)
 
         threads = [
             threading.Thread(target=run, args=(name,), daemon=True) for name in wanted
@@ -123,7 +144,7 @@ class Clipart:
             if name in found:
                 results.extend(found[name])
             elif name not in problems:
-                problems[name] = "did not answer in time"
+                problems[name] = self._reason(name, TimeoutError())
 
         # More to fetch as long as at least one source filled its page completely. Neither
         # API says how many results there are in total, so this is the most honest sign: a
@@ -138,20 +159,24 @@ class Clipart:
         }
 
     @staticmethod
-    def _reason(error: Exception) -> str:
+    def _reason(name: str, error: Exception) -> dict:
+        source = SOURCE_NAMES.get(name, name)
         if isinstance(error, TimeoutError) or isinstance(
             getattr(error, "reason", None), TimeoutError
         ):
-            return "did not answer in time"
+            return note("clipart.sourceSlow", "{source} did not answer in time.", source=source)
         if isinstance(error, urllib.error.HTTPError):
-            return f"returned an error ({error.code})"
+            return note(
+                "clipart.sourceError",
+                "{source} gave an error ({status}).",
+                source=source,
+                status=str(error.code),
+            )
         if isinstance(error, urllib.error.URLError):
-            return "was unreachable"
-        if isinstance(error, (json.JSONDecodeError, UnicodeDecodeError)):
-            # On a fault Openclipart hands back an HTML page or nothing. A parse error is no
-            # use to the user.
-            return "gave an unexpected answer"
-        return str(error)[:120] or "gave an unexpected answer"
+            return note("clipart.sourceAway", "{source} could not be reached.", source=source)
+        # On a fault Openclipart hands back an HTML page or nothing. A parse error is no use
+        # to the user, and neither is any other name of a Python exception.
+        return note("clipart.sourceOdd", "{source} gave an answer OpenKerf cannot read.", source=source)
 
     def _iconify(self, query: str, limit: int, offset: int = 0) -> list[dict]:
         """
@@ -284,8 +309,8 @@ class Clipart:
             # Only https, and only from the sources we offer ourselves: having the server
             # fetch an arbitrary URL is an open door.
             raise DesignError(
-                "Only secure addresses (https) are fetched. Choose a "
-                "drawing from the search window instead of pasting an address."
+                "Only secure addresses (https) are fetched.",
+                code="clipart.notSecure",
             )
         if not any(
             address.lower().startswith(prefix)
@@ -296,20 +321,31 @@ class Clipart:
             )
         ):
             raise DesignError(
-                "This address does not belong to Iconify, Wikimedia Commons or "
-                "Openclipart. Choose a drawing from the search window; only those "
-                "sources are being fetched."
+                "Only addresses of Iconify, Wikimedia Commons and Openclipart are "
+                "fetched.",
+                code="clipart.unknownAddress",
             )
         width = float(width_mm)
         if not 1 <= width <= 2000:
-            raise DesignError("The width has to be between 1 and 2000 mm.")
+            raise DesignError(
+                "The width has to be between 1 and 2000 mm.",
+                code="clipart.widthRange",
+            )
 
         try:
             body = self.fetch(address, timeout=DOWNLOAD_TIMEOUT)
         except Exception as error:
-            raise DesignError(f"Fetching failed: {self._reason(error)}") from error
+            raise DesignError(
+                "The drawing could not be fetched. Check the internet connection of "
+                "the computer that runs OpenKerf, and try again.",
+                code="clipart.fetchFailed",
+                technical=str(error),
+            ) from error
         if len(body) > MAX_BYTES:
-            raise DesignError("This drawing is too large to process.")
+            raise DesignError(
+                "This drawing is too large. Choose another one.",
+                code="clipart.tooLarge",
+            )
         return body
 
     def place(self, body: bytes, width_mm=60.0, x_mm=10.0, y_mm=10.0) -> dict:
@@ -339,8 +375,10 @@ class Clipart:
             added = [n for n in self.elements.elems() if id(n) not in before]
             if not added:
                 raise DesignError(
-                    "There was nothing to draw out of this. "
-                    + (" ".join(notes) if notes else "The engine could not read the SVG.")
+                    "There are no lines in this drawing that a laser can burn. Choose "
+                    "another one.",
+                    code="clipart.nothingToDraw",
+                    technical=" ".join(n["text"] for n in notes) or None,
                 )
             self.elements.validate_ids()
             self._place(added, width * UNITS_PER_MM, x_mm, y_mm)
@@ -357,29 +395,27 @@ class Clipart:
     def elements(self):
         return self.kernel.elements
 
-    def _inspect(self, body: bytes) -> list[str]:
+    def _inspect(self, body: bytes) -> list[dict]:
         """What does not come across on a laser. Notes, not a refusal."""
         try:
             text = body.decode("utf-8", errors="ignore")
         except Exception:
             return []
-        found = []
-        for tag, what in DROPPED.items():
-            if f"<{tag}" in text or f":{tag} " in text:
-                if what not in found:
-                    found.append(what)
         notes = []
-        if found:
-            notes.append(
-                "This drawing contains " + ", ".join(found) + "; that does not come along."
-            )
+        for tag, left_out in DROPPED.items():
+            if (f"<{tag}" in text or f":{tag} " in text) and left_out not in notes:
+                notes.append(left_out)
         paths = text.count("<path")
         if paths > 400:
             # A drawing from an encyclopedia has a thousand of them in no time. That does
             # not burn wrongly, but it takes hours and you would rather know beforehand.
             notes.append(
-                f"This drawing consists of {paths} loose paths; that makes a "
-                "long job. Consider a simpler image."
+                note(
+                    "clipart.manyPaths",
+                    "This drawing has {paths} separate paths, so burning it takes long. A "
+                    "simpler drawing is faster.",
+                    paths=paths,
+                )
             )
         return notes
 

@@ -418,7 +418,7 @@
 						disabled={starter.busy || !kind}
 						title={kind ? undefined : t('starter.ask.kindFirst')}
 					>
-						{t('starter.ask.notSure')}
+						{t('setup.laser.wattUnknown')}
 					</button>
 					<button
 						class="btn primary"
@@ -436,7 +436,7 @@
 				     the catalogue held nothing for this laser, which was not true. A
 				     disabled button that says why beats a fetch that lies. -->
 				<p class="help">
-					{kind ? t('starter.ask.notSure.body') : t('starter.ask.kindFirst')}
+					{kind ? t('setup.laser.wattUnknown.then') : t('starter.ask.kindFirst')}
 				</p>
 			</fieldset>
 		{/if}

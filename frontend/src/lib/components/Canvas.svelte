@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sheetLabel } from '$lib/sheet-name';
 	import { currentJob, progressFromEstimate } from '$lib/api';
 	import type { Device } from '$lib/api';
 	import { headTrail } from '$lib/status.svelte';
@@ -1906,7 +1907,7 @@
 					class="sheet"
 					style="width: {sheet.width * scale}px; height: {sheet.height * scale}px"
 				>
-					<span class="sheet-label mono">{sheet.name}</span>
+					<span class="sheet-label mono">{sheetLabel(sheet.name)}</span>
 				</div>
 			{/if}
 
@@ -2923,7 +2924,7 @@
 			<Icon name="chevron-up" />
 		</button>
 		<button class="fit" title={t('canvas.fit.title')} onclick={passend}>
-			<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>{t('canvas.fit')}		</button>
+			<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>{t('action.zoomAll')}		</button>
 		<button title={t('canvas.zoomIn.title')} aria-label={t('canvas.zoomIn')} onclick={() => zoomAt(1.25)}><Icon name="plus" /></button>
 	</div>
 
@@ -3034,7 +3035,7 @@
 			<Notice tone="warn"
 				>{t('canvas.outsideSheet', {
 					n: offSheet,
-					sheet: sheet ? sheet.name : t('canvas.theSheet')
+					sheet: sheet ? sheetLabel(sheet.name) : t('canvas.theSheet')
 				})}</Notice
 			>
 		{/if}

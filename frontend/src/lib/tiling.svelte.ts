@@ -36,6 +36,8 @@ export type TileRun = {
 	done: number[];
 	aligned: boolean;
 	stale: boolean;
+	/** Why this run cannot go on, as a code; `message` is the English of it. */
+	code?: string | null;
 	message: string;
 	angle_deg: number | null;
 	distance_error_mm: number | null;

@@ -114,6 +114,10 @@
 	 * the reason in its title — a grey button without a reason is a riddle.
 	 */
 	const reads = $derived((sum?.used_columns ?? []).length > 0);
+	const column = $derived(`{${sum?.columns?.[0] ?? 'name'}}`);
+	const nothingReads = $derived(
+		t('series.nothingReads', { example: column })
+	);
 	const stale = $derived(Boolean(sum?.stale));
 	const staleWhy = $derived(
 		sum?.stale_reason === 'places' ? t('series.stale.places') : t('series.stale.geometry')
@@ -195,7 +199,7 @@
 			     deliberately not the primary button. Going over work that is already
 			     there is only ever right when the last attempt was spoiled. -->
 			<button class="btn warn" type="button" disabled={series.busy} title={series.busy ? t('reason.busy') : undefined} onclick={() => burn(true)}>
-				{t('series.burnAgain')}
+				{t('series.menu.again')}
 			</button>
 		{/if}
 	</Notice></div>
@@ -288,14 +292,14 @@
 		{#if !reads}
 			<!-- The same refusal the server would answer with, said before the press
 			     rather than after it. -->
-			<p class="help">{t('series.nothingReads')}</p>
+			<p class="help">{nothingReads}</p>
 		{/if}
 		<div class="actions">
 			<button
 				class="btn primary"
 				type="button"
 				disabled={series.busy || !reads}
-				title={reads ? t('series.begin.title') : t('series.nothingReads')}
+				title={reads ? t('series.begin.title') : t('series.putColumn', { example: column })}
 				onclick={begin}
 			>
 				{t('series.begin')}

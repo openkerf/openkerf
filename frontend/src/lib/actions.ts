@@ -19,6 +19,7 @@
  * Names are English because the code is; the text a user reads comes from the
  * message catalogue (`$lib/i18n`).
  */
+import { sheetLabel } from './sheet-name.ts';
 import { t } from './i18n/core.ts';
 // One wording for naming a layer away from its own row; see `layerNamed`.
 import { layerNamed } from './design.svelte.ts';
@@ -590,7 +591,7 @@ export function objectMenu(ctx: Context, h: Handlers): Menu {
 	}));
 
 	const path: Action[] = [
-		{ id: 'path-offset', label: t('action.offset'), off: needsOne, run: () => h.arrange('offset') },
+		{ id: 'path-offset', label: t('action.offset'), off: needsOne, explain: t('explain.offset'), run: () => h.arrange('offset') },
 		{
 			id: 'path-simplify',
 			label: t('action.simplify'),
@@ -621,8 +622,8 @@ export function objectMenu(ctx: Context, h: Handlers): Menu {
 			explain: t('duplicates.why'),
 			run: h.duplicates
 		},
-		{ id: 'path-hatch', label: t('action.hatch'), off: needsOne, run: () => h.arrange('hatch') },
-		{ id: 'path-wobble', label: t('action.wobble'), off: needsOne, run: () => h.arrange('wobble') }
+		{ id: 'path-hatch', label: t('action.hatch'), off: needsOne, explain: t('explain.hatch'), run: () => h.arrange('hatch') },
+		{ id: 'path-wobble', label: t('action.wobble'), off: needsOne, explain: t('explain.wobble'), run: () => h.arrange('wobble') }
 	];
 
 	// Existing layers as checkable rows — a shape can sit in more than one layer,
@@ -819,7 +820,7 @@ export function objectMenu(ctx: Context, h: Handlers): Menu {
 								off: needsOne,
 								items: ctx.sheets.map((sheet) => ({
 									id: `sheet-${sheet.id}`,
-									label: sheet.name,
+									label: sheetLabel(sheet.name),
 									off: needsOne,
 									run: () => h.toSheet(sheet.id)
 								}))
@@ -1058,7 +1059,7 @@ export function canvasMenu(
 				},
 				{
 					id: 'clipart',
-					label: t('rail.clipart.short'),
+					label: t('clipart.title'),
 					explain: t('rail.clipart'),
 					off: ctx.may ? undefined : t('reason.needsToken'),
 					run: h.clipart

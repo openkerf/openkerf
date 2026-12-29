@@ -32,6 +32,7 @@ board says which way it went in words as well.
 """
 
 from .edits import DesignError
+from .refusals import field_label
 
 # What a sweep may span, from the highest mark to the lowest. Beyond this you are no
 # longer looking for the focus but driving the head into the work or into its own
@@ -70,16 +71,28 @@ def _finite(value, name: str) -> float:
     try:
         number = float(value)
     except (TypeError, ValueError):
-        raise DesignError(f"{name} has to be a number.", code="focus.notANumber")
+        raise DesignError(
+            f"Fill in a number at “{field_label(name)}”.",
+            code="focus.notANumber",
+            values={"field": name},
+        )
     if number != number or number in (float("inf"), float("-inf")):
-        raise DesignError(f"{name} has to be a number.", code="focus.notANumber")
+        raise DesignError(
+            f"Fill in a number at “{field_label(name)}”.",
+            code="focus.notANumber",
+            values={"field": name},
+        )
     return number
 
 
 def _positive(value, name: str) -> float:
     number = _finite(value, name)
     if number <= 0:
-        raise DesignError(f"{name} has to be greater than zero.", code="focus.notPositive")
+        raise DesignError(
+            f"Fill in a number above zero at “{field_label(name)}”.",
+            code="focus.notPositive",
+            values={"field": name},
+        )
     return number
 
 
@@ -110,22 +123,26 @@ def plan_focus(
     try:
         count = int(marks)
     except (TypeError, ValueError):
-        raise DesignError("The number of marks has to be a whole number.", code="focus.notANumber")
+        raise DesignError(
+            "The number of marks has to be a whole number.",
+            code="focus.marksNotWhole",
+        )
     if count < MIN_MARKS:
         raise DesignError(
-            f"A focus test needs at least {MIN_MARKS} marks — one mark compares nothing.",
+            f"One mark compares nothing. Use at least {MIN_MARKS} marks.",
             code="focus.tooFewMarks",
+            values={"min": MIN_MARKS},
         )
     if count > MAX_MARKS:
         raise DesignError(
-            f"{count} marks is more than fits on a board you can still read; "
-            f"keep it to {MAX_MARKS}.",
+            f"{count} marks are too many to read back. Use at most {MAX_MARKS}.",
             code="focus.tooManyMarks",
+            values={"n": count, "max": MAX_MARKS},
         )
     if low == high:
         raise DesignError(
-            "The sweep starts and ends at the same height, so every mark would burn "
-            "the same. Give the two ends different numbers.",
+            "The test starts and ends at the same height, so all marks would be the "
+            "same. Fill in two different heights.",
             code="focus.noSweep",
         )
     if low > high:
@@ -133,23 +150,26 @@ def plan_focus(
     span = high - low
     if span > SPAN_LIMIT_MM:
         raise DesignError(
-            f"A sweep of {span:.1f} mm is further than the head should travel while "
-            f"looking for the focus; keep it within {SPAN_LIMIT_MM:g} mm.",
+            f"{span:.1f} mm of height is too much to search for the focus. Use at most "
+            f"{SPAN_LIMIT_MM:g} mm.",
             code="focus.spanTooBig",
+            values={"span": round(span, 1), "max": SPAN_LIMIT_MM},
         )
     step = span / (count - 1)
     if step < MIN_STEP_MM:
         raise DesignError(
-            f"{count} marks over {span:.2f} mm is {step:.3f} mm apart, and that is "
-            "closer than you can see on the material. Use fewer marks or a wider sweep.",
+            f"The marks are only {step:.3f} mm apart in height, too little to see. Use "
+            "fewer marks or a bigger difference in height.",
             code="focus.stepTooSmall",
+            values={"step": round(step, 3)},
         )
 
     length = _positive(mark_mm, "mark_mm")
     gap = _finite(gap_mm, "gap_mm")
     if gap <= 0:
         raise DesignError(
-            "The marks need room between them, otherwise they burn into each other.",
+            "The marks need room between them, otherwise they burn into each other. "
+            "Use a bigger gap.",
             code="focus.noGap",
         )
     left = _finite(x_mm, "x_mm")
@@ -217,20 +237,29 @@ def plan_focus(
         "notes": [],
     }
     if plan["power_percent"] is not None and plan["power_percent"] > 100:
-        raise DesignError("Power cannot go above 100 per cent.", code="focus.powerTooHigh")
+        raise DesignError(
+            "The power cannot be higher than 100 percent.",
+            code="focus.powerTooHigh",
+        )
     if plan["label_power_percent"] > 100:
         raise DesignError(
-            "The power of the label layer cannot go above 100 per cent.",
-            code="focus.powerTooHigh",
+            "The power for the numbers cannot be higher than 100 percent.",
+            code="focus.labelPowerTooHigh",
         )
     if bed:
         bed_width, bed_height = bed
         if left + plan["width_mm"] > bed_width or top + plan["height_mm"] > bed_height:
             raise DesignError(
-                f"The board ({plan['width_mm']:.0f}×{plan['height_mm']:.0f} mm from "
-                f"{left:.0f},{top:.0f}) falls outside the bed of "
-                f"{bed_width:.0f}×{bed_height:.0f} mm.",
+                f"The focus test is {plan['width_mm']:.0f} × {plan['height_mm']:.0f} mm "
+                f"and does not fit on the bed of {bed_width:.0f} × {bed_height:.0f} mm "
+                "from this place. Move it or make it smaller.",
                 code="focus.offBed",
+                values={
+                    "width": round(plan["width_mm"]),
+                    "height": round(plan["height_mm"]),
+                    "bed_width": round(bed_width),
+                    "bed_height": round(bed_height),
+                },
             )
     return plan
 
@@ -285,8 +314,8 @@ class FocusBoard:
         """
         if not self.supported():
             raise DesignError(
-                "This machine has no Z axis the software can move, so a focus test "
-                "would burn every mark at the same height. Set the focus by hand here.",
+                "OpenKerf cannot move the height of this machine, so all marks would "
+                "be the same. Set the focus by hand.",
                 code="focus.noZAxis",
             )
         plan = self.plan(**fields)

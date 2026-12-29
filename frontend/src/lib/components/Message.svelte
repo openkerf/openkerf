@@ -66,8 +66,8 @@
 				<p class="notice-body">{notice.text}</p>
 				<button
 					class="btn ghost icon"
-					aria-label={t('message.close')}
-					title={t('message.close')}
+					aria-label={t('common.dismiss')}
+					title={t('common.dismiss')}
 					onclick={notice.clear}><Icon name="close" /></button
 				>
 			</div>

@@ -61,6 +61,26 @@ export class EditController {
 		}
 	}
 
+	/**
+	 * Send an edit this store has no verb for, and say its refusal where the others are said.
+	 * Null when it was refused or never arrived.
+	 */
+	async send(path: string, body?: unknown, method = 'POST'): Promise<Response | null> {
+		this.error = null;
+		try {
+			const response = await fetch(path, {
+				method,
+				headers: this.#headers(),
+				body: body === undefined ? undefined : JSON.stringify(body)
+			});
+			if (response.ok) return response;
+			this.error = await describe(response);
+		} catch (e) {
+			this.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+		}
+		return null;
+	}
+
 	move(ids: string[] | string, dxMm: number, dyMm: number) {
 		return this.#post('/api/design/move', { ids, dx_mm: dxMm, dy_mm: dyMm });
 	}

@@ -68,7 +68,7 @@ test('Save a copy… goes on in the copy, and says so', async (t) => {
 	await field().waitFor({ timeout: 5000 });
 	assert.match(
 		await page.locator('[role="dialog"]').innerText(),
-		new RegExp(`You go on in the copy. “${NAME}” stays`)
+		new RegExp(`You continue in the copy. “${NAME}” stays`)
 	);
 	await until(async () => (await field().inputValue()) !== '', 'a suggested name');
 	await page.locator('[role="dialog"] button.save').click();
@@ -137,8 +137,9 @@ test('New and Open ask nothing, and the last change is not lost', async (t) => {
 	await page.keyboard.press('ControlOrMeta+o');
 	await page.locator(`[role="dialog"] .project:has-text("${NAME} b") .open`).click();
 	await until(async () => (await design()).elements.length === 2, 'both shapes');
+	// The server has the project before the page has its answer; the window goes with that.
+	await until(async () => (await page.locator('[role="dialog"]').count()) === 0, 'the window gone');
 	assert.equal(await nameInBar(), `${NAME} b`);
-	assert.equal(await page.locator('[role="dialog"]').count(), 0);
 });
 
 test('a refused Open says why, in the window, and leaves the bar alone', async (t) => {
@@ -153,7 +154,7 @@ test('a refused Open says why, in the window, and leaves the bar alone', async (
 	await card.click();
 	const alert = page.locator('[role="dialog"] [role="alert"]');
 	await alert.waitFor({ timeout: 5000 });
-	assert.match(await alert.innerText(), /no project with that name/i);
+	assert.match(await alert.innerText(), /no project called .* any more/i);
 	assert.equal(await nameInBar(), `${NAME} b`);
 	await page.keyboard.press('Escape');
 });

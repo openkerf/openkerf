@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { i18n, t, type MessageKey } from '$lib/i18n/index.svelte';
+	import { apiError } from '$lib/i18n/core.ts';
 	import { createStore } from '$lib/setup.svelte';
 	import Notice from '$components/Notice.svelte';
 	import EmptyState from '$components/EmptyState.svelte';
@@ -95,9 +96,10 @@
 			const data = await response.json().catch(() => null);
 			if (!response.ok) {
 				profielFout =
-					typeof data?.detail === 'string'
-						? data.detail
-						: t('setup.import.failed', { status: response.status });
+					apiError(
+						response,
+						data?.detail ?? t('setup.import.failed', { status: response.status })
+					);
 				return;
 			}
 			preview = data;
@@ -121,9 +123,10 @@
 			const data = await response.json().catch(() => null);
 			if (!response.ok) {
 				profielFout =
-					typeof data?.detail === 'string'
-						? data.detail
-						: t('setup.create.failed', { status: response.status });
+					apiError(
+						response,
+						data?.detail ?? t('setup.create.failed', { status: response.status })
+					);
 				return;
 			}
 			ingelezen = data.skipped?.length

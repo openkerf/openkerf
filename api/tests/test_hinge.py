@@ -251,14 +251,14 @@ def test_the_selection_area_needs_a_selection(client):
 
 BAD = [
     # A slit as long as the area is wide is a cut straight through it.
-    (dict(FORM, pattern="straight", slit_mm=60), "cuts the piece in two"),
-    (dict(FORM, pattern="straight", slit_mm=61), "cuts the piece in two"),
+    (dict(FORM, pattern="straight", slit_mm=60), "in two"),
+    (dict(FORM, pattern="straight", slit_mm=61), "in two"),
     # One row of slits is not a hinge.
-    (dict(FORM, pattern="straight", height_mm=3, row_mm=2), "not two rows"),
-    (dict(FORM, pattern="wavy", height_mm=4, row_mm=2), "not two rows"),
+    (dict(FORM, pattern="straight", height_mm=3, row_mm=2), "Two rows of slits do not fit"),
+    (dict(FORM, pattern="wavy", height_mm=4, row_mm=2), "Two rows of slits do not fit"),
     # Too fine to plan: the optimisation scales quadratically in the number of pieces.
     (dict(FORM, pattern="straight", width_mm=300, height_mm=300, slit_mm=4,
-          gap_mm=0.5, row_mm=0.5), "cut plan takes longer"),
+          gap_mm=0.5, row_mm=0.5), "4000 is the most"),
     (dict(FORM, pattern="ruitjes"), "Unknown pattern"),
     (dict(FORM, pattern="straight", slit_mm=0), "greater than zero"),
     (dict(FORM, pattern="straight", row_mm=-1), "greater than zero"),
@@ -287,7 +287,7 @@ def test_a_gap_thinner_than_the_cut_itself_is_said_out_loud(client):
     """
     sketch = preview(client, dict(FORM, pattern="straight", gap_mm=0.2))
 
-    assert any("burn away" in note for note in sketch["notes"])
+    assert any("burns away" in note["text"] for note in sketch["notes"])
     assert sketch["bridge_mm"] == 0.2
     # And it stays quiet when there is nothing to say.
     assert preview(client, dict(FORM, pattern="straight"))["notes"] == []
@@ -415,9 +415,9 @@ def test_the_slits_the_outline_took_are_counted_out_loud(client):
         {"ids": [circle], "from_selection": True, "pattern": "straight",
          "slit_mm": 6, "gap_mm": 2, "row_mm": 3},
     )
-    said = [note for note in sketch["notes"] if "outside the outline" in note]
+    said = [note for note in sketch["notes"] if "outside the outline" in note["text"].lower()]
     assert said, f"nothing says the outline trimmed anything: {sketch['notes']}"
-    assert "28 slits" in said[0], said[0]
+    assert said[0]["values"] == {"total": 28}, said[0]
 
     # And a rectangle says nothing, because nothing was trimmed.
     rect = client.post(
@@ -429,4 +429,4 @@ def test_the_slits_the_outline_took_are_counted_out_loud(client):
         {"ids": [rect], "from_selection": True, "pattern": "straight",
          "slit_mm": 8, "gap_mm": 3, "row_mm": 2},
     )
-    assert not [note for note in plain["notes"] if "outside the outline" in note]
+    assert not [note for note in plain["notes"] if "outside the outline" in note["text"].lower()]

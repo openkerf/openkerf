@@ -168,8 +168,8 @@ for (const size of SIZES)
 				// Hidden from the canvas, and still burning: both words, or the row lies.
 				await page.locator('[data-layer]').first().click({ button: 'right' });
 				await page
-					.getByRole('menuitem', { name: language === 'en' ? 'Visible on the canvas' : 'Zichtbaar op het canvas' })
-					.or(page.getByRole('menuitemcheckbox', { name: language === 'en' ? 'Visible on the canvas' : 'Zichtbaar op het canvas' }))
+					.getByRole('menuitem', { name: language === 'en' ? 'Show on the bed' : 'Op het bed tonen' })
+					.or(page.getByRole('menuitemcheckbox', { name: language === 'en' ? 'Show on the bed' : 'Op het bed tonen' }))
 					.click();
 				await page.waitForFunction(
 					(text) => document.querySelector('[data-layer] .second')?.textContent?.trim() === text,
@@ -335,7 +335,7 @@ test('a cut before an engraving is said above the list, with the way out', async
 	try {
 		const line = page.locator('.layers .order');
 		assert.ok(await line.isVisible(), 'the first layer cuts and the second engraves');
-		await line.getByRole('button', { name: 'Put in burn order' }).click();
+		await line.getByRole('button', { name: 'Sort by burn order' }).click();
 		await line.waitFor({ state: 'detached', timeout: 5000 });
 		const order = await page.$$eval('[data-layer]', (rows) => rows.map((r) => r.getAttribute('data-layer')));
 		assert.ok(order.indexOf(ids[1]) < order.indexOf(ids[0]), 'the engraving is still behind the cut');
@@ -355,7 +355,7 @@ test('a row that holds the selection carries a tick, half of it a dash', async (
 	try {
 		assert.deepEqual(await marks(), ['', '', '', '', '', '']);
 		await page.locator(`[data-layer="${ids[1]}"]`).click({ button: 'right' });
-		await page.getByRole('menuitem', { name: /^Select the/ }).click();
+		await page.getByRole('menuitem', { name: /^Select its/ }).click();
 		await page.waitForSelector(`[data-layer="${ids[1]}"] [data-mark="all"]`, { timeout: 3000 });
 		assert.deepEqual(await marks(), ['', 'all', '', '', '', '']);
 		// Everything on the bed: each row then holds a part of it.

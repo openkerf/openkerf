@@ -356,14 +356,14 @@ The app is a fixed frame around a stage:
   machine chip (state dot, name, state word), material chip (quiet; dashed and muted
   while empty), a spacer, the project (its name, which becomes a field when pressed, with
   Saving…, Saved or Not saved beside it, and an arrow that opens the menu), a divider,
-  Frame, Stop, Pause or Resume, and the language picker;
+  Show outline, Stop, Pause or Resume, and the language picker;
 - the **action bar** (38px) with frequent verbs as ghost icon buttons in groups split by
   20px dividers;
 - the **tool rail** on the left (56px; 84px with a word under each icon below 1200px):
   the modes group at the top, then the windows group pushed to the bottom below a
   hairline divider;
 - the **context panel** on the right (360px; `clamp(280px, 38vw, 324px)` on the tablet)
-  with a real tablist (Edit · Layers · Job). Prepare job lives only in the Job tab, as
+  with a real tablist (Edit · Layers · Burn). Prepare job lives only in the Burn tab, as
   that tab's single primary;
 - a colour strip and the **status bar** (28px) along the bottom.
 
@@ -378,13 +378,13 @@ workspace (860px) or a workshop (1120px), never wider than the viewport minus 48
 
 **Responsive behaviour.** Desktop is 1200px and up; below 1200px, or on a coarse pointer,
 is the tablet layout. On the tablet the top-bar labels collapse to icons except the ones
-that drive the machine (Stop, Pause, Resume keep their word; Frame keeps a short one), the
+that drive the machine (Stop, Pause, Resume keep their word; Show outline becomes Outline), the
 brand mark goes, the action bar wraps onto a second row instead of scrolling, the rail
 gets its words and 12px between targets, and the pointer readout leaves the status bar.
 Between 1200 and 1499px the wordmark hides and the material name truncates at 10ch. Below
 900px the status bar wraps rather than hiding a fact; below 880px the project menu moves
 into the rail's menu with its word and Saved becomes a mark (the name stays while it has
-room); below 850px Frame loses its word. Below 720px the
+room); below 850px Outline loses its word. Below 720px the
 panel folds under the canvas. The top bar never scrolls a button out of reach.
 
 Every question answered with buttons uses one row order (`.ask-actions`): the way out
@@ -558,7 +558,7 @@ for offline and unknown, green for ready, teal for busy, amber for paused or unp
 red for alarm. `tests/machine-dot.test.ts` refuses a second list.
 
 ### Job card (signature)
-The "now" card in the Job tab: a card with the phase as a 16px/600 title, an 8px round
+The "now" card in the Burn tab: a card with the phase as a 16px/600 title, an 8px round
 progress bar on Raised Grey and the figures in Mono below. Burning takes the accent edge,
 the teal phase word and a teal bar; paused takes the warn tint, edge, amber word and amber
 bar. When the controller link is lost the card reads "Last known state" in Muted Ink at
@@ -595,6 +595,55 @@ A 26px rounded square in the layer colour as `readable()` gives it, with its num
 `inkOn()`. Unused swatches show at 55% opacity, so the strip shows at a glance which
 colours the design uses. The colour for new work gets a 1px Ink ring outside a 2px Panel
 White gap. The swatch never lifts.
+
+## Words
+
+One word for one thing, on every screen, in the handbook and in the refusals of the API.
+`frontend/tests/wording.ts` holds this list with the words that go, and
+`frontend/tests/wording.test.ts` reads both catalogues against it.
+
+| Concept | English | Dutch |
+|---|---|---|
+| the third tab | Burn | Branden |
+| what the machine is given | job | opdracht |
+| values for a material | material setting | materiaalinstelling |
+| the board with squares | test grid | testraster |
+| the material in the machine and its drawing | sheet | vel |
+| its first name | Sheet 1 | Vel 1 |
+| looking before burning | check | controle |
+| the key to a protected OpenKerf | access code | toegangscode |
+| how often a layer burns | passes | herhalingen |
+| taking away for good | remove | verwijderen |
+| the program | OpenKerf, or nothing | OpenKerf, or nothing |
+| where you draw | bed | bed |
+| the box in the machine | controller | besturing |
+| tracing the outline without burning | Show outline | Omtrek tonen |
+| to 0,0 of the bed | To the corner of the bed | Naar de hoek van het bed |
+| to the zero point of the work | To the zero point | Naar het nulpunt |
+| moving the head step by step | move | verplaatsen |
+
+Where the material stands beside it, a material setting is a *setting* (*instelling*). A
+square on a test grid is a *square* (*vakje*). MeerK40t is named only where the reader
+needs it: the credits, and the machine settings that come from it. Names a user gave and
+stored values never change; `sheetLabel()` and `layerLabel()` show an unnamed sheet or
+layer in the reader's language.
+
+### How a text is written
+1. **Say what it means for the work**, not what the program does.
+2. **Keep it short.** A button is a verb and at most three words more. A tooltip or a label
+   has at most 12 words, help 20, a refusal or a warning 25 (what is wrong first, what to
+   do second), and a *Why?* fold 40.
+3. **One thought per sentence.** No dash that glues two sentences.
+4. **"You" for the reader, OpenKerf for the program.** No "I" and no "we".
+5. **A question names the act and the thing**, says what is lost, and has a verb on its
+   buttons.
+6. **An explanation has to earn its place.** If a control needs one, first look whether
+   its name is wrong.
+7. **Never shorter than true.** What OpenKerf cannot do, has not measured or cannot see
+   stays said. Safety and loss of work may break the length rule; each such text is in
+   `LONGER` with its reason.
+
+Dutch is written as Dutch, not translated word for word.
 
 ## Do's and Don'ts
 

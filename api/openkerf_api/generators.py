@@ -22,6 +22,7 @@ from __future__ import annotations
 import math
 
 from .edits import DesignError, _finite, _positive, find_nodes
+from .refusals import fault, field_label, note
 
 #: Modules of empty material around a QR code. Two is what the public generator has
 #: always drawn and what the form still defaults to; the standard asks for four, and a
@@ -60,7 +61,8 @@ def qr_squares(content: str, x_mm: float, y_mm: float, size_mm: float, quiet: in
         import segno
     except ImportError as e:  # pragma: no cover - only on a bare installation
         raise DesignError(
-            "QR codes need the segno package; install it beside the API.",
+            "This computer misses the software for QR codes (segno). Install it, then "
+            "start OpenKerf again.",
             code="gen.noQrLib",
         ) from e
 
@@ -120,11 +122,17 @@ class Generators:
         """
         columns, rows = self._count(columns, "columns"), self._count(rows, "rows")
         if columns * rows <= 1:
-            raise DesignError("A grid of one cell is not a grid.")
+            raise DesignError(
+                "One row of one column repeats nothing. Fill in more rows or columns.",
+                code="gen.gridTooSmall",
+            )
         gap_x = _finite(gap_x_mm, "gap_x_mm")
         gap_y = _finite(gap_y_mm, "gap_y_mm")
         if gap_x < 0 or gap_y < 0:
-            raise DesignError("A negative gap makes the shapes overlap.")
+            raise DesignError(
+                "With a gap below zero the shapes overlap. Use zero or more.",
+                code="gen.badGap",
+            )
 
         with self._selection(ids) as chosen, self.elements.undoscope("Grid repeat"):
             if follow_list:
@@ -155,15 +163,13 @@ class Generators:
             # need two codes — otherwise one of the two surfaces says the wrong thing as
             # soon as the catalogue is written.
             raise DesignError(
-                "No list is attached, so there is no next name to take. Import a list "
-                "in the Series window first.",
+                "There is no list yet. Import one in the Series window first.",
                 code="gen.noList",
             )
         if not any(getattr(node, "mktext", None) for node in chosen):
             raise DesignError(
-                "None of the shapes you are repeating has a placeholder in its text, so "
-                "there is no name for the copies to take. Put a column into a text "
-                "first.",
+                "No text in these shapes uses a column, so the copies would all be the "
+                "same. Put a column in a text first.",
                 code="gen.nothingToFollow",
             )
 
@@ -239,14 +245,20 @@ class Generators:
 
     def radial(self, ids, repeats, radius_mm, start_deg=0.0, end_deg=360.0, rotate=True) -> dict:
         """Repeat the selection around a centre point."""
-        count = self._count(repeats, "herhalingen")
+        count = self._count(repeats, "repeats")
         if count < 2:
-            raise DesignError("Fewer than two copies is not a circle.")
+            raise DesignError(
+                "A circle needs at least two copies.",
+                code="gen.needsTwoCopies",
+            )
         radius = _positive(radius_mm, "radius_mm")
         start = _finite(start_deg, "start_deg")
         end = _finite(end_deg, "end_deg")
         if abs(end - start) < 1:
-            raise DesignError("The arc has to span more than one degree.")
+            raise DesignError(
+                "The arc has to span more than one degree.",
+                code="gen.arcTooShort",
+            )
 
         command = f"radial {count} {radius:.4f}mm {start}deg {end}deg"
         if not rotate:
@@ -275,7 +287,10 @@ class Generators:
         """
         count = self._count(corners, "corners")
         if count < 3:
-            raise DesignError("A polygon needs at least three corners.")
+            raise DesignError(
+                "A polygon needs at least three corners.",
+                code="gen.needsThreeCorners",
+            )
         radius = _positive(radius_mm, "radius_mm")
         cx = _finite(cx_mm, "cx_mm")
         cy = _finite(cy_mm, "cy_mm")
@@ -287,7 +302,10 @@ class Generators:
         if inner_radius_mm is not None:
             inner = _positive(inner_radius_mm, "inner_radius_mm")
             if inner >= radius:
-                raise DesignError("The inner radius has to be smaller than the radius.")
+                raise DesignError(
+                    "The inner radius has to be smaller than the radius.",
+                    code="gen.innerRadius",
+                )
             command += f" --radius_inner {inner:.4f}mm --alternate_seq 1"
 
         with self.elements.undoscope("Polygon"):
@@ -339,7 +357,10 @@ class Generators:
         geometry = node.as_geometry()
         bounds = node.bounds
         if not bounds:
-            raise DesignError("The text yielded no shape.", code="gen.noShape")
+            raise DesignError(
+                "This font cannot draw this text. Choose another font or another text.",
+                code="gen.noShape",
+            )
         _bend_in_place(geometry, bounds, cx, cy, radius * UNITS_PER_MM, inside)
 
         with self.elements.undoscope("Arc text"):
@@ -421,10 +442,15 @@ class Generators:
 
         if len(pages) > 1 and not (spread and self.sheets):
             raise DesignError(
-                f"This box does not fit on one sheet of {bed_width:.0f} x "
-                f"{bed_height:.0f} mm; {len(pages)} are needed. Switch 'spread over "
-                "sheets' on, or choose smaller sizes.",
+                f"This box needs {len(pages)} sheets of {bed_width:.0f} × "
+                f"{bed_height:.0f} mm. Let it spread over sheets, or choose smaller "
+                "sizes.",
                 code="gen.boxTooBig",
+                values={
+                    "width": round(bed_width),
+                    "height": round(bed_height),
+                    "sheets": len(pages),
+                },
             )
 
         started_on = self.sheets.state()["active"] if self.sheets else None
@@ -576,7 +602,11 @@ class Generators:
             "focus": self._preview_focus,
         }.get(str(what))
         if maker is None:
-            raise DesignError(f"No preview can be made of '{what}'.")
+            raise DesignError(
+                f"There is no generator called '{what}'.",
+                code="gen.unknownKind",
+                values={"what": what},
+            )
 
         result = maker(body or {})
         sheet_width, sheet_height = self._surface()
@@ -596,11 +626,17 @@ class Generators:
         columns = self._count(body.get("columns"), "columns")
         rows = self._count(body.get("rows"), "rows")
         if columns * rows <= 1:
-            raise DesignError("A grid of one cell is not a grid.")
+            raise DesignError(
+                "One row of one column repeats nothing. Fill in more rows or columns.",
+                code="gen.gridTooSmall",
+            )
         gap_x = _finite(body.get("gap_x_mm", 5.0), "gap_x_mm")
         gap_y = _finite(body.get("gap_y_mm", 5.0), "gap_y_mm")
         if gap_x < 0 or gap_y < 0:
-            raise DesignError("A negative gap makes the shapes overlap.")
+            raise DesignError(
+                "With a gap below zero the shapes overlap. Use zero or more.",
+                code="gen.badGap",
+            )
 
         shape, box, (left, top, width, height) = self._selection_outline(
             body.get("ids")
@@ -612,8 +648,12 @@ class Generators:
         parts, notes = [], []
         if columns * rows > self.PREVIEW_LIMIT:
             notes.append(
-                f"{columns * rows} copies is more than the preview draws; "
-                f"the first {self.PREVIEW_LIMIT} are below."
+                note(
+                    "gen.previewLimit",
+                    "{total} copies are too many to show here. You see the first {shown}.",
+                    total=columns * rows,
+                    shown=self.PREVIEW_LIMIT,
+                )
             )
         for row in range(rows):
             for column in range(columns):
@@ -630,14 +670,20 @@ class Generators:
         return {"shapes": [shape], "boxes": [box], "parts": parts, "notes": notes}
 
     def _preview_radial(self, body: dict) -> dict:
-        count = self._count(body.get("repeats"), "herhalingen")
+        count = self._count(body.get("repeats"), "repeats")
         if count < 2:
-            raise DesignError("Fewer than two copies is not a circle.")
+            raise DesignError(
+                "A circle needs at least two copies.",
+                code="gen.needsTwoCopies",
+            )
         radius = _positive(body.get("radius_mm"), "radius_mm")
         start = _finite(body.get("start_deg", 0.0), "start_deg")
         end = _finite(body.get("end_deg", 360.0), "end_deg")
         if abs(end - start) < 1:
-            raise DesignError("The arc has to span more than one degree.")
+            raise DesignError(
+                "The arc has to span more than one degree.",
+                code="gen.arcTooShort",
+            )
         rotate = body.get("rotate", True) is not False
 
         shape, box, (left, top, width, height) = self._selection_outline(
@@ -722,11 +768,17 @@ class Generators:
         if len(pages) > 1:
             spread = body.get("spread", True) is not False
             notes.append(
-                f"Does not fit on one sheet; {len(pages)} are needed. "
-                + (
-                    "The first one is below."
-                    if spread and self.sheets
-                    else "Switch 'spread over sheets' on, or choose smaller sizes."
+                note(
+                    "gen.moreSheets",
+                    "This does not fit on one sheet: {sheets} are needed. You see the first one.",
+                    sheets=len(pages),
+                )
+                if spread and self.sheets
+                else note(
+                    "gen.needsMoreSheets",
+                    "This does not fit on one sheet: {sheets} are needed. Let it use more sheets, "
+                    "or choose smaller sizes.",
+                    sheets=len(pages),
                 )
             )
         return {
@@ -869,14 +921,20 @@ class Generators:
         size = _positive(body.get("font_size_mm", 10.0), "font_size_mm")
         text = str(body.get("text") or "").strip()
         if not text:
-            raise DesignError("Text cannot be empty.", code="draw.emptyText")
+            raise DesignError(
+                "There is no text yet. Type something first.",
+                code="draw.emptyText",
+            )
 
         geometry = self._text_geometry(
             text, size * UNITS_PER_MM, body.get("font"), body.get("spacing")
         )
         bounds = geometry.bbox()
         if bounds is None:
-            raise DesignError("The text yielded no shape.", code="gen.noShape")
+            raise DesignError(
+                "This font cannot draw this text. Choose another font or another text.",
+                code="gen.noShape",
+            )
         _bend_in_place(
             geometry, bounds, cx, cy, radius * UNITS_PER_MM,
             bool(body.get("inside")),
@@ -899,11 +957,18 @@ class Generators:
             # The same sentence and the same code as its twin in drawing.py:514: one
             # refusal for one situation, so the reader gets the same words wherever the
             # missing font engine is met. A leftover from the language round.
-            raise DesignError("No font support available.", code="draw.noFonts")
+            raise DesignError(
+                "OpenKerf cannot draw text on this computer: the support for fonts is "
+                "missing.",
+                code="draw.noFonts",
+            )
         registry.context.setting(str, "last_font", "")
         name, path = registry.retrieve_font(font or None)
         if not name:
-            raise DesignError("There is not one usable font on this computer.", code="gen.noFont")
+            raise DesignError(
+                "There is no usable font on this computer. Add one in the font list.",
+                code="gen.noFont",
+            )
         rendered = FontPath(False)
         try:
             registry.cached_fontclass(path).render(
@@ -915,7 +980,11 @@ class Generators:
                 align="start",
             )
         except Exception as e:
-            raise DesignError(f"This font cannot be drawn: {e}") from e
+            raise DesignError(
+                "This font cannot be drawn. Choose another one.",
+                code="gen.fontFailed",
+                technical=str(e),
+            ) from e
         return rendered.geometry
 
     def _selection_outline(self, ids):
@@ -930,11 +999,17 @@ class Generators:
 
         nodes = self._chosen(ids)
         if not nodes:
-            raise DesignError("Choose what should be repeated first.", code="gen.needsSelection")
+            raise DesignError(
+                "Select what has to be repeated first.",
+                code="gen.needsSelection",
+            )
 
         bounds = Node.union_bounds(nodes)
         if not bounds:
-            raise DesignError("The selection has no size.")
+            raise DesignError(
+                "The selected shapes have no size. Select another shape.",
+                code="gen.selectionNoSize",
+            )
         x0, y0, x1, y1 = bounds
 
         from meerk40t.core.geomstr import Geomstr
@@ -1012,8 +1087,9 @@ class Generators:
 
         if pattern not in PATTERN_LABELS:
             raise DesignError(
-                f"Unknown pattern: {pattern}. Choose from "
-                f"{', '.join(PATTERN_LABELS)}."
+                f"Unknown pattern: {pattern}. Choose from {', '.join(PATTERN_LABELS)}.",
+                code="gen.unknownPattern",
+                values={"pattern": pattern, "known": ', '.join(PATTERN_LABELS)},
             )
         slit = _positive(slit_mm, "slit_mm")
         gap = _positive(gap_mm, "gap_mm")
@@ -1030,24 +1106,30 @@ class Generators:
 
         if slit >= width:
             raise DesignError(
-                f"A slit of {slit:.4g} mm is as long as the {width:.4g} mm area is wide: "
-                "that cuts the piece in two instead of bending it. Shorten the slit."
+                f"A slit of {slit:.4g} mm cuts an area of {width:.4g} mm wide in two. "
+                "Make the slit shorter.",
+                code="gen.slitTooLong",
+                values={"slit": slit, "width": width},
             )
         crest = row * self.WAVE_CREST if pattern == "wavy" else 0.0
         usable = height - 2 * crest
         rows = int(usable // row) if usable > 0 else 0
         if rows < 2:
             raise DesignError(
-                f"This area is {height:.4g} mm high; at {row:.4g} mm between rows that is "
-                "not two rows of slits. Make the area taller or the rows closer together."
+                f"Two rows of slits do not fit in {height:.4g} mm with {row:.4g} mm "
+                "between the rows. Make the area taller or the rows closer.",
+                code="gen.hingeTooLow",
+                values={"height": height, "row": row},
             )
 
         pitch = slit + gap
         columns = int(math.ceil(width / pitch)) + 1
         if rows * columns > self.MAX_SLITS:
             raise DesignError(
-                f"This comes to about {rows * columns} slits; above {self.MAX_SLITS} the "
-                "cut plan takes longer than the burn. Choose a bigger gap or fewer rows."
+                f"This would be about {rows * columns} slits, and {self.MAX_SLITS} is "
+                "the most. Use a bigger gap, longer slits or fewer rows.",
+                code="gen.tooManySlits",
+                values={"slits": rows * columns, "max": self.MAX_SLITS},
             )
         top = y0 + crest + (usable - (rows - 1) * row) / 2
 
@@ -1100,27 +1182,42 @@ class Generators:
             kept.append_segment(*clipped.segments[index])
         if kept.index == 0:
             raise DesignError(
-                "Nothing is left of this field inside the area.", code="gen.hingeEmpty"
+                "No slit fits inside this area. Make the area bigger or the slits "
+                "shorter.",
+                code="gen.hingeEmpty",
             )
 
         notes = []
         if gap <= 0.4:
             notes.append(
-                f"The bridges between the slits are {gap:.4g} mm wide, and a CO2 cut is "
-                "0.1 to 0.3 mm wide itself: they burn away and the field falls apart."
+                note(
+                    "gen.hingeWeak",
+                    "Only {gap} mm stays between two slits, and a cut already takes {least} to "
+                    "{most} mm. It burns away and the hinge falls apart.",
+                    gap=round(gap, 3),
+                    least=0.1,
+                    most=0.3,
+                )
             )
         if dropped:
             notes.append(
-                f"{dropped} slit remnants shorter than {self.MIN_SLIT_MM:.4g} mm at the "
-                "edge were left out; that short, a cut frees nothing."
+                note(
+                    "gen.hingeShort",
+                    "Pieces of slit shorter than {min} mm at the edge are left out: {total}.",
+                    min=self.MIN_SLIT_MM,
+                    total=dropped,
+                )
             )
         if trimmed:
             # Said out loud because the count is the thing a reader checks, and on a round
             # shape it is well below what the width and the pitch would predict. Without
             # this line that difference reads as slits gone missing.
             notes.append(
-                f"{trimmed} slits fell outside the outline of the shape and were left "
-                "out; the field follows the shape, not the box around it."
+                note(
+                    "gen.hingeOutside",
+                    "Slits outside the outline of the shape are left out: {total}.",
+                    total=trimmed,
+                )
             )
         return kept, {
             "pattern": pattern,
@@ -1155,12 +1252,15 @@ class Generators:
             # Its own code and not `gen.needsSelection`: that one translates as "choose what
             # should be repeated first", and nothing is being repeated here.
             raise DesignError(
-                "Choose the shape whose area the slits have to fill first.",
+                "Select the shape that has to be filled with slits first.",
                 code="gen.hingeNeedsSelection",
             )
         bounds = Node.union_bounds(nodes)
         if not bounds:
-            raise DesignError("The selection has no size.")
+            raise DesignError(
+                "The selected shapes have no size. Select another shape.",
+                code="gen.selectionNoSize",
+            )
         x0, y0, x1, y1 = (value / UNITS_PER_MM for value in bounds)
 
         outlines = []
@@ -1176,7 +1276,10 @@ class Generators:
     def _plan_barcode(self, text, kind, x_mm, y_mm, width_mm, height_mm):
         content = str(text or "").strip()
         if not content:
-            raise DesignError("A barcode without content does not exist.")
+            raise DesignError(
+                "Fill in what the barcode has to say.",
+                code="gen.emptyBarcode",
+            )
         width = _positive(width_mm, "width_mm")
         height = _positive(height_mm, "height_mm")
         x0 = _finite(x_mm, "x_mm")
@@ -1186,22 +1289,32 @@ class Generators:
             import barcode as barcodes
         except ImportError as e:  # pragma: no cover - only on a bare installation
             raise DesignError(
-                "Barcodes need the python-barcode package.", code="gen.noBarcodeLib"
+                "This computer misses the software for barcodes (python-barcode). "
+                "Install it, then start OpenKerf again.",
+                code="gen.noBarcodeLib",
             ) from e
 
         if kind not in barcodes.PROVIDED_BARCODES:
             raise DesignError(
-                f"Unknown type: {kind}. Choose from {', '.join(barcodes.PROVIDED_BARCODES)}."
+                f"Unknown kind of barcode: {kind}. Choose from "
+                f"{', '.join(barcodes.PROVIDED_BARCODES)}.",
+                code="gen.unknownBarcode",
+                values={"kind": kind, "known": ', '.join(barcodes.PROVIDED_BARCODES)},
             )
         try:
             bits = "".join(barcodes.get_barcode_class(kind)(content).build())
         except Exception as e:
             # EAN and friends make demands about length and check digit; that message is
             # more useful to the user than a 500.
-            raise DesignError(f"'{content}' does not fit in a {kind}: {e}",
-                code="gen.badBarcode",) from e
+            raise DesignError(
+                f"“{content}” does not fit this kind of barcode. Check the characters "
+                "and the length.",
+                code="gen.badBarcode",
+                values={"text": content},
+                technical=str(e),
+            ) from e
         if "1" not in bits:
-            raise DesignError("The encoding yielded no bars.")
+            raise fault("The barcode encoding yielded no bars.")
 
         step = width / len(bits)
         bars, index = [], 0
@@ -1223,13 +1336,22 @@ class Generators:
     def _plan_qrcode(self, text, x_mm, y_mm, size_mm, border):
         content = str(text or "").strip()
         if not content:
-            raise DesignError("A QR code without content does not exist.")
+            raise DesignError(
+                "Fill in what the QR code has to say.",
+                code="gen.emptyQr",
+            )
         if len(content) > 1000:
-            raise DesignError("This text is too long for a readable QR code.", code="gen.qrTooLong")
+            raise DesignError(
+                "This text is too long for a readable QR code. Make it shorter.",
+                code="gen.qrTooLong",
+            )
         size = _positive(size_mm, "size_mm")
         quiet = int(_finite(border, "border"))
         if not 0 <= quiet <= 8:
-            raise DesignError("The quiet zone has to be between 0 and 8 modules.")
+            raise DesignError(
+                "The quiet zone has to be between 0 and 8 modules.",
+                code="gen.quietZone",
+            )
 
         squares, modules = qr_squares(
             content, _finite(x_mm, "x_mm"), _finite(y_mm, "y_mm"), size, quiet
@@ -1248,24 +1370,32 @@ class Generators:
         kerf = _finite(kerf_mm, "kerf_mm")
         gap = _finite(gap_mm, "gap_mm")
         if not 0 <= kerf <= 2:
-            raise DesignError("A kerf outside 0–2 mm is not right.")
+            raise DesignError(
+                "The kerf has to be between 0 and 2 mm.",
+                code="gen.kerfRange",
+            )
         if gap < 0:
-            raise DesignError("The gap between the panels cannot be negative.")
+            raise DesignError(
+                "The gap between the panels cannot be below zero.",
+                code="gen.badPanelGap",
+            )
         if thickness * 3 >= min(width, depth, height):
             raise DesignError(
-                "The material is too thick for these outside sizes; the walls would "
-                "touch each other.",
+                "The material is too thick for these outside sizes: the walls would "
+                "touch. Make the box bigger.",
                 code="gen.tooThick",
             )
         if finger < thickness:
             raise DesignError(
-                "A finger narrower than the material is thick snaps off. "
-                f"Choose at least {thickness} mm.",
+                "A finger narrower than the thickness of the material snaps off. Make "
+                f"it at least {thickness:g} mm.",
                 code="gen.fingerTooNarrow",
+                values={"min": thickness},
             )
         if finger * 3 > min(width, depth, height):
             raise DesignError(
-                "The finger is too wide: three of them do not fit on an edge.",
+                "The fingers are too wide: three of them have to fit on every edge. "
+                "Make them narrower.",
                 code="gen.fingerTooWide",
             )
 
@@ -1283,9 +1413,10 @@ class Generators:
         )
         if widest > bed_width:
             raise DesignError(
-                f"The widest panel is {widest:.0f} mm and does not fit on a sheet of "
-                f"{bed_width:.0f} mm. Choose smaller outside sizes.",
+                f"The widest panel is {widest:.0f} mm, and the sheet is {bed_width:.0f} "
+                "mm wide. Choose smaller outside sizes.",
                 code="gen.panelTooWide",
+                values={"panel": round(widest), "width": round(bed_width)},
             )
 
         # Work out where everything goes first, only then draw. Otherwise half a box is
@@ -1303,7 +1434,10 @@ class Generators:
         """
         count = self._count(corners, "corners")
         if count < 3:
-            raise DesignError("A polygon needs at least three corners.")
+            raise DesignError(
+                "A polygon needs at least three corners.",
+                code="gen.needsThreeCorners",
+            )
         radius = _positive(radius_mm, "radius_mm")
         cx = _finite(cx_mm, "cx_mm")
         cy = _finite(cy_mm, "cy_mm")
@@ -1312,7 +1446,10 @@ class Generators:
         if inner_radius_mm is not None:
             inner = _positive(inner_radius_mm, "inner_radius_mm")
             if inner >= radius:
-                raise DesignError("The inner radius has to be smaller than the radius.")
+                raise DesignError(
+                    "The inner radius has to be smaller than the radius.",
+                    code="gen.innerRadius",
+                )
 
         # `corners` counts the corner points, not the star's points: a five-pointed star
         # has five, alternating outside and inside on steps of 360°/5
@@ -1429,9 +1566,17 @@ class Generators:
         try:
             count = int(value)
         except (TypeError, ValueError) as e:
-            raise DesignError(f"The number of {what} has to be a whole number.") from e
+            raise DesignError(
+                f"“{field_label(what)}” has to be a whole number.",
+                code="gen.countNotWhole",
+                values={"field": what},
+            ) from e
         if not 1 <= count <= 500:
-            raise DesignError(f"The number of {what} has to be between 1 and 500.")
+            raise DesignError(
+                f"“{field_label(what)}” has to be between 1 and 500.",
+                code="gen.countRange",
+                values={"field": what},
+            )
         return count
 
     def _chosen(self, ids) -> list:
@@ -1440,7 +1585,10 @@ class Generators:
         nodes = find_nodes(self.elements, ids)
         for element_id, node in zip(ids, nodes):
             if node is None:
-                raise DesignError(f"Element {element_id} does not exist (any more).")
+                raise DesignError(
+                    "That shape is no longer there. Select the shapes again.",
+                    code="edit.staleElement",
+                )
         return nodes
 
     def _selection(self, ids):
@@ -1450,7 +1598,10 @@ class Generators:
         def scope():
             nodes = self._chosen(ids)
             if not nodes:
-                raise DesignError("Choose what should be repeated first.", code="gen.needsSelection")
+                raise DesignError(
+                    "Select what has to be repeated first.",
+                    code="gen.needsSelection",
+                )
             self.elements.set_emphasis(nodes)
             yield nodes
 
@@ -1574,7 +1725,10 @@ def _as_d(groups) -> tuple[str, tuple[float, float, float, float]]:
         xs += [x for x, _ in points]
         ys += [y for _, y in points]
     if not parts:
-        raise DesignError("No shape comes out of this.")
+        raise DesignError(
+            "These values give no shape. Try others.",
+            code="gen.nothingDrawn",
+        )
     return " ".join(parts), (min(xs), min(ys), max(xs), max(ys))
 
 
@@ -1618,8 +1772,8 @@ def _bend_in_place(geometry, bounds, cx, cy, scale, inside):
     x0, _, x1, y1 = bounds
     if x1 - x0 >= 2 * math.pi * scale * 0.98:
         raise DesignError(
-            "This text is too long for this radius; it would run over itself. "
-            "Choose a larger radius or a smaller letter.",
+            "This text runs over itself at this radius. Use a bigger radius or smaller "
+            "letters.",
             code="gen.arcTooLong",
         )
     middle = (x0 + x1) / 2

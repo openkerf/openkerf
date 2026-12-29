@@ -194,7 +194,7 @@ test('the bed menu counts what lies on top of what, and removing says how many w
 	// Asked again, it says so instead of offering to remove nothing.
 	await openIt();
 	const second = await dialogText();
-	assert.match(second ?? '', /No two shapes in this design lie on top of each other/);
+	assert.match(second ?? '', /No shapes lie on top of each other/);
 	assert.equal(
 		await page.getByRole('button', { name: /^Remove/ }).count(),
 		0,

@@ -94,6 +94,18 @@ export function unnamed(layer: { type?: string | null; label: string }): boolean
 	return !!layer.type && UNNAMED[layer.type] === layer.label;
 }
 
+/** The layers a test grid brings along, by the name the server stores (`testgrid.py`). */
+const GRID_LAYERS = {
+	'Board labels': 'layer.grid.labels',
+	'Board code': 'layer.grid.code',
+	'Test board cut-out': 'layer.grid.cutout'
+} as const;
+
+/** Is this one of the layers a test grid brings along beside its squares? */
+export function isGridLayer(layer: { label: string }): boolean {
+	return Object.hasOwn(GRID_LAYERS, layer.label);
+}
+
 /**
  * The name of a layer, wherever a layer is named.
  *
@@ -103,6 +115,7 @@ export function unnamed(layer: { type?: string | null; label: string }): boolean
  * "Cut" as a name cannot be told from somebody who typed nothing, and reads "Snijden".
  */
 export function layerLabel(layer: { type?: string | null; label: string }): string {
+	if (isGridLayer(layer)) return t(GRID_LAYERS[layer.label as keyof typeof GRID_LAYERS]);
 	return unnamed(layer) ? t(kindKey(layer.type!)) : layer.label;
 }
 

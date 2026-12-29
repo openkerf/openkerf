@@ -15,8 +15,10 @@ import math
 from dataclasses import dataclass
 from typing import NamedTuple
 
+from .refusals import Refusal
 
-class TilingError(Exception):
+
+class TilingError(Refusal):
     """What the user has to know before any material goes in."""
 
 
@@ -75,21 +77,23 @@ def _axis(
     if bed >= plate:
         # The board fits. The margin is there to keep marks off the bed edge, and with one
         # window there is no seam and therefore no mark — measuring with `bed - 2·margin`
-        # declared a sheet of exactly the bed size 'too big', which on Jelle's 5030 is the
+        # declared a sheet of exactly the bed size 'too big', which on the owner's 5030 is the
         # default size.
         return [(0.0, plate)]
 
     usable = bed - 2 * settings.margin_mm
     if usable <= 0:
         raise TilingError(
-            "The bed is smaller than twice the margin, so nothing is left "
-            "to burn in. Set the margin lower."
+            "The margin leaves no room on the bed. Make the margin smaller.",
+            code="tiles.marginTooBig",
         )
     if usable <= settings.overlap_mm:
         raise TilingError(
-            f"The usable bed is {usable:.0f} mm and the overlap {settings.overlap_mm:.0f} mm. "
-            "Two tiles would then overlap completely. Set the overlap "
-            "lower or the margin smaller."
+            f"The overlap of {settings.overlap_mm:.0f} mm covers a whole tile: "
+            f"{usable:.0f} mm of the bed can be used. Make the overlap or the margin "
+            "smaller.",
+            code="tiles.overlapTooBig",
+            values={"usable": round(usable), "overlap": round(settings.overlap_mm)},
         )
     count = math.ceil((plate - settings.overlap_mm) / (usable - settings.overlap_mm))
     step = (plate - usable) / (count - 1)
@@ -119,10 +123,9 @@ def tile_layout(
         # then puts the row boundary's and the column boundary's marks on the same point, so
         # that one circle is burned twice.
         raise TilingError(
-            "This plate is larger than the bed in both directions. Dividing in two "
-            "directions is not possible yet: every seam would then have its own marks "
-            "and its own order. Cut the plate to bed height first, or take "
-            "a narrower plate."
+            "This sheet is bigger than the bed in both directions, and tiles go only "
+            "one way. Cut it to the height of the bed first.",
+            code="tiles.twoDirections",
         )
 
     x_splits = _splits([c[0] for c in columns], [c[1] for c in columns], plate_w_mm)
@@ -271,9 +274,9 @@ def marker_spots(
 
     if len(vrij) < 2:
         raise TilingError(
-            "There is no room in the overlap strip for two alignment marks that lie "
-            "clear of the work. Make the overlap larger, or move a shape "
-            "away from the seam."
+            "There is no room for two marks in the overlap. Make the overlap bigger, "
+            "or move a shape away from it.",
+            code="tiles.noRoom",
         )
 
     along_y = zone.height >= zone.width
@@ -311,14 +314,19 @@ def alignment(
     board = complex(p2.x_mm - p1.x_mm, p2.y_mm - p1.y_mm)
     measured = complex(m2.x_mm - m1.x_mm, m2.y_mm - m1.y_mm)
     if abs(board) < 1e-6 or abs(measured) < 1e-6:
-        raise TilingError("The two tapped points lie on top of each other.")
+        raise TilingError(
+            "Both marks were taken at one spot. Move the head to the other mark and "
+            "take it again.",
+            code="tiles.samePoint",
+        )
 
     off_by = abs(measured) - abs(board)
     if abs(off_by) > tolerance_mm:
         raise TilingError(
-            f"These two points lie {abs(off_by):.1f} mm "
-            f"{'further' if off_by > 0 else 'closer'} "
-            "apart than the marks I burned. Did you tap the right mark?"
+            f"The distance between the two marks differs {abs(off_by):.1f} mm from what "
+            "was burned. Check that these are the right marks, and take them again.",
+            code="tiles.distance",
+            values={"off_by": round(abs(off_by), 1)},
         )
 
     angle = math.atan2(measured.imag, measured.real) - math.atan2(board.imag, board.real)
@@ -326,9 +334,10 @@ def alignment(
     degrees = math.degrees(angle)
     if abs(degrees) > max_angle_deg:
         raise TilingError(
-            f"The plate would lie {abs(degrees):.1f}° askew. That is more than a "
-            "plate *can* lie askew without you seeing it — the wrong mark was "
-            "probably tapped. Lay it straight and tap again."
+            f"The sheet would lie {abs(degrees):.1f}° askew, so probably the wrong mark "
+            "was taken. Lay the sheet straight and take the marks again.",
+            code="tiles.askew",
+            values={"angle": round(abs(degrees), 1)},
         )
 
     turned = complex(p1.x_mm, p1.y_mm) * complex(math.cos(angle), math.sin(angle))

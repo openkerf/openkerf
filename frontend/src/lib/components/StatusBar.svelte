@@ -254,7 +254,7 @@
 				class:ghost={hangt}
 				disabled={control.needsToken || control.busy === 'connect' || control.busy === 'disconnect'}
 				title={control.needsToken
-					? t('status.needsToken')
+					? t('reason.needsToken')
 					: hangt
 						? t('status.disconnect.title')
 						: t('status.connect.title')}

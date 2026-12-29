@@ -180,7 +180,7 @@
 						run: () => imageInput?.click()
 					},
 					{ id: 'generators', label: t('rail.generators.short'), explain: t('rail.generators'), off: launchOff, run: () => onOpenGenerators?.() },
-					{ id: 'clipart', label: t('rail.clipart.short'), explain: t('rail.clipart'), off: launchOff, run: () => onOpenClipart?.() },
+					{ id: 'clipart', label: t('clipart.title'), explain: t('rail.clipart'), off: launchOff, run: () => onOpenClipart?.() },
 					// Series has to be here as well, and not only in the wide rail: on a
 					// tablet the canvas menu is the only other door to it, and there is no
 					// long press on the canvas — so without this row the window has no door
@@ -259,7 +259,8 @@
 				class:on={more !== null}
 				aria-expanded={more !== null}
 				aria-haspopup="menu"
-				title={t('rail.more')}
+				aria-label={t('rail.more.aria')}
+				title={t('rail.more.aria')}
 				onclick={(e) => openMore(e.currentTarget as HTMLElement)}
 			>
 				<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor" /><circle cx="12" cy="12" r="1.6" fill="currentColor" /><circle cx="19" cy="12" r="1.6" fill="currentColor" /></svg>

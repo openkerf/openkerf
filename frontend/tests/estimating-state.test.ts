@@ -100,7 +100,7 @@ async function whileEstimating() {
 		await post('/api/design/elements', { type: 'rect', x_mm: 15, y_mm: 15, width_mm: 120, height_mm: 80 });
 		const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light' });
 		await page.goto(BASE, { waitUntil: 'domcontentloaded' });
-		await page.click('.panel .tab:has-text("Job")');
+		await page.click('.panel .tab:has-text("Burn")');
 		// The estimate is the engine building the whole cut plan; before it lands there is
 		// no number on the button to watch.
 		await page.waitForSelector('.pf-start-time', { timeout: 30000 });
@@ -254,7 +254,7 @@ test('the first estimate of a fresh design is announced as well', async (t) => {
 			busy.some((r) => !/\d:\d\d/.test(r.text)),
 			`the first estimate was already on the button before it was watched: ${JSON.stringify(rows)}`
 		);
-		const spoken = busy.filter((r) => r.text.includes('A new estimated time is being worked out.'));
+		const spoken = busy.filter((r) => r.text.includes('Calculating the time…'));
 		assert.equal(
 			spoken.length,
 			busy.length,

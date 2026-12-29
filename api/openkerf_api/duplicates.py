@@ -157,8 +157,9 @@ class Duplicates:
         stayed = [node_id for node_id in ids if node_id in left]
         if stayed:
             raise DesignError(
-                f"{len(stayed)} of the {len(ids)} duplicates would not go away. "
-                "Nothing was removed twice; look at the design and try again.",
+                f"{len(stayed)} of the {len(ids)} duplicates could not be removed. Look "
+                "at the design and try again.",
                 code="duplicates.stuck",
+                values={"n": len(stayed), "total": len(ids)},
             )
         return {**found, "removed": len(ids), "removed_ids": ids}

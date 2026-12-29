@@ -309,7 +309,7 @@ test('a slow list says that it is on its way, and one that fails offers to try a
 		await go(page);
 		await page.keyboard.press('ControlOrMeta+o');
 		const window = page.locator('[role="dialog"]');
-		await window.getByText('Reading your projects…').waitFor({ timeout: 2000 });
+		await window.getByText('Loading your projects…').waitFor({ timeout: 2000 });
 		answer();
 		await window.getByRole('alert').waitFor({ timeout: 3000 });
 		assert.match(await window.getByRole('alert').innerText(), /projects cannot be read/);

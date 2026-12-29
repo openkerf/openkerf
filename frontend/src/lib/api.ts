@@ -1,3 +1,4 @@
+import { sheetLabel } from './sheet-name.ts';
 import { number, t, type MessageKey } from './i18n/core.ts';
 /** Types mirroring the openkerf-api snapshot (api/openkerf_api/status.py). */
 
@@ -45,12 +46,14 @@ export type Job = {
  * How the last job on a line that carries jobs (a Ruida, phase 5) ended, when it ended
  * without a "done". The engine's spooler drops a job once it is through, whichever way,
  * so for every other laser this is `null`. `detail` is the line's own sentence, in
- * English: it says what happened on that attempt, not a constant of ours.
+ * English; `code` with `values` is the same in the reader's language, where it has one.
  */
 export type JobEnded = {
 	name: string | null;
 	phase: 'stopped' | 'failed';
 	detail: string | null;
+	code?: string | null;
+	values?: Record<string, unknown> | null;
 	/** `time.time()` on the server, seconds; what tells one ending from the next. */
 	finished: number | null;
 };
@@ -397,6 +400,17 @@ export function isStalled(job: Job | null): boolean {
 }
 
 /**
+ * Must the head stay where it is?
+ *
+ * While a job burns, and just as much while it is paused: it goes on where the head
+ * stopped. A Ruida that the panel paused reports it without a job of ours in the queue,
+ * so its own word counts too. The API refuses the same (`busy.a_job_is_running`).
+ */
+export function headIsHeld(device: Device | null, job: Job | null): boolean {
+	return Boolean(job?.running) || isStalled(job) || device?.laser_status === 'paused';
+}
+
+/**
  * Is this job's progress a clock against an estimate rather than a measurement?
  *
  * The one question every surface asks before it shows a Ruida's percentage: the bar
@@ -487,7 +501,7 @@ export function jobLabel(job: Job | null): string {
 	if (anonymous) return t('job.label.operations', { n: Number(anonymous[1]) });
 	const movement = tupleLabel(raw);
 	if (movement) return movement;
-	return raw || t('job.label.unnamed');
+	return raw ? sheetLabel(raw) : t('job.label.unnamed');
 }
 
 /**

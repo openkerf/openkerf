@@ -21,11 +21,13 @@
 	import Why from '$components/Why.svelte';
 	import ControllerSettings from '$components/ControllerSettings.svelte';
 	import { t, type MessageKey } from '$lib/i18n/index.svelte';
+	import { apiError } from '$lib/i18n/core.ts';
 	import { createStore } from '$lib/setup.svelte';
 	import {
 		LASER_KINDS,
 		laserKindLabel,
 		laserKindOfMachine,
+		needsAddress,
 		type LaserKind,
 		type SettingField
 	} from '$lib/machines.svelte';
@@ -88,7 +90,12 @@
 		}
 	}
 
-	onMount(reload);
+	onMount(() => {
+		reload();
+		store.loadMachines();
+	});
+	let machine = $derived(store.machines.find((m) => m.path === machinePath) ?? null);
+	let ruida = $derived(/ruida$/i.test(machine?.provider ?? ''));
 
 	/**
 	 * The engine registers bedwidth as a Length and hands back a string with a unit.
@@ -192,7 +199,7 @@
 		if (Object.keys(values).length) {
 			if (!(await store.updateSettings(machinePath, values))) return;
 		}
-		await saveProfile();
+		if (!(await saveProfile())) return;
 		// `/setup/ready` never existed. The layout registers `/setup/done` as the fifth
 		// step, so finishing the wizard landed on SvelteKit's 404 — and with it on
 		// nothing: no first-cut route, no sheet question, and no offer of settings for
@@ -267,8 +274,9 @@
 		laserKind = laserKindOfMachine(store.catalog, { info, provider: device?.provider ?? null });
 	}
 
-	async function saveProfile() {
-		if (profileId === null) return;
+	/** False when it was refused; the page then says so and stays where it is. */
+	async function saveProfile(): Promise<boolean> {
+		if (profileId === null) return true;
 		const token = localStorage.getItem('openkerf.token') ?? '';
 		const fields: Record<string, unknown> = {
 			has_z: hasZ,
@@ -284,14 +292,22 @@
 		// another screen, and that is the one thing an offer must not do.
 		if (wattUnknown) fields.starter_state = 'power_unknown';
 		else if (starterState === 'power_unknown') fields.starter_state = '';
-		await fetch(`/api/library/machines/${profileId}`, {
-			method: 'PATCH',
-			headers: {
-				'Content-Type': 'application/json',
-				...(token ? { Authorization: `Bearer ${token}` } : {})
-			},
-			body: JSON.stringify(fields)
-		});
+		store.error = null;
+		try {
+			const response = await fetch(`/api/library/machines/${profileId}`, {
+				method: 'PATCH',
+				headers: {
+					'Content-Type': 'application/json',
+					...(token ? { Authorization: `Bearer ${token}` } : {})
+				},
+				body: JSON.stringify(fields)
+			});
+			if (response.ok) return true;
+			store.error = apiError(response, (await response.json().catch(() => null))?.detail);
+		} catch (e) {
+			store.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+		}
+		return false;
 	}
 </script>
 
@@ -423,7 +439,7 @@
 				{#if wattUnknown}
 					<p class="help">{t('setup.laser.wattUnknown.then')}</p>
 				{:else}
-					<Why>{t('setup.laser.watt.why')}</Why>
+					<Why label={t('setup.laser.watt.where')}>{t('setup.laser.watt.why')}</Why>
 				{/if}
 				<NumberField
 					label={t('setup.laser.lens')}
@@ -451,10 +467,14 @@
 		</fieldset>
 
 		{#if otherFields.length}
+			{#if needsAddress(machine, values.address)}
+				<!-- The one field without which a Ruida never answers sits in this fold. -->
+				<div class="address"><Notice tone="warn">{t('setup.address.here')}</Notice></div>
+			{/if}
 			<details class="fold rest" bind:open={restOpen}>
 				<summary>
 					{t('setup.more')}
-					<span class="help">{t('setup.more.what')}</span>
+					<span class="help">{t(ruida ? 'setup.more.whatRuida' : 'setup.more.what')}</span>
 				</summary>
 				<div class="restbody">
 					<p class="help warn">{t('setup.more.warning')}</p>
@@ -491,6 +511,7 @@
 </section>
 
 <style>
+	.address { margin-top: var(--space-4); }
 	.connection {
 		margin-bottom: var(--space-4);
 	}

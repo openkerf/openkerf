@@ -808,7 +808,7 @@ await scene('14-library.png', '/?tab=design', {}, async (page) => {
  * A setting with its back story open: where the numbers came from, on which
  * machine, and the photograph of the square they were read off. That is the half
  * of the library that makes it more than a table of numbers, so it is worth its
- * own picture. It lives behind the row's ⋮ menu, under "Provenance and evidence".
+ * own picture. It lives behind the row's ⋮ menu, under "Source and photo".
  */
 await scene('15-library-preset.png', '/?tab=design', {}, async (page) => {
 	await page.locator(TOOL.library).click();
@@ -826,7 +826,7 @@ await scene('15-library-preset.png', '/?tab=design', {}, async (page) => {
 	if (!(await more.count())) throw new Error('15: no settings in the library to open');
 	await more.click();
 	await page.waitForTimeout(500);
-	const provenance = page.locator('button', { hasText: 'Provenance and evidence' }).first();
+	const provenance = page.locator('button', { hasText: 'Source and photo' }).first();
 	if (await provenance.count()) await provenance.click();
 	await page.waitForTimeout(900);
 });
@@ -1768,7 +1768,7 @@ if (wanted('38')) {
 			await page.waitForSelector(DIALOG, { timeout: 10000 });
 			// The sum is a debounced read, so it is on screen a moment after the window.
 			await page.waitForTimeout(1200);
-			await page.getByRole('button', { name: /^Lay out/ }).click();
+			await page.getByRole('button', { name: /^Place \d/ }).click();
 			await page.waitForTimeout(2000);
 			// And then out of the way: the window itself is already shot 35, and what
 			// this section is about is the plate it produced — sixteen tags, sixteen
@@ -1795,7 +1795,7 @@ if (wanted('38')) {
  * exactly as shot 01 answers the machine list. Everything the picture shows is
  * the app's own rendering of those two answers.
  *
- * Nothing is pressed but "Show what would suit this laser". **Add these** writes
+ * Nothing is pressed but "Show starting values". **Add** writes
  * to the library, and a documentation script does not write to somebody's
  * library.
  *
@@ -1908,11 +1908,11 @@ if (wanted('39')) {
 			await page.locator(TOOL.library).click();
 			await page.waitForSelector(DIALOG, { timeout: 10000 });
 			await page.waitForTimeout(2600);
-			// The offer lives in the fold "Find starting points" under the search and the
+			// The offer lives in the fold "Find starting values" under the search and the
 			// filters, closed until you open it; the button is inside.
 			await page.locator(`${DIALOG} details.starter-disclosure > summary`).click();
 			await page.waitForTimeout(400);
-			await page.getByRole('button', { name: 'Show what would suit this laser' }).click();
+			await page.getByRole('button', { name: 'Show starting values' }).click();
 			await page.waitForTimeout(1200);
 		}
 	);
@@ -2158,7 +2158,7 @@ if (wanted('41') || wanted('42') || wanted('43') || wanted('44')) {
 				// settings the form adopts, so either switch may already be on.
 				await page.locator('.schakelaars label:has-text("QR code") input').setChecked(true);
 				await page
-					.locator('.schakelaars label:has-text("Cut the board loose") input')
+					.locator('.schakelaars label:has-text("Cut the test grid out") input')
 					.setChecked(true);
 				// The preview is debounced by 250 ms and then has to come back; every line
 				// under both switches is a number out of that answer.
@@ -2328,7 +2328,7 @@ for (const [name, mode] of [
  * The Layers tab, as it is when somebody works with it: the engraving first and the cut
  * last, and a sheet that says what it is made of. `seed()` puts the cut first, and then the
  * panel says that cutting comes before engraving — right, and not what these pictures are
- * about. So the list goes through the app's own *Put in burn order*, and that is why these
+ * about. So the list goes through the app's own *Sort by burn order*, and that is why these
  * stand here and not in their numerical place: the shots in between want `seed()`'s order.
  *
  * 10 also needs a setting the library knows for that sheet. Material and setting are made

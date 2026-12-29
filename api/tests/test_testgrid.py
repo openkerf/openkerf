@@ -753,7 +753,7 @@ def test_interval_is_refused_where_it_means_nothing():
     with pytest.raises(DesignError) as error:
         plan_grid(**{**RASTER, "operation": "snijden"})
 
-    assert "rastering" in str(error.value)
+    assert "engraving areas" in str(error.value)
 
 
 def test_two_axes_cannot_be_the_same_quantity():
@@ -1289,7 +1289,7 @@ def _label_fonts(kernel) -> set[str]:
 
 def test_the_board_uses_its_own_font_whatever_the_user_last_picked(kernel, client):
     """
-    Jelle's finding: choose a typeface in the text dialog, then make a test grid, and the
+    The owner's finding: choose a typeface in the text dialog, then make a test grid, and the
     captions are in *that* typeface.
 
     The cause is in the engine: without `-f`, `linetext` falls back on
@@ -1697,7 +1697,7 @@ def test_bringing_everything_back_onto_the_bed_keeps_the_cells_in_place(client):
     na = _cel_rooster(client.get("/api/design").json(), cellen)
 
     assert na == voor
-    # And specifically the square Jelle pointed at: row 2, column 1 (zero-counted).
+    # And specifically the square the owner pointed at: row 2, column 1 (zero-counted).
     assert na[(2, 1)] == voor[(2, 1)]
 
 
@@ -2516,7 +2516,7 @@ def test_a_tile_that_would_be_cut_off_the_bed_says_so(cutting):
 
     refused = client.post("/api/library/testgrids", json=off_the_right)
     assert refused.status_code == 409
-    assert "outside the bed" in refused.json()["detail"]
+    assert "does not fit on the bed" in refused.json()["detail"]
 
 
 def test_the_tile_hangs_on_four_tabs(kernel, cutting):

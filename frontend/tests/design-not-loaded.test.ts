@@ -104,8 +104,8 @@ test('nothing on the frame calls a full bed empty while the design is being read
 			);
 			assert.notEqual(
 				seen.frameTitle,
-				en['topbar.frame.off'],
-				`Show frame gave "${en['topbar.frame.off']}" as its reason at ${at}`
+				en['reason.bedEmpty'],
+				`Show outline gave "${en['reason.bedEmpty']}" as its reason at ${at}`
 			);
 		}
 		// And once it has been read, the same four surfaces do speak.

@@ -274,7 +274,6 @@ const BOARD_OR_SNAP = [
 	'grid.', // drawing a board
 	'result.', // reading a burned board back
 	'count.testGrids',
-	'count.rasters', // "{n} rasters": the boards in the library's own count
 	'panel.grid.', // a board's row and its cells
 	'panel.dropAll.gridsStay',
 	'reason.testGridLayer',
@@ -286,9 +285,14 @@ const BOARD_OR_SNAP = [
 	'source.changed',
 	'sheetMat.noPresets',
 	'starter.', // starting values against values burned on a board
+	'ux.grid.', // the test-grid window as well
+	'layer.grid.', // the names of the layers a test grid brings along
 	'setup.done.layer.body',
 	'api.layer.gridCell',
-	'api.layer.mergeGridCell'
+	'api.layer.mergeGridCell',
+	'api.library.grid.', // refusals of the test grid itself
+	'api.library.photo.', // reading a burned board back
+	'api.library.starter.nothingSuits' // "Brand een testraster"
 ];
 
 test('in Dutch "raster" is a test board or the snap grid, never a kind of layer', () => {

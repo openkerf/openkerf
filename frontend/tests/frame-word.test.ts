@@ -88,7 +88,7 @@ for (const [width, form] of EXPECTED) {
 					`at ${width} exactly one frame label should be visible, got ${JSON.stringify(measured.shown)} (button ${measured.width} x ${measured.height})`
 				);
 				assert.equal(measured.shown[0].form, form);
-				assert.equal(measured.shown[0].text, form === 'lang' ? 'Show frame' : 'Frame');
+				assert.equal(measured.shown[0].text, form === 'lang' ? 'Show outline' : 'Outline');
 			}
 		} finally {
 			await context.close();

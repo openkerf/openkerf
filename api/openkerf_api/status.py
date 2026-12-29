@@ -389,6 +389,8 @@ class StatusReader:
                 "name": job.get("name"),
                 "phase": phase,
                 "detail": job.get("detail"),
+                "code": job.get("code"),
+                "values": job.get("values"),
                 "finished": job.get("finished"),
             }
         if phase not in JOB_UNDER_WAY:

@@ -14,8 +14,10 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { burnsNothing } from '../src/lib/design.svelte.ts';
 import {
+	headIsHeld,
 	machineDisconnected,
 	jobBusy,
 	jobPhase,
@@ -103,7 +105,7 @@ test('every phase has a title and an explanation, and they say something', () =>
 test('"queued" explains that nothing has hung', () => {
 	// The whole reason this phase has a name of its own: "Waiting" is
 	// indistinguishable from "it has stopped doing anything" for a user.
-	assert.match(phaseBody('queued'), /not picked it up/);
+	assert.match(phaseBody('queued'), /has not taken the job yet/);
 	assert.match(phaseBody('queued'), /connection/);
 });
 
@@ -262,5 +264,36 @@ test('a Ruida job in the spooler shape reads the same phases as a spooled one', 
 		const d = device([], ended);
 		assert.equal(currentJob(d), null);
 		assert.equal(jobPhase(d, currentJob(d), false), 'ready');
+	}
+});
+
+test('the head stays put while a job burns and just as much while it is paused', () => {
+	// The arrows, Home and the zero point used to look only at `running`, so on a paused
+	// job every one of them could be pressed under a line saying they could not.
+	const device = (laser_status: string) =>
+		({ laser_status, paused: laser_status === 'paused' }) as Parameters<typeof headIsHeld>[0];
+	assert.equal(headIsHeld(noDevice, job({ running: true })), true);
+	assert.equal(headIsHeld(noDevice, job({ paused: true })), true);
+	assert.equal(headIsHeld(noDevice, job({ progress: 0.3, elapsed_seconds: 12 })), true);
+	// Started and paused on the panel: no job of ours, and the controller says it.
+	assert.equal(headIsHeld(device('paused'), null), true);
+	assert.equal(headIsHeld(device('idle'), null), false);
+	// A jog reads "active" too; that one must not lock the arrows.
+	assert.equal(headIsHeld(device('active'), null), false);
+	assert.equal(headIsHeld(noDevice, null), false);
+});
+
+test('every control that moves the head goes grey on that one rule', () => {
+	const panel = readFileSync(
+		new URL('../src/lib/components/JobControls.svelte', import.meta.url), 'utf8');
+	assert.match(panel, /let held = \$derived\(headIsHeld\(device, job\)\);/);
+	assert.match(panel, /let movingOff = \$derived\(held \|\| !connection\.online\);/);
+	const calls = /onclick=\{(?:home|\(\) =>\s*(?:onJog|onFocus|onUnlock|onLock|control\.moveTo|control\.setOrigin|control\.measurePrintCut|\s*control\.origin && control\.moveTo))/g;
+	const found = [...panel.matchAll(calls)];
+	assert.ok(found.length >= 13, `only ${found.length} found; the pattern no longer fits`);
+	for (const hit of found) {
+		const button = panel.slice(panel.lastIndexOf('<button', hit.index), hit.index);
+		assert.match(button, /disabled=\{movingOff/, button);
+		assert.match(button, /title=\{movingBlocked/, button);
 	}
 });

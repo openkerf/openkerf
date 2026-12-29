@@ -43,8 +43,8 @@ const SIZES: [number, number][] = [
 
 /** The two sentences the rotary adds above the table, word for word from `en.ts`. */
 const ROTARY_LINES = [
-	'The rotary is on: a chuck of 80 mm, Y scaled by 1.036269. Show frame, in the top bar, turns the object rather than crossing the bed.',
-	'The work is 300 mm tall and once round is 251.3 mm, so the end burns over the beginning.'
+	'The rotary is on: a chuck of 80 mm, Y scaled by 1.036269. Show outline moves the head sideways and turns the object.',
+	'The work is 300 mm tall, but the object is 251.3 mm around. The end will burn over the beginning.'
 ];
 
 let reachable = false;
@@ -210,3 +210,35 @@ for (const rotary of [false, true]) {
 		});
 	}
 }
+
+/**
+ * The API ranks a layer's objections in `ernst` (3 another material, 2 another thickness,
+ * 1 never burned). The panel read a field called `weight`, which no answer holds, so every
+ * objection weighed 1: the order was the order of the layers and "first" never showed.
+ */
+test('the layer with the heaviest objection stands on top and is marked first', async (t) => {
+	if (!reachable || !browser) return noServer(t, BASE);
+	const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+	const page = await context.newPage();
+	try {
+		let labels: string[] = [];
+		await page.route('**/api/job/layers*', async (route) => {
+			const answer = await route.fetch();
+			const body = await answer.json();
+			const burning = body.layers.filter((l: { burns?: boolean }) => l.burns !== false);
+			for (const layer of body.layers) layer.warnings = [];
+			burning[0].warnings = [{ code: 'nooit-gebrand', note: 'x', message: 'light', ernst: 1 }];
+			burning[1].warnings = [{ code: 'ander-materiaal', note: 'x', message: 'heavy', ernst: 3 }];
+			labels = [burning[0].label, burning[1].label];
+			await route.fulfill({ response: answer, json: body });
+		});
+		await page.goto(`${BASE}/?tab=job`, { waitUntil: 'domcontentloaded' });
+		await page.waitForSelector('.pf-mismatch li', { timeout: 20000 });
+		const rows = await page.locator('.pf-mismatch li').allInnerTexts();
+		assert.equal(rows.length, 2, rows.join(' | '));
+		assert.ok(rows[0].includes(labels[1]), `the heavy one is on top: ${rows.join(' | ')}`);
+		assert.equal(await page.locator('.pf-mismatch li').first().locator('.badge').count(), 1);
+	} finally {
+		await context.close();
+	}
+});

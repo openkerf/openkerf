@@ -92,7 +92,8 @@ class Gate:
         if not inside:
             self._refuse_when_shut()
             raise ProjectError(
-                "Another order is still busy, so this has not been done. Try it again.",
+                "Something else is still busy, so this has not been done. Try it "
+                "again.",
                 code="project.stillBusy",
             )
 
@@ -122,7 +123,8 @@ class Gate:
     def _refuse_when_shut(self) -> None:
         if self._shut:
             raise ProjectError(
-                "OpenKerf is stopping, so this change was not made.", code="project.stopping"
+                "OpenKerf is stopping, so this change was not made.",
+                code="project.stopping",
             )
 
     def shut(self, seconds: float = 5.0) -> None:
@@ -193,16 +195,15 @@ class Pass:
             wanted = body.get("work")
             if not there or (wanted and wanted != self.document.work()):
                 raise ProjectError(
-                    "The work on the bed is no longer the work you were looking at, so "
-                    "nothing has been sent to the machine. Look at what is there now and "
-                    "try again.",
+                    "The work on the bed has changed since you looked at it, so "
+                    "nothing was sent. Look at what is there now, then try again.",
                     code="job.workChanged",
                 )
         self.document.exchanging = bool(self.alone)
         if (self.changes or self.steps or self.alone == "named") and not there:
             raise ProjectError(
-                "Other work came on the bed while this change was on its way, so it was not "
-                "made. Do it again if you still want it.",
+                "This change was not made, because the work on the bed changed in the "
+                "meantime. Do it again if you still want it.",
                 code="project.bedChanged",
             )
 

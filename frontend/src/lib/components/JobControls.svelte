@@ -6,6 +6,7 @@
 		formatDuration,
 		jobBusy,
 		jobPhase,
+		headIsHeld,
 		isStalled,
 		pastEstimate,
 		progressFromEstimate,
@@ -20,7 +21,8 @@
 	} from '$lib/api';
 	import { screen } from '$lib/screen.svelte';
 	import { i18n, t, type MessageKey } from '$lib/i18n/index.svelte';
-	import { layerLabel } from '$lib/layers';
+	import { noteText, type Note } from '$lib/i18n/core.ts';
+	import { isGridLayer, layerLabel } from '$lib/layers';
 	import type { Controller, Position } from '$lib/control.svelte';
 	import type { SeriesStore } from '$lib/series.svelte';
 	import { connection } from '$lib/connection.svelte';
@@ -148,7 +150,8 @@
 	});
 	let tokenDraft = $state('');
 	let step = $state(10);
-	type Warning = { code: string; text: string; weight?: number };
+	/** `code` is the kind of objection, `note` which sentence says it. */
+	type Warning = Note & { note: string; ernst?: number };
 	type Layer = {
 		id: string | null;
 		label: string;
@@ -323,8 +326,8 @@
 			.filter((l) => l.burns !== false && l.warnings?.length)
 			.map((l) => ({
 				layer: layerLabel(l),
-				weight: Math.max(...(l.warnings ?? []).map((w) => w.weight ?? 1)),
-				text: (l.warnings ?? []).map((w) => w.text).join(' ')
+				weight: Math.max(...(l.warnings ?? []).map((w) => w.ernst ?? 1)),
+				text: (l.warnings ?? []).map((w) => noteText({ ...w, code: w.note })).join(' ')
 			}))
 			.sort((a, b) => b.weight - a.weight)
 	);
@@ -443,7 +446,14 @@
 	// A layer that does not burn need not have trustworthy settings: nothing is
 	// done with them. Counting it turns "3 layers were not measured" into a number
 	// that does not match what is about to happen.
-	let risky = $derived(layers.filter((l) => l.burns !== false && !l.tested));
+	// Nor does the test grid: its squares are there to be tested, and "17 layers have
+	// settings that are not tested" over a grid warned about what it is for.
+	let ofAGrid = $derived(
+		new Set((design?.operations ?? []).filter((op) => op.grid || isGridLayer(op)).map((op) => op.id))
+	);
+	let risky = $derived(
+		layers.filter((l) => l.burns !== false && !l.tested && !(l.id && ofAGrid.has(l.id)))
+	);
 
 	/**
 	 * Where the numbers of this layer come from, in two words.
@@ -579,15 +589,17 @@
 				: undefined
 	);
 
-	// Moving the head while burning ruins the job at best.
+	// Moving the head while burning ruins the job at best, and a paused job goes on where
+	// the head stopped: `headIsHeld` counts both.
+	let held = $derived(headIsHeld(device, job));
 	let movingBlocked = $derived(
 		!connection.online
 			? t('job.blocked.noServerMove')
-			: running
+			: held
 				? t('job.blocked.duringJob')
 				: undefined
 	);
-	let movingOff = $derived(running || !connection.online);
+	let movingOff = $derived(held || !connection.online);
 
 	// ------------------------------------------- bewaarde posities (gat J6)
 
@@ -1205,7 +1217,7 @@
 									<!-- A layer this engine does not carry out shows no speed and
 									     power as if something is going to happen. -->
 									{#if layer.burns === false}
-										<td class="pf-blind" colspan="4">{t('panel.tag.doesNotBurn')}</td>
+										<td class="pf-blind" colspan="4">{t(layer.output === false ? 'panel.tag.off' : 'panel.tag.doesNotBurn')}</td>
 									{:else}
 										<td class="mono">{figure(layer.speed_mm_s)}</td>
 										<td class="mono">{figure(layer.power_percent)}</td>
@@ -1367,7 +1379,7 @@
 				<button class="btn jog left" aria-label={t('job.jog.left')} disabled={movingOff} title={movingBlocked} onclick={() => onJog?.(-step, 0)}><span class="turn-left"><Icon name="arrow-up" /></span></button>
 				<button class="btn jog down" aria-label={t('job.jog.down')} disabled={movingOff} title={movingBlocked} onclick={() => onJog?.(0, step)}><Icon name="arrow-down" /></button>
 				<button class="btn jog right" aria-label={t('job.jog.right')} disabled={movingOff} title={movingBlocked} onclick={() => onJog?.(step, 0)}><span class="turn-right"><Icon name="arrow-up" /></span></button>
-				<button class="btn jog home" disabled={movingOff} title={movingBlocked ?? (rotary.active ? t('rotary.safety.home') : undefined)} onclick={home}>{t('job.home')}</button>
+				<button class="btn jog home" disabled={movingOff} title={movingBlocked ?? (rotary.active ? t('rotary.safety.home') : t('job.home.title'))} onclick={home}>{t('job.home')}</button>
 				{#if control.capabilities?.motion?.focus}
 					<!-- The Z axis is in the same pad: the same operation with a third
 					     direction, and the same step size. -->
@@ -1392,7 +1404,7 @@
 					label={t('job.stepSize')}
 					mono
 					bind:value={step}
-					options={[0.1, 1, 10, 50].map((size) => ({ value: size, label: `${size} mm` }))}
+					options={[0.1, 1, 10, 50].map((size) => ({ value: size, label: `${i18n.number(size)} mm` }))}
 				/>
 				<!-- The pair, not half of it: unlocking lets you push the head aside, and
 				     holding it again is the other half. -->
@@ -1473,9 +1485,9 @@
 						<button
 							class="btn mini"
 							disabled={movingOff || currentMm === null}
-							title={currentMm === null
+							title={movingBlocked ?? (currentMm === null
 								? t('job.noPosition.keep')
-								: t('job.keepSpot.title', { x: size(currentMm[0]), y: size(currentMm[1]) })}
+								: t('job.keepSpot.title', { x: size(currentMm[0]), y: size(currentMm[1]) }))}
 							onclick={() => {
 								newName = '';
 								saving = true;
@@ -1498,21 +1510,19 @@
 							<span class="mono"
 								>{size(control.origin.x_mm)},&#8239;{size(control.origin.y_mm)} mm</span
 							>
-							— {t('job.origin.here')}
+							<br />{t('job.origin.here')}
 						</p>
 					{:else}
-						<!-- Not set: a value with the sentence behind it. Where a pointer can
-						     hover the dotted underline says a sentence is there; where one
-						     cannot, the sentence is the line. -->
-						<p class="help" class:off={!screen.noHover} title={t('job.origin.off')}>{screen.noHover ? t('job.origin.off') : t('job.state.off')}</p>
+						<!-- Not set. "Off" stands in the line above; here what that means. -->
+						<p class="help">{t('job.origin.off')}</p>
 					{/if}
 					<div class="puntrij">
 						<button
 							class="btn mini"
 							disabled={movingOff || currentMm === null}
-							title={currentMm === null
+							title={movingBlocked ?? (currentMm === null
 								? t('job.noPosition.origin')
-								: t('job.origin.setTitle', { x: size(currentMm[0]), y: size(currentMm[1]) })}
+								: t('job.origin.setTitle', { x: size(currentMm[0]), y: size(currentMm[1]) }))}
 							onclick={() => control.setOrigin()}
 						>
 							{control.origin ? t('job.origin.reset') : t('job.origin.set')}
@@ -1550,7 +1560,7 @@
 							<span class="mono"
 								>{size(cut.offset_mm?.x_mm ?? 0)},&#8239;{size(cut.offset_mm?.y_mm ?? 0)} mm</span
 							>
-							— {t('job.printcut.pose', {
+							<br />{t('job.printcut.pose', {
 								angle: i18n.number(Math.round((cut.angle_deg ?? 0) * 100) / 100)
 							})}
 						</p>
@@ -1567,7 +1577,7 @@
 							})}
 						</p>
 					{:else}
-						<p class="help" class:off={!screen.noHover} title={t('job.printcut.off')}>{screen.noHover ? t('job.printcut.off') : t('job.state.off')}</p>
+						<p class="help">{t('job.printcut.off')}</p>
 					{/if}
 					<div class="puntrij">
 						{#if cutMarks.length === 2}
@@ -1575,13 +1585,13 @@
 								<button
 									class="btn mini"
 									disabled={movingOff || currentMm === null}
-									title={currentMm === null
+									title={movingBlocked ?? (currentMm === null
 										? t('job.noPosition.printcut')
 										: t('job.printcut.captureTitle', {
 												n: index + 1,
 												x: size(currentMm[0]),
 												y: size(currentMm[1])
-											})}
+											}))}
 									onclick={() => control.measurePrintCut(index)}
 								>
 									{mark.measured
@@ -1677,7 +1687,7 @@
 	{/if}
 
 	{#if actions && !actions.pause}
-		<p class="help no-pause">{t('job.noPause')}</p>
+		<p class="help no-pause">{t('transport.pause.unsupported')}</p>
 	{/if}
 
 	<!-- The error message lives in the status bar, visible on every tab. -->
@@ -1704,7 +1714,7 @@
      This puts a file down and moves nothing, and a confirmation in front of something
      that sets nothing in motion only teaches people to click through confirmations. -->
 <Dialog title={t('job.upload')} bind:open={uploadOpen} size="s">
-	<Why><p>{t('job.upload.why')}</p></Why>
+	<p class="help">{t('job.upload.why')}</p>
 	<div class="pf-uploadrow">
 		<label class="field-label">
 			<span>{t('job.upload.name')}</span>
@@ -1912,7 +1922,12 @@
 		flex: 1 1 auto;
 	}
 	.pf-split .btn.primary {
-		flex: 1 1 auto;
+		flex: 1 1 0;
+		/* The longest label we have, "Opdracht voorbereiden", with its time beside it is
+		   wider than the narrow panel: rather a second line than a tab that scrolls
+		   sideways. Under 1200 px the word is a size smaller, so it does not come to that. */
+		min-width: 0;
+		white-space: normal;
 		border-radius: var(--radius-field) 0 0 var(--radius-field);
 	}
 	.pf-split .btn.pf-more {
@@ -1923,6 +1938,12 @@
 		padding-right: 0;
 		border-left: none;
 		border-radius: 0 var(--radius-field) var(--radius-field) 0;
+	}
+	@media (max-width: 1199px) {
+		.pf-split .btn.primary {
+			padding-inline: var(--space-2);
+			font-size: var(--text-sm);
+		}
 	}
 	/* The time on the start button: what it is going to do, and for how long. */
 	.pf-start-time {
@@ -2218,13 +2239,6 @@
 	.naamveld {
 		flex: 1;
 		min-width: 10ch;
-	}
-	/* The state of a feature nobody switched on: a word with a sentence behind it. The
-	   dotted underline says the sentence can be read, so only where a pointer hovers. */
-	.help.off {
-		text-decoration: underline dotted;
-		text-underline-offset: 3px;
-		cursor: help;
 	}
 	.reason {
 		flex-basis: 100%;

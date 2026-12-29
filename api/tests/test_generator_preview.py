@@ -255,7 +255,7 @@ def test_a_box_that_needs_two_sheets_says_so(client):
          "finger_mm": 20, "kerf_mm": 0.1},
     )
     assert sketch["sheets"] > 1
-    assert any("not fit on one sheet" in note for note in sketch["notes"])
+    assert any("not fit on one sheet" in note["text"] for note in sketch["notes"])
 
 
 def test_the_preview_stops_drawing_at_five_hundred_copies(client):
@@ -265,7 +265,7 @@ def test_the_preview_stops_drawing_at_five_hundred_copies(client):
         {"ids": [a_rect(client)], "columns": 30, "rows": 30, "gap_x_mm": 1, "gap_y_mm": 1},
     )
     assert len(sketch["parts"]) == 500
-    assert any("900" in note for note in sketch["notes"])
+    assert any("900" in note["text"] for note in sketch["notes"])
 
 
 # ----------------------------------------------- foute invoer, zelfde verhaal
@@ -340,7 +340,7 @@ def test_a_grid_without_a_selection_says_what_to_do(client):
         json={"what": "grid", "ids": [], "columns": 2, "rows": 2},
     )
     assert response.status_code == 409
-    assert "Choose what" in response.json()["detail"]
+    assert "Select what" in response.json()["detail"]
 
 
 def test_an_unknown_generator_is_refused(client):

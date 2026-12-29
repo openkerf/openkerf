@@ -249,10 +249,11 @@ def test_bridges_that_would_leave_no_cut_are_refused(kernel, drawing):
     with pytest.raises(DesignError) as caught:
         drawing.set_bridges([node(kernel).id], count=4, length_mm=49.9)
 
-    # A refusal with numbers in it keeps its English sentence: the numbers do not fit in the
-    # X-OpenKerf-Error header, and a translated sentence without them says less.
-    assert caught.value.code is None
-    assert "199.6" in str(caught.value)
+    # The numbers travel beside the code, so the sentence can be said in any language.
+    assert caught.value.code == "bridges.tooMuch"
+    assert caught.value.values == {"n": 4, "size": 49.9, "length": 200.0}
+    assert "4 bridges of 49.9 mm" in str(caught.value)
+    assert "200.0 mm" in str(caught.value)
     assert node(kernel).mktabpositions == ""
 
 
@@ -554,10 +555,12 @@ def test_the_shape_that_is_too_small_is_named(kernel, drawing):
         drawing.set_bridges(ids(kernel), count=4, length_mm=2.0)
 
     message = str(caught.value)
-    assert small.id in message
-    assert "12.0 mm long" in message
+    # By where it lies, because that is on the screen for every shape and an id is not.
+    assert small.id not in message
+    assert "X 10.0, Y 60.0" in message
+    assert "12.0 mm" in message
     # And how big the problem is: one of the two shapes would have been fine.
-    assert "1 of the 2 shapes would have been fine" in message
+    assert "fit on 1 of 2 shapes" in message
 
 
 def test_one_shape_that_is_too_small_says_nothing_about_a_tally(kernel, drawing):
@@ -565,4 +568,4 @@ def test_one_shape_that_is_too_small_says_nothing_about_a_tally(kernel, drawing)
     with pytest.raises(DesignError) as caught:
         drawing.set_bridges([node(kernel).id], count=4, length_mm=49.9)
 
-    assert "would have been fine" not in str(caught.value)
+    assert "fit on" not in str(caught.value)

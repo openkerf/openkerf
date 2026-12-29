@@ -351,7 +351,7 @@ def test_an_overlap_too_small_for_a_mark_is_refused_at_the_setting(client):
     )
 
     assert answer.status_code == 409
-    assert "marker" in answer.json()["detail"]
+    assert "A mark of" in answer.json()["detail"]
 
 
 def test_tiling_settings_survive_a_reload(client):

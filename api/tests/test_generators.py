@@ -654,7 +654,7 @@ def test_spreading_can_be_switched_off(client):
     )
 
     assert response.status_code == 409
-    assert "does not fit on one sheet" in response.json()["detail"]
+    assert "needs 6 sheets" in response.json()["detail"]
     assert client.get("/api/design").json()["elements"] == []
 
 

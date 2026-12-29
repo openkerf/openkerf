@@ -241,8 +241,7 @@ class Sheets:
                 return sheet
         names = ", ".join(f"'{s['name']}'" for s in sheets) or "none"
         raise DesignError(
-            f"Sheet '{sheet_id}' does not exist. Available: {names}. Pick one from "
-            "the sheet bar above the canvas.",
+            "That sheet is no longer there. Choose one from the sheets above the bed.",
             code="sheet.unknown",
         )
 
@@ -263,8 +262,10 @@ class Sheets:
         sheets = self._ensure()
         if len(sheets) >= MAX_SHEETS:
             raise DesignError(
-                f"More than {MAX_SHEETS} sheets becomes unmanageable.",
+                f"A project holds at most {MAX_SHEETS} sheets. Remove one first, or "
+                "start a new project.",
                 code="sheet.tooMany",
+                values={"max": MAX_SHEETS},
             )
         bed_width, bed_height = self._bed()
         # The next sheet is usually cut from the same board: asked for while on a
@@ -316,7 +317,7 @@ class Sheets:
         thickness = _positive(value, "thickness_mm")
         if thickness > 500:
             raise DesignError(
-                "A sheet more than 500 mm thick does not go in.",
+                "A sheet cannot be thicker than 500 mm.",
                 code="sheet.tooThick",
             )
         return round(thickness, 2)
@@ -326,7 +327,10 @@ class Sheets:
             return fallback
         size = _positive(value, label)
         if not 5 <= size <= 5000:
-            raise DesignError(f"{label} has to be between 5 and 5000 mm.")
+            raise DesignError(
+                "The width and height of a sheet have to be between 5 and 5000 mm.",
+                code="sheet.sideRange",
+            )
         return round(size, 1)
 
     def _tiling(self, current, asked) -> dict:
@@ -341,7 +345,10 @@ class Sheets:
         block = dict(DEFAULT_TILING)
         block.update(current or {})
         if not isinstance(asked, dict):
-            raise DesignError("tiling has to be a block of settings.")
+            raise DesignError(
+                "The tiles of a sheet are set with a block of settings.",
+                code="sheet.tilingShape",
+            )
         block["enabled"] = bool(asked.get("enabled", block["enabled"]))
         for key in ("margin_mm", "overlap_mm", "marker_size_mm"):
             if asked.get(key) is not None:
@@ -350,13 +357,21 @@ class Sheets:
         slack = 4.0
         if block["overlap_mm"] < block["marker_size_mm"] + slack:
             raise DesignError(
-                f"An alignment marker is {block['marker_size_mm']:g} mm across and does "
-                f"not fit in an overlap of {block['overlap_mm']:g} mm. Make the overlap "
-                f"at least {block['marker_size_mm'] + slack:g} mm."
+                f"A mark of {block['marker_size_mm']:g} mm does not fit in an overlap "
+                f"of {block['overlap_mm']:g} mm. Make the overlap at least "
+                f"{block['marker_size_mm'] + slack:g} mm.",
+                code="sheet.overlapTooSmall",
+                values={
+                    "mark": block['marker_size_mm'],
+                    "overlap": block['overlap_mm'],
+                    "min": block['marker_size_mm'] + slack,
+                },
             )
         if block["margin_mm"] > 100:
             raise DesignError(
-                "A margin of more than 100 mm leaves no bed.", code="sheet.marginTooBig"
+                "A margin of more than 100 mm leaves no room on the bed. Make it "
+                "smaller.",
+                code="sheet.marginTooBig",
             )
         return block
 
@@ -370,7 +385,10 @@ class Sheets:
         if fields.get("name") is not None:
             name = str(fields["name"]).strip()[:40]
             if not name:
-                raise DesignError("A sheet needs a name.", code="sheet.needsName")
+                raise DesignError(
+                    "A sheet needs a name.",
+                    code="sheet.needsName",
+                )
             sheet["name"] = name
         for key in ("width_mm", "height_mm"):
             if fields.get(key) is not None:
@@ -393,7 +411,8 @@ class Sheets:
         sheets = self._ensure()
         if len(sheets) == 1:
             raise DesignError(
-                "The last sheet cannot go; a project has one.", code="sheet.needsOne"
+                "The last sheet stays: a project has at least one.",
+                code="sheet.needsOne",
             )
         sheet = self._find(sheets, sheet_id)
         if sheet["id"] == self._active:
@@ -524,17 +543,22 @@ class Sheets:
         self._find(sheets, sheet_id)
         if sheet_id == self._active:
             raise DesignError(
-                "That is the sheet you are already working on.", code="sheet.sameSheet"
+                "These shapes are already on this sheet. Choose another sheet.",
+                code="sheet.sameSheet",
             )
 
         ids = list(ids or [])
         nodes = find_nodes(self.kernel.elements, ids)
         for element_id, node in zip(ids, nodes):
             if node is None:
-                raise DesignError(f"Element {element_id} does not exist (any more).")
+                raise DesignError(
+                    "That shape is no longer there. Select the shapes again.",
+                    code="edit.staleElement",
+                )
         if not nodes:
             raise DesignError(
-                "Choose what should come along first.", code="sheet.nothingSelected"
+                "Select first what has to go to the other sheet.",
+                code="sheet.nothingSelected",
             )
 
         # One piece: between the cut and the paste the shapes are on neither sheet.

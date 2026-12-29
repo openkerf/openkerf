@@ -118,7 +118,7 @@
 	function cellsOf(grid: Grid): string {
 		const n = grid.cells.length;
 		const on = grid.cells.filter((cell) => cell.output).length;
-		if (!on) return t('panel.tag.doesNotBurn');
+		if (!on) return t('panel.tag.off');
 		return on < n ? t('panel.grid.someCells', { on, n }) : t('panel.grid.cells', { n });
 	}
 

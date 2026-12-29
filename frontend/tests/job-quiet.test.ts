@@ -145,7 +145,7 @@ async function jobTab() {
 	// The estimate comes back from the engine, which builds the whole cut plan for it.
 	// Reading before that is reading a panel that is not finished — see the handbook's
 	// "a measurement taken too early is a wrong measurement".
-	await page.click('.panel .tab:has-text("Job")');
+	await page.click('.panel .tab:has-text("Burn")');
 	await page.waitForFunction(
 		() => /\d:\d\d/.test(document.querySelector('.panel-scroll')?.textContent ?? ''),
 		undefined,
@@ -189,7 +189,8 @@ test('the panel as it opens holds no paragraph about a feature that is off', asy
 	// The three paragraphs the pattern counted, by their opening words.
 	for (const prose of [
 		'Technical messages from the engine',
-		'Off. The work burns where you drew it',
+		'The work burns where you drew it',
+		'Cuts along an existing print',
 		'Off: the work burns at the coordinates'
 	])
 		assert.ok(!seen.text.includes(prose), `still on screen as the panel opens: "${prose}"`);
@@ -200,84 +201,50 @@ test('the panel as it opens holds no paragraph about a feature that is off', asy
 	assert.ok(seen.chars < 850, `the Job tab holds ${seen.chars} characters over ${seen.nodes} nodes`);
 });
 
-/**
- * The two "Off" values in `Operate machine`, at one width: what they say, whether the
- * dotted underline that promises a sentence actually computes, and whether the sentence
- * itself is on the screen. Open the machine section and its two setup folds before inspecting their help.
- */
-async function offValues(width: number) {
+/** The two "where does the work go" cards in the machine controls, opened, at one width. */
+async function offCards(width: number) {
 	browser = await chromium.launch();
 	const page = await browser.newPage({ viewport: { width, height: 1000 } });
 	await page.goto(BASE, { waitUntil: 'networkidle' });
-	await page.click('.panel .tab:has-text("Job")');
+	await page.click('.panel .tab:has-text("Burn")');
 	await page.locator('.machinevouw > summary').click();
-		for (const summary of await page.locator('.machinevouw details.origin > summary').all()) await summary.click();
-		await page.waitForSelector('.origin p.help[title]', { timeout: 20000 });
+	for (const summary of await page.locator('.machinevouw details.origin > summary').all())
+		await summary.click();
+	await page.waitForSelector('.origin p.help', { timeout: 20000 });
 	await page.waitForTimeout(500);
 	return page.evaluate(() =>
-		[...document.querySelectorAll('.origin')].map((block) => {
-			const value = block.querySelector('p.help[title]') as HTMLElement | null;
-			return {
-				value: value ? (value.textContent ?? '').trim() : null,
-				decoration: value ? getComputedStyle(value).textDecorationLine : null,
-				sentence: value?.getAttribute('title') ?? null,
-				visible: (block as HTMLElement).innerText.replace(/\s+/g, ' ')
-			};
-		})
+		[...document.querySelectorAll('.origin')].map((block) => ({
+			state: (block.querySelector('summary .group-value')?.textContent ?? '').trim(),
+			sentence: (block.querySelector('p.help')?.textContent ?? '').trim(),
+			decoration: getComputedStyle(block.querySelector('p.help')!).textDecorationLine,
+			visible: (block as HTMLElement).innerText.replace(/\s+/g, ' ')
+		}))
 	);
 }
 
-test('a value that hides a sentence behind a hover carries a underline you can see', async (t) => {
+test('an opened card that is off says "Off" once and what that means, at both widths', async (t) => {
 	reachable = await fetch(BASE, { signal: AbortSignal.timeout(2000) }).then(
 		() => true,
 		() => false
 	);
 	if (!reachable) return noServer(t, BASE);
-	const blocks = await offValues(1440);
-	await browser?.close();
-	const off = blocks.filter((b) => b.value === 'Off');
-	assert.equal(off.length, 2, `${off.length} of the two "where does the work go" cards say Off`);
-	for (const block of off) {
-		// `text-decoration: underline dotted var(--line-1)` computed to `none`: the token
-		// does not exist, so the whole shorthand was thrown away and the only cue that a
-		// sentence was there was the cursor.
-		assert.equal(
-			block.decoration,
-			'underline',
-			`"Off" computes text-decoration-line: ${block.decoration} — nothing says a sentence is behind it`
-		);
-		assert.ok(
-			!block.visible.includes(block.sentence ?? ''),
-			'the sentence stands on the screen as well as in the title, where a pointer can hover'
-		);
-	}
-});
-
-test('where a pointer cannot hover, the value promises nothing it cannot give', async (t) => {
-	reachable = await fetch(BASE, { signal: AbortSignal.timeout(2000) }).then(
-		() => true,
-		() => false
-	);
-	if (!reachable) return noServer(t, BASE);
-	// 1100 px is a tablet by `screen.noHover`, and there a title has no route: no hover,
-	// no focus, no gesture. So the same paragraph carries the sentence instead of the
-	// word, and the dotted cue goes with it — it would say "hover me" to a finger.
-	// Not the word *and* the sentence under it: both sentences open with "Off", and
-	// saying it twice measured 144.4 px of the zero-point fold at 1024 against 119.5 px
-	// for the sentence alone, which is what main showed there.
-	const blocks = await offValues(1100);
-	await browser?.close();
-	assert.equal(blocks.length, 2, `${blocks.length} of the two "where does the work go" cards`);
-	for (const block of blocks) {
-		assert.equal(
-			block.decoration,
-			'none',
-			'the underline still hints at a hover a touch screen cannot give'
-		);
-		assert.equal(
-			block.value,
-			block.sentence,
-			`the card reads "${block.value}" and keeps its sentence in a title a finger cannot open`
-		);
+	for (const width of [1440, 1100]) {
+		const blocks = await offCards(width);
+		await browser?.close();
+		assert.equal(blocks.length, 2, `${blocks.length} of the two "where does the work go" cards`);
+		for (const block of blocks) {
+			assert.equal(block.state, 'Off');
+			assert.equal(
+				(block.visible.match(/\bOff\b/g) ?? []).length,
+				1,
+				`"Off" stands more than once at ${width}: ${block.visible}`
+			);
+			assert.ok(
+				block.sentence.split(' ').length > 4 && block.visible.includes(block.sentence),
+				`at ${width} the card says no more than "${block.sentence}"`
+			);
+			// Nothing hides behind a hover any more, so nothing may promise that.
+			assert.equal(block.decoration, 'none');
+		}
 	}
 });

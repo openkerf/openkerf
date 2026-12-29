@@ -44,7 +44,7 @@
 			{/each}
 		</ol>
 
-		<a class="btn primary big go" href="/setup/kind">{t('setup.crumb')}</a>
+		<a class="btn primary big go" href="/setup/kind">{t('topbar.machine.setup')}</a>
 
 		<!-- The arrows inherit the text colour of the line. They used to be on --line
 		     and got 1.41 that way: practically invisible, so

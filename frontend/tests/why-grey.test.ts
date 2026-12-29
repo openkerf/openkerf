@@ -79,6 +79,6 @@ test('the two shared reasons are the ones the app already had', () => {
 	// Not new sentences: the same two `actions.ts` puts on a menu row. A second wording
 	// for "still running" would be exactly the drift this round went looking for.
 	const en = readFileSync(join(SRC, 'lib', 'i18n', 'en.ts'), 'utf8');
-	assert.match(en, /'reason\.busy': 'Another operation is still running'/);
-	assert.match(en, /'reason\.needsToken': 'Requires a token'/);
+	assert.match(en, /'reason\.busy': 'OpenKerf is still busy with something else'/);
+	assert.match(en, /'reason\.needsToken': 'Enter the access code first'/);
 });

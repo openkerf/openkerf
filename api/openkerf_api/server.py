@@ -51,6 +51,7 @@ from .palette import Palette, machine_key
 from .presetariat import Presetariat
 from .projects import Projects, _why
 from .provenance import Provenance
+from .refusals import fault, scrubbed
 from .rotary import RotaryControl
 from .ruida_upload import RuidaUpload
 from .controller import ControllerReader
@@ -85,11 +86,6 @@ from .status import StatusReader
 
 # Kernel signals worth forwarding to connected clients. Every one of these is
 # emitted by the engine itself; we only listen.
-CAMERA_HINT = (
-    "A camera image needs OpenCV. Install it beside the engine with "
-    "'pip install opencv-python-headless'."
-)
-
 SIGNALS = (
     "pipe;usb_status",
     "pipe;running",
@@ -130,7 +126,7 @@ INSTANCE_ID = uuid.uuid4().hex
 OUR_REFUSALS = (MachineError, DesignError, LibraryError)
 
 
-def refuse(e):
+def refuse(e, status: int = 409):
     """
     Our own refusal, as the 409 a client can act on. Returns the exception to raise.
 
@@ -138,32 +134,40 @@ def refuse(e):
     reader of a route helper sees the control flow and the traceback keeps the refusal
     that caused it.
 
-    Our own refusals carry an optional code, and it travels in a header rather than in
-    the body: `detail` is a string everywhere in this API and every client reads it that
-    way. A header adds the machine-readable half without breaking the human-readable
-    one, so the web app can say the refusal in the reader's language while curl still
-    shows a sentence.
+    The code travels in a header rather than in the body: `detail` is a string everywhere in
+    this API and every client reads it that way. A header adds the machine-readable half
+    without breaking the human-readable one, so the web app can say the refusal in the
+    reader's language while curl still shows a sentence.
 
-    A refusal may also carry the numbers its sentence needs, and those go in a second
-    header as JSON. That is for the number that is a constant of ours — "at most 200
-    bridges" — which a code alone cannot carry, so the translated sentence used to be
-    impossible and the panel showed English.
+    What the sentence needs — a number, a layer's name — goes in a second header as JSON.
+    `json.dumps` writes everything outside ASCII as an escape, line breaks included, so a
+    layer called "Één" or a file name with a quotation mark fits in a header.
 
-    One function and not a branch in each helper, because `manage()` had this from
-    the start while `act()` caught `CommandError` only — so a refusal of ours raised
-    inside `/api/job/start` (`act(run)`, below) came out of FastAPI as a 500 with no
-    sentence and no code, on the one button every client presses to burn.
+    Inside `build_app` this is wrapped once, so that the technical text of a refusal lands
+    with the machine's messages (`_report`).
     """
     # fastapi lives inside `build_app` in this module and this helper keeps to that, so
     # importing the module still does not pull the web framework in.
     from fastapi import HTTPException
 
+    return HTTPException(status_code=status, detail=str(e), headers=refusal_headers(e))
+
+
+def refusal_headers(e) -> dict | None:
     code = getattr(e, "code", None)
-    headers = {"X-OpenKerf-Error": code} if code else None
+    if not code:
+        return None
+    headers = {"X-OpenKerf-Error": code}
     values = getattr(e, "values", None)
-    if headers and values:
+    if values:
         headers["X-OpenKerf-Error-Values"] = json.dumps(values)
-    return HTTPException(status_code=409, detail=str(e), headers=headers)
+    return headers
+
+
+def _console_fault(e: CommandError):
+    """A console command that failed under us; what it said is technical text."""
+    said = "\n".join(str(line) for line in e.output or [])
+    return fault(f"{e.command}: {said}")
 
 
 class EventBridge:
@@ -777,18 +781,26 @@ class ApiServer:
             WebSocketDisconnect,
         )
         from fastapi.concurrency import run_in_threadpool
-        from fastapi.responses import HTMLResponse
+        from fastapi.responses import HTMLResponse, JSONResponse
+
+        answer = refuse
+
+        def refuse_and_report(e, status=409):
+            """`refuse`, with the technical text of it among the machine's messages."""
+            self._report(e)
+            return answer(e, status)
 
         def require_write(request: Request):
             if self.local_only:
                 return
             if not token_matches(extract_token(request.headers), self.token):
-                raise HTTPException(
-                    status_code=401,
-                    detail=(
-                        "Write actions need a token when the API is not bound to "
-                        "localhost. Send it as 'Authorization: Bearer <token>'."
+                raise refuse_and_report(
+                    DesignError(
+                        "This OpenKerf is protected, and the access code is missing or "
+                        "wrong. Fill in the access code and try again.",
+                        code="access.needed",
                     ),
+                    status=401,
                 )
 
         async def through_the_gate(request: Request):
@@ -807,7 +819,7 @@ class ApiServer:
                 try:
                     await mine.enter(body if isinstance(body, dict) else None)
                 except OUR_REFUSALS as e:
-                    raise refuse(e) from e
+                    raise refuse_and_report(e) from e
 
         write = [Depends(require_write), Depends(through_the_gate)]
 
@@ -815,21 +827,18 @@ class ApiServer:
             """
             Run a write action and turn failure into a 409.
 
-            Engine-side failure keeps its own shape: `detail` is then the command and
-            its output, because that is what a developer needs to see. A refusal of
-            ours goes through `refuse()` with its code in the header, the same as in
-            `manage()`: a route being wrapped in `act()` says the action is a
-            command, not that our layer never says no before sending it.
+            A command that failed under us is a fault inside OpenKerf: one general
+            sentence, with the command and what the console said about it among the
+            machine's messages. A refusal of ours goes out with its own code, the same as
+            in `manage()`: a route being wrapped in `act()` says the action is a command,
+            not that our layer never says no before sending it.
             """
             try:
                 return {"ok": True, "output": action(*args)}
             except OUR_REFUSALS as e:
-                raise refuse(e) from e
+                raise refuse_and_report(e) from e
             except CommandError as e:
-                raise HTTPException(
-                    status_code=409,
-                    detail={"command": e.command, "output": e.output},
-                ) from e
+                raise refuse_and_report(_console_fault(e)) from e
 
         def manage(action, *args, **kwargs):
             """
@@ -843,11 +852,9 @@ class ApiServer:
             try:
                 return action(*args, **kwargs)
             except OUR_REFUSALS as e:
-                raise refuse(e) from e
+                raise refuse_and_report(e) from e
             except CommandError as e:
-                raise HTTPException(
-                    status_code=409, detail={"command": e.command, "output": e.output}
-                ) from e
+                raise refuse_and_report(_console_fault(e)) from e
 
         def with_work(step):
             """A step of a series, with what the bed is after it: the next burn names that."""
@@ -858,7 +865,7 @@ class ApiServer:
             try:
                 return manage(action, *args, **kwargs)
             except OSError as e:
-                raise refuse(_why(e)) from e
+                raise refuse_and_report(_why(e)) from e
 
         @contextmanager
         def spooling():
@@ -902,6 +909,18 @@ class ApiServer:
             lifespan=lifespan,
         )
         app.add_middleware(Passing, document=self.document)
+
+        @app.exception_handler(Exception)
+        async def broken(_request: Request, error: Exception):
+            """
+            What nobody foresaw. Still a 500 and still in the log with its traceback — the
+            framework raises it on after this answer — but a sentence for the reader.
+            """
+            said = fault(f"{type(error).__name__}: {error}")
+            self._report(said)
+            return JSONResponse(
+                {"detail": str(said)}, status_code=500, headers=refusal_headers(said)
+            )
 
         @app.get("/api/health")
         def health():
@@ -1811,7 +1830,11 @@ class ApiServer:
                 doos = self.design.bounds_mm()
                 read()
                 if doos is None:
-                    raise DesignError("There is nothing on the bed to frame.")
+                    raise DesignError(
+                        "There is nothing on the bed to show the outline of. Draw or "
+                        "load something first.",
+                        code="machine.nothingToOutline",
+                    )
                 # Gap J12: framing has to show where it will *really* lie. A frame on the
                 # drawing coordinates while the zero point puts the work 100 mm aside is
                 # precisely the check you thought you had made.
@@ -2253,7 +2276,14 @@ class ApiServer:
             """
             profile = self._active_profile()
             if profile is None:
-                raise HTTPException(status_code=409, detail="There is no active machine.")
+                raise refuse_and_report(
+                    DesignError(
+                        "There is no active machine. Choose one in the machine "
+                        "settings.",
+                        code="machine.noneActive",
+                    ),
+                    status=409,
+                )
             # The offer rides along, so no surface needs a second call to find out
             # whether this machine has anything at all. It costs six COUNT(*)s over the
             # library and no network at all — see Starter.offer.
@@ -2387,9 +2417,13 @@ class ApiServer:
             # that all the presets that hung off it have come loose.
             active = self._active_profile()
             if active and active["id"] == machine_id:
-                raise HTTPException(
-                    status_code=409,
-                    detail="This is the machine you are working on; it cannot go.",
+                raise refuse_and_report(
+                    MachineError(
+                        "This is the machine you are working on, so it stays. Make "
+                        "another machine active first.",
+                        code="library.machine.removeActive",
+                    ),
+                    status=409,
                 )
             return manage(self.library.remove_machine, machine_id)
 
@@ -2474,7 +2508,13 @@ class ApiServer:
         def _bundle(body: dict) -> Path:
             name = Path(str(body.get("bundle") or "")).name
             if not name:
-                raise HTTPException(status_code=422, detail="Choose a file first.")
+                raise refuse_and_report(
+                    DesignError(
+                        "No file has been chosen. Choose a file first.",
+                        code="file.notChosen",
+                    ),
+                    status=422,
+                )
             return self._upload_path(name)
 
         @app.post("/api/library/import/preview", dependencies=write)
@@ -2538,7 +2578,13 @@ class ApiServer:
             """Write a preset's speed, power, passes and line spacing onto an operation."""
             operation_id = body.get("operation_id")
             if not operation_id:
-                raise HTTPException(status_code=422, detail="'operation_id' is missing.")
+                raise refuse_and_report(
+                    DesignError(
+                        "No layer was named to put this setting on.",
+                        code="library.preset.needsLayer",
+                    ),
+                    status=422,
+                )
 
             def run():
                 preset = self.library.preset(preset_id)
@@ -2611,7 +2657,15 @@ class ApiServer:
             from fastapi.responses import StreamingResponse
 
             if not self.camera.available:
-                raise HTTPException(status_code=409, detail=CAMERA_HINT)
+                raise refuse_and_report(
+                    DesignError(
+                        "This computer misses the software for a camera "
+                        "(opencv-python-headless). Install it, then start OpenKerf "
+                        "again.",
+                        code="camera.noSupport",
+                    ),
+                    status=409,
+                )
 
             async def frames():
                 with self.camera.viewer():
@@ -2735,8 +2789,9 @@ class ApiServer:
                     current = self.motion._current_mm()
                     if current is None:
                         raise DesignError(
-                            "This machine reports no position, so 'Here' does not know "
-                            "where it is. Fill in the coordinates by hand."
+                            "This machine does not report where its head is, so Here "
+                            "has no place to take.",
+                            code="tiles.noPosition",
                         )
                     points.append({"x_mm": current[0], "y_mm": current[1]})
                 return self.tiles.align(points, body.get("reference") or "markers")
@@ -2816,8 +2871,8 @@ class ApiServer:
                 # header to say the sentence in the reader's own language. A 422 here
                 # would be the one refusal in the family that only speaks English.
                 raise DesignError(
-                    "No file has been chosen, so there is no list to read. Pick a "
-                    "file, or fill in the numbers to count from.",
+                    "No file has been chosen. Choose a file, or fill in the numbers to "
+                    "count from.",
                     code="series.noFileChosen",
                 )
             target = self._upload_path(name)
@@ -2826,7 +2881,7 @@ class ApiServer:
                 # so a page left open across a restart holds a name that means nothing
                 # any more. Saying so beats a preview of an empty list.
                 raise DesignError(
-                    "That file is no longer on the server. Pick it again.",
+                    "That list is no longer there. Choose the file again.",
                     code="series.uploadGone",
                 )
             return read_rows(target.read_bytes(), body.get("has_header")), {
@@ -2891,11 +2946,10 @@ class ApiServer:
             if written > SERIES_UPLOAD_LIMIT:
                 target.unlink(missing_ok=True)
                 limit = SERIES_UPLOAD_LIMIT // (1024 * 1024)
-                raise refuse(
+                raise refuse_and_report(
                     DesignError(
-                        f"This file is larger than {limit} MB. "
-                        "A list of names is a few kilobytes; this is probably not the "
-                        "file you meant.",
+                        f"This file is bigger than {limit} MB, too big for a list of "
+                        "names. Check that it is the right file.",
                         code="series.fileTooBig",
                         values={"max_mb": limit},
                     )
@@ -3566,7 +3620,8 @@ class ApiServer:
             if boardcode.available():
                 return
             raise LibraryError(
-                f"{boardcode.NO_DECODER_HINT} Choose the board yourself for now.",
+                "This computer misses the software to read a code from a photo "
+                "(opencv-python-headless). Choose the test grid from the list.",
                 code="library.photo.noDecoder",
             )
 
@@ -3589,32 +3644,36 @@ class ApiServer:
             suffix = Path(file.filename or "").suffix
             data = await file.read()
             if not data:
-                raise HTTPException(status_code=422, detail="Empty photo.")
+                raise refuse_and_report(
+                    DesignError(
+                        "This photo is empty. Choose another one.",
+                        code="library.photo.empty",
+                    ),
+                    status=422,
+                )
 
             def run():
                 a_decoder_or_a_refusal()
                 known, strangers = boards_that_named_themselves(data)
                 if not known and not strangers:
                     raise LibraryError(
-                        "No code was found in this photograph. Choose the board it "
-                        "belongs to yourself, or photograph the code more squarely.",
+                        "There is no code in this photo. Choose the test grid from the "
+                        "list, or take the photo straight from above.",
                         code="library.photo.noCode",
                     )
                 if not known:
                     found = boardcode.human(strangers[0])
                     raise LibraryError(
-                        f"The code in this photograph says board {found}, and this "
-                        "library holds no board of that name. It belongs to another "
-                        "library, or the picture caught a code that is not a board.",
+                        f"The code in this photo says {found}, and this library has no "
+                        "test grid of that name. Choose the test grid from the list.",
                         code="library.photo.unknownBoard",
                         values={"found": found},
                     )
                 if len(known) > 1:
                     named = " and ".join(boardcode.human(b["uid"]) for b in known[:2])
                     raise LibraryError(
-                        f"This photograph holds the codes of more than one board "
-                        f"({named}). Photograph one board at a time, so the picture is "
-                        "evidence for the board it is filed under.",
+                        f"This photo holds the codes of {len(known)} test grids "
+                        f"({named}). Take a photo of one test grid at a time.",
                         code="library.photo.manyBoards",
                         values={"found": named, "n": len(known)},
                     )
@@ -3644,7 +3703,13 @@ class ApiServer:
             suffix = Path(file.filename or "").suffix
             data = await file.read()
             if not data:
-                raise HTTPException(status_code=422, detail="Empty photo.")
+                raise refuse_and_report(
+                    DesignError(
+                        "This photo is empty. Choose another one.",
+                        code="library.photo.empty",
+                    ),
+                    status=422,
+                )
 
             def run():
                 picked = self.library.test_grid(grid_id)
@@ -3660,23 +3725,17 @@ class ApiServer:
                     mine = (
                         boardcode.human(picked["uid"])
                         if picked.get("uid")
-                        else f"number {picked['id']}"
+                        else f"#{picked['id']}"
                     )
                     raise LibraryError(
-                        f"The code in this photograph says board {found}; you picked "
-                        f"{mine}. File it under {found}, or pick that board here.",
+                        f"The code in this photo says {found}, and you picked {mine}. "
+                        f"Choose {found} and add the photo there.",
                         code="library.photo.codeMismatch",
                         values={
                             "found": found,
                             "picked": mine,
-                            # The row the picture really belongs to, so the interface can
-                            # offer "File it under {found}" as a button rather than as a
-                            # sentence the reader has to act on themselves. It stays a
-                            # number safely because this refusal keeps its English
-                            # sentence — the codes in it are per-call data, not a constant
-                            # of ours — so it never passes through `values()` in core.ts,
-                            # which would write it through `Intl` and turn 1234 into
-                            # "1.234" for a Dutch reader.
+                            # The row the picture really belongs to, for a client that offers
+                            # to file it there. It is in no sentence.
                             "found_id": known[0]["id"],
                         },
                     )
@@ -3710,14 +3769,24 @@ class ApiServer:
             grid = manage(self.library.test_grid, grid_id)
             path = grid.get("photo_path")
             if not path or not Path(path).is_file():
-                raise HTTPException(status_code=404, detail="No photo yet.")
+                raise refuse_and_report(
+                    DesignError(
+                        "This test grid has no photo yet.",
+                        code="library.photo.none",
+                    ),
+                    status=404,
+                )
             if not cell:
                 return FileResponse(path)
             try:
                 row, column = (int(part) for part in str(cell).split("-", 1))
             except ValueError:
-                raise HTTPException(
-                    status_code=422, detail="cell has the shape <row>-<column>."
+                raise refuse_and_report(
+                    DesignError(
+                        "A square is written as row-column.",
+                        code="library.photo.badSquare",
+                    ),
+                    status=422,
                 ) from None
             data = manage(markeer_foto, grid, path, row, column)
             return Response(content=data, media_type="image/jpeg")
@@ -3733,13 +3802,21 @@ class ApiServer:
             """
             chosen = body.get("cells")
             if not isinstance(chosen, list) or not chosen:
-                raise HTTPException(status_code=422, detail="Pick at least one square.")
+                raise refuse_and_report(
+                    DesignError(
+                        "No square has been picked. Pick at least one.",
+                        code="library.grid.pickSquares",
+                    ),
+                    status=422,
+                )
 
             def run():
                 grid = self.library.test_grid(grid_id)
                 if grid["material_id"] is None:
                     raise LibraryError(
-                        "This grid belongs to no material; link one to it first."
+                        "This test grid belongs to no material. Link a material to it "
+                        "first.",
+                        code="library.grid.noMaterial",
                     )
                 by_position = {(c["row"], c["column"]): c for c in grid["cells"]}
                 created = []
@@ -3747,7 +3824,11 @@ class ApiServer:
                     key = (pick.get("row"), pick.get("column"))
                     cell = by_position.get(key)
                     if cell is None:
-                        raise LibraryError(f"Cell {key} does not belong to this grid.")
+                        raise LibraryError(
+                            f"Cell {key} does not belong to this grid.",
+                            code="library.grid.foreignCell",
+                            values={"cell": key},
+                        )
                     preset = self.library.add_preset(
                         material_id=grid["material_id"],
                         machine_id=grid["machine_id"],
@@ -3799,7 +3880,13 @@ class ApiServer:
         def machine_create(body: dict):
             info = body.get("info")
             if not info:
-                raise HTTPException(status_code=422, detail="'info' is missing.")
+                raise refuse_and_report(
+                    DesignError(
+                        "The kind of machine is missing.",
+                        code="machine.kindMissing",
+                    ),
+                    status=422,
+                )
             return manage(self.machines.create, info, body.get("label"))
 
         # --------------------------------------- exchanging a machine profile (E5)
@@ -3821,7 +3908,13 @@ class ApiServer:
         def import_machine_profile(body: dict):
             name = Path(str(body.get("profile") or "")).name
             if not name:
-                raise HTTPException(status_code=422, detail="Choose a file first.")
+                raise refuse_and_report(
+                    DesignError(
+                        "No file has been chosen. Choose a file first.",
+                        code="file.notChosen",
+                    ),
+                    status=422,
+                )
             return manage(
                 self.machines.import_profile,
                 self._upload_path(name),
@@ -3862,7 +3955,13 @@ class ApiServer:
         def machine_rename(path: str, body: dict):
             label = (body.get("label") or "").strip()
             if not label:
-                raise HTTPException(status_code=422, detail="'label' is missing.")
+                raise refuse_and_report(
+                    DesignError(
+                        "The new name is missing.",
+                        code="machine.nameMissing",
+                    ),
+                    status=422,
+                )
             result = manage(self.machines.rename, path, label)
             # The library carries a copy of the name. It catches up by itself as soon as
             # somebody asks for the active profile, but until that moment an old name is in
@@ -4136,6 +4235,26 @@ class ApiServer:
             except Exception:
                 pass
         self._listeners.clear()
+
+    def _report(self, e) -> None:
+        """
+        The technical half of a refusal, among the messages of the machine.
+
+        Shaped as the kernel's own signals are, so every screen that shows those shows this
+        too. Scrubbed, because it is read on a screen and pasted into a report.
+        """
+        technical = getattr(e, "technical", None)
+        if not technical:
+            return
+        self.bridge.publish_threadsafe(
+            {
+                "type": "signal",
+                "code": getattr(e, "code", None) or "internal",
+                "origin": "openkerf",
+                "args": [scrubbed(technical, secrets=(self.token,))],
+                "time": time.time(),
+            }
+        )
 
     def _make_handler(self, code):
         def handler(origin, *args):

@@ -71,8 +71,8 @@ async function open(path) {
 	await page.waitForSelector('.statusbar, .setup', { timeout: 20000 }).catch(() => {});
 	await page.waitForTimeout(900);
 	// A notification banner lies over the screen and has to go before anything can be
-	// measured. But it is not the only thing that says "Not now" any more: the offer of
-	// starting settings carries the same words, and pressing that one *writes*
+	// measured. But the offer of starting settings has carried the
+	// same words "Not now", and pressing that one *writes*
 	// `starter_state = 'dismissed'` on the machine that is active. Measured: one run of
 	// this script turned the active profile's state from '' into 'dismissed', so the
 	// offer was gone from the reader's own library and this script never measured it at

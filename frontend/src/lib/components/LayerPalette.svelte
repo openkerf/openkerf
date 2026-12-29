@@ -74,15 +74,18 @@
 	function describe(colour: string): string {
 		const found = layerOf(colour);
 		const figures = values(colour);
-		const where = found
-			? layerNamed(found.number ?? 0, layerLabel(found.op))
-			: figures
-				? t('palette.noLayerYetRemembered')
-				: t('palette.noLayerYetBlank');
-		const what = selection
-			? t('palette.putInColour', { n: selection })
-			: t('palette.setForNewWork');
-		return `${what} ${where}${figures ? ` · ${figures}` : ''}`;
+		if (found) {
+			const name = layerNamed(found.number ?? 0, layerLabel(found.op));
+			const layer = figures ? `${name} (${figures})` : name;
+			return selection
+				? t('palette.move.layer', { n: selection, layer })
+				: t('palette.new.layer', { layer });
+		}
+		if (figures)
+			return selection
+				? t('palette.move.remembered', { n: selection, values: figures })
+				: t('palette.new.remembered', { values: figures });
+		return selection ? t('palette.move.blank', { n: selection }) : t('palette.new.blank');
 	}
 
 	// The height of the bottom edge (this strip plus a possible warning) is

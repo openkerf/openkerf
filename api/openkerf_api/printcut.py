@@ -162,7 +162,7 @@ class PrintCut:
         bounds = getattr(node, "bounds", None)
         if not bounds:
             raise DesignError(
-                "This shape has no size, so there is no point to aim at.",
+                "This shape has no size, so it cannot be a mark. Select another one.",
                 code="printcut.noBounds",
             )
         per_mm = self.drawing._units_per_mm()
@@ -257,25 +257,23 @@ class PrintCut:
         ids = [str(i) for i in (element_ids or []) if str(i)]
         if len(ids) != 2:
             raise DesignError(
-                "Point out exactly two shapes: the two marks that are on the material "
-                "as well. With one there is no angle, and with three there is no "
-                "agreement.",
+                "Select exactly two shapes: the two marks that are also on the "
+                "material.",
                 code="printcut.needsTwoMarks",
             )
         if ids[0] == ids[1]:
             raise DesignError(
-                "Those are the same shape twice. Two different marks are needed to see "
-                "which way the sheet lies.",
+                "This is the same shape twice. Select two different marks.",
                 code="printcut.sameMark",
             )
         first, second = self._centre(ids[0]), self._centre(ids[1])
         gap = ((second.x_mm - first.x_mm) ** 2 + (second.y_mm - first.y_mm) ** 2) ** 0.5
         if gap < 10.0:
             raise DesignError(
-                f"These two marks lie {gap:.1f} mm apart. That is too close together to "
-                "read an angle from: a millimetre of aiming error over 10 mm is already "
-                "several degrees. Pick two marks as far apart as the sheet allows.",
+                f"These marks are only {gap:.1f} mm apart, too close to measure how the "
+                "sheet lies. Choose two marks far apart.",
                 code="printcut.marksTooClose",
+                values={"gap": round(gap, 1)},
             )
         self._marks = ids
         self._measured = [None, None]
@@ -293,17 +291,20 @@ class PrintCut:
         """
         if not self._marks:
             raise DesignError(
-                "Point out the two marks in your drawing first.",
+                "Select the two marks in your drawing first.",
                 code="printcut.noMarks",
             )
         if index not in (0, 1):
-            raise DesignError("There are two marks: 1 and 2.", code="printcut.badIndex")
+            raise DesignError(
+                "There are two marks: 1 and 2.",
+                code="printcut.badIndex",
+            )
         if x_mm is None or y_mm is None:
             where = self.motion._current_mm()
             if where is None:
                 raise DesignError(
-                    "The machine does not say where its head is, so it cannot be "
-                    "captured. Connect it, or type the coordinates.",
+                    "The machine does not report where its head is. Connect the "
+                    "machine, then try again.",
                     code="printcut.noPosition",
                 )
             x_mm, y_mm = where
@@ -342,27 +343,30 @@ class PrintCut:
             # What is left is the one case that is not a matter of degree: the two
             # points coincide.
             self._pose = None
-            raise DesignError(str(e), code="printcut.samePoint") from e
+            raise DesignError(
+                "Both marks were taken at the same place. Drive to the other mark and "
+                "take it again.",
+                code="printcut.samePoint",
+            ) from e
 
         off_by = pose.distance_error_mm
         if abs(off_by) > TOLERANCE_MM:
             self._pose = None
             raise DesignError(
-                f"The two points you drove to lie {abs(off_by):.1f} mm "
-                f"{'further' if off_by > 0 else 'closer'} apart than the same two marks "
-                f"in your drawing. That is more than a sheet stretches, so one of the "
-                "two is not the mark it was taken for. Drive to them again.",
+                f"The distance between the two points differs {abs(off_by):.1f} mm from "
+                "the drawing, so one of them is not the right mark. Drive to both "
+                "again.",
                 code="printcut.distance",
-                values={"off_by": round(off_by, 2), "tolerance": TOLERANCE_MM},
+                values={"off_by": round(abs(off_by), 1)},
             )
         if abs(pose.angle_deg) > MAX_ANGLE_DEG:
             self._pose = None
             raise DesignError(
-                f"The sheet would be lying {abs(pose.angle_deg):.1f}° out. A sheet does "
-                "not lie that far askew without you seeing it, so the marks were "
-                "probably swapped. Lay it straight and drive to them again.",
+                f"The sheet would lie {abs(pose.angle_deg):.1f}° askew, so the marks "
+                "were probably swapped. Lay the sheet straight and drive to both marks "
+                "again.",
                 code="printcut.askew",
-                values={"angle": round(pose.angle_deg, 2), "max": MAX_ANGLE_DEG},
+                values={"angle": round(abs(pose.angle_deg), 1)},
             )
         self._pose = pose
         self._machine = self._machine_now()

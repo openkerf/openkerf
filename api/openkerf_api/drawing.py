@@ -27,6 +27,7 @@ from .edits import (
 )
 from .palette import normalise
 from .picture import Photos
+from .refusals import fault, note
 from .series import require_known_columns
 # `LABEL_LAYER` is re-exported through this module rather than merely imported:
 # `api/tests/test_import_hygiene.py` reads it from here.
@@ -142,8 +143,8 @@ def _check_placeholders(text: str, columns=None) -> None:
     names = _PLACEHOLDER.findall(text)
     if "{" in remainder or "}" in remainder or any(not n.strip() for n in names):
         raise DesignError(
-            "A curly bracket has to open and close once around a column name, and a "
-            "bracket cannot be burned as a bracket.",
+            "Curly brackets can only stand around a column name, once each. They "
+            "cannot be burned as text.",
             code="draw.bracesInText",
         )
     for name in names:
@@ -164,8 +165,8 @@ def _check_placeholders(text: str, columns=None) -> None:
             continue
         if offset < 0:
             raise DesignError(
-                "A placeholder cannot count backwards. It would read the list's own "
-                "bookkeeping instead of a row.",
+                "A column in a text cannot count back. Use the current row or a later "
+                "one.",
                 code="draw.backwardsPlaceholder",
             )
     # Last, because the two above are about the text alone and hold whether a list is
@@ -201,38 +202,6 @@ def _is_filled(node) -> bool:
     if fill is None or getattr(fill, "value", None) is None:
         return False
     return getattr(fill, "alpha", 255) != 0
-
-
-#: What a shape is called in a refusal, per element type. The engine's own type strings
-#: ("elem rect") are not a name a reader recognises.
-_SHAPE_WORDS = {
-    "elem rect": "a rectangle",
-    "elem ellipse": "an ellipse",
-    "elem polyline": "a polyline",
-    "elem path": "a path",
-    "elem line": "a line",
-    "elem point": "a point",
-    "elem text": "a text",
-    "elem image": "an image",
-}
-
-
-def _shape_name(node) -> str:
-    """
-    The shape by the shortest name that identifies it.
-
-    A label if it has one, because that is the name the user gave it; otherwise the id,
-    which is what the interface and the API both key on and what a script can look up.
-    The type word is the last resort — it names a kind and not a shape, but it beats
-    saying nothing.
-    """
-    label = getattr(node, "label", None)
-    if isinstance(label, str) and label.strip():
-        return f'"{label.strip()}"'
-    element_id = getattr(node, "id", None)
-    if isinstance(element_id, str) and element_id.strip():
-        return element_id.strip()
-    return _SHAPE_WORDS.get(str(getattr(node, "type", "")), "this shape")
 
 
 def _number(value):
@@ -324,7 +293,10 @@ class Drawing:
                 )
             cleaned.append([_finite(value, "point") for value in point])
         if len(cleaned) < 2:
-            raise DesignError("A path needs at least two points.", code="draw.needsTwoPoints")
+            raise DesignError(
+                "A path needs at least two points.",
+                code="draw.needsTwoPoints",
+            )
 
         def at(values, index=0):
             return complex(
@@ -365,7 +337,9 @@ class Drawing:
     def create(self, kind: str, **fields) -> dict:
         if kind not in SHAPES:
             raise DesignError(
-                f"Unknown shape: {kind}. Choose from {', '.join(sorted(SHAPES))}."
+                f"Unknown shape: {kind}. Choose from {', '.join(sorted(SHAPES))}.",
+                code="draw.unknownShape",
+                values={"kind": kind, "known": ', '.join(sorted(SHAPES))},
             )
         values = {}
         for name in SHAPES[kind]:
@@ -394,7 +368,7 @@ class Drawing:
                     self._single_layer(node)
                 self._seed_from_memory(before_ops)
         if not created:
-            raise DesignError("The engine drew nothing.")
+            raise fault("The engine drew nothing.")
 
         self.elements.set_emphasis(created)
         self._refresh()
@@ -697,10 +671,16 @@ class Drawing:
                 half = min(v["width_mm"], v["height_mm"]) / 2
                 if size > half:
                     raise DesignError(
-                        f"A corner radius of {size:g} mm does not fit in a rectangle "
-                        f"of {v['width_mm']:g}×{v['height_mm']:g} mm. At most "
+                        f"A corner radius of {size:g} mm does not fit in a rectangle of "
+                        f"{v['width_mm']:g} × {v['height_mm']:g} mm. Use at most "
                         f"{half:g} mm.",
                         code="draw.radiusTooBig",
+                        values={
+                            "size": size,
+                            "width": v['width_mm'],
+                            "height": v['height_mm'],
+                            "max": half,
+                        },
                     )
                 row += f" -x {_mm(size)} -y {_mm(size)}"
             return row
@@ -718,10 +698,14 @@ class Drawing:
             return f"line {_mm(v['x1_mm'])} {_mm(v['y1_mm'])} {_mm(v['x2_mm'])} {_mm(v['y2_mm'])}"
         text = str(fields.get("text") or "").strip()
         if not text:
-            raise DesignError("Text cannot be empty.", code="draw.emptyText")
+            raise DesignError(
+                "There is no text yet. Type something first.",
+                code="draw.emptyText",
+            )
         if '"' in text:
             raise DesignError(
-                "Quotation marks in text are not supported yet.",
+                "Straight quotation marks (\") cannot be used in a text. Use curly "
+                "ones (“ ”) instead.",
                 code="draw.quotesInText",
             )
         _check_placeholders(text, self._columns())
@@ -734,8 +718,8 @@ class Drawing:
             # ends the argument halfway through and the rest of the name becomes commands.
             if '"' in font:
                 raise DesignError(
-                    "A font name cannot hold a quotation mark. Pick the font from the "
-                    "list instead of typing it.",
+                    "A font name cannot hold a quotation mark. Choose the font from "
+                    "the list.",
                     code="draw.badFontName",
                 )
             parts += ["-f", f'"{font}"']
@@ -769,18 +753,26 @@ class Drawing:
         node = self._nodes([element_id], protect="changed")[0]
         if getattr(node, "mktext", None) is None:
             raise DesignError(
-                "This element is not editable text.", code="draw.notText"
+                "This shape is not a text you can edit.",
+                code="draw.notText",
             )
         registry = getattr(self.kernel.root, "fonts", None)
         if registry is None:
-            raise DesignError("No font support available.", code="draw.noFonts")
+            raise DesignError(
+                "OpenKerf cannot draw text on this computer: the support for fonts is "
+                "missing.",
+                code="draw.noFonts",
+            )
 
         text = node.mktext
         with self.elements.undoscope("Change text"):
             if fields.get("text") is not None:
                 new = str(fields["text"]).strip()
                 if not new:
-                    raise DesignError("Text cannot be empty.", code="draw.emptyText")
+                    raise DesignError(
+                        "There is no text yet. Type something first.",
+                        code="draw.emptyText",
+                    )
                 _check_placeholders(new, self._columns())
                 text = new
             if fields.get("font"):
@@ -793,7 +785,7 @@ class Drawing:
                 align = str(fields["align"])
                 if align not in self.ALIGNMENTS:
                     raise DesignError(
-                        "Text alignment has to be start, middle or end.",
+                        "Text aligns to the left, the middle or the right.",
                         code="draw.badAlign",
                     )
                 node.mkalign = align
@@ -848,7 +840,8 @@ class Drawing:
             length = _finite(length_mm, "length_mm")
             if length <= 0:
                 raise DesignError(
-                    "A bridge needs a length greater than zero.", code="bridges.needsLength"
+                    "A bridge needs a length greater than zero.",
+                    code="bridges.needsLength",
                 )
         else:
             length = None
@@ -856,19 +849,21 @@ class Drawing:
         if positions_percent is not None:
             if not isinstance(positions_percent, (list, tuple)) or not positions_percent:
                 raise DesignError(
-                    "Name at least one place for a bridge, or ask for a number of them.",
+                    "Choose at least one bridge, or remove the bridges.",
                     code="bridges.needsCount",
                 )
             spots = [_finite(value, "positions_percent") for value in positions_percent]
             for value in spots:
                 if not 0 <= value <= 100:
                     raise DesignError(
-                        "A bridge sits somewhere between 0 and 100 percent along the path.",
+                        "The place of a bridge is between 0 and 100 percent of the "
+                        "outline.",
                         code="bridges.percentRange",
                     )
             if len(spots) > MAX_COUNT:
                 raise DesignError(
-                    f"More than {MAX_COUNT} bridges in one contour is not a cut any more.",
+                    "That is too many bridges for one outline. Use at most "
+                    f"{MAX_COUNT}.",
                     code="bridges.tooMany",
                     values={"max": MAX_COUNT},
                 )
@@ -877,12 +872,13 @@ class Drawing:
             wanted = int(_finite(count, "count"))
             if wanted <= 0:
                 raise DesignError(
-                    "Ask for at least one bridge, or clear them instead.",
+                    "Choose at least one bridge, or remove the bridges.",
                     code="bridges.needsCount",
                 )
             if wanted > MAX_COUNT:
                 raise DesignError(
-                    f"More than {MAX_COUNT} bridges in one contour is not a cut any more.",
+                    "That is too many bridges for one outline. Use at most "
+                    f"{MAX_COUNT}.",
                     code="bridges.tooMany",
                     values={"max": MAX_COUNT},
                 )
@@ -898,7 +894,8 @@ class Drawing:
         skipped = len(nodes) - len(targets)
         if not targets:
             raise DesignError(
-                "Bridges only work on a rectangle, an ellipse, a polyline or a path.",
+                "Bridges only fit on a rectangle, an ellipse, a polyline or a path. "
+                "Select one of those.",
                 code="bridges.notSupported",
             )
 
@@ -943,17 +940,29 @@ class Drawing:
         if too_tight:
             node, final_length, number, total = min(too_tight, key=lambda row: row[3])
             fine = len(plan) - len(too_tight)
-            where = _shape_name(node)
-            tally = (
-                ""
-                if len(plan) == 1
-                else f" {fine} of the {len(plan)} shapes would have been fine."
-            )
+            if len(plan) > 1:
+                # Which one it is, by where it lies: a shape has no name on the screen
+                # unless somebody gave it one, and its X and Y are always there.
+                x, y, _, _ = node.bounds
+                raise DesignError(
+                    f"These bridges fit on {fine} of {len(plan)} shapes. The outline at "
+                    f"X {x / UNITS_PER_MM:.1f}, Y {y / UNITS_PER_MM:.1f} is too short "
+                    f"({total:.1f} mm). Use fewer or shorter bridges.",
+                    code="bridges.tooMuchOfSome",
+                    values={
+                        "fine": fine,
+                        "total": len(plan),
+                        "x": round(x / UNITS_PER_MM, 1),
+                        "y": round(y / UNITS_PER_MM, 1),
+                        "length": round(total, 1),
+                    },
+                )
             raise DesignError(
-                f"{number} bridges of {final_length:g} mm take "
-                f"{number * final_length:g} mm of the contour of {where}, and that "
-                f"contour is {total:.1f} mm long; at most half of it may be bridge."
-                f"{tally} Use fewer or shorter bridges."
+                f"An outline of {total:.1f} mm is too short for {number} bridges of "
+                f"{final_length:g} mm: at most half may be bridge. Use fewer or shorter "
+                "bridges.",
+                code="bridges.tooMuch",
+                values={"n": number, "size": final_length, "length": round(total, 1)},
             )
 
         with self.elements.undoscope("Bridges"):
@@ -1008,19 +1017,19 @@ class Drawing:
         count = self.STENCIL_PER_ISLAND if per_island is None else int(per_island)
         if count < 1:
             raise DesignError(
-                "A stencil needs at least one bridge per island, or the island falls out.",
+                "A stencil needs at least one bridge per island, or the island falls "
+                "out.",
                 code="stencil.needsBridge",
             )
         if width < MIN_BRIDGE_MM:
             raise DesignError(
-                f"A bridge of {width:g} mm is narrower than {MIN_BRIDGE_MM:g} mm, and a "
-                "CO2 cut is 0.1 to 0.3 mm wide itself: it would burn away and the island "
-                "would fall out anyway.",
-                code="stencil.bridgeTooThin",
                 # `mm` and not `n`: `n` is the plural selector on the interface side and is
                 # the one value that deliberately does not go through `Intl`, so a
                 # millimetre figure called `n` reaches a Dutch reader as 0.2 beside a canvas
                 # that writes 0,2.
+                f"A bridge of {width:g} mm burns away with the cut, and the island "
+                f"falls out. Use at least {MIN_BRIDGE_MM:g} mm.",
+                code="stencil.bridgeTooThin",
                 values={"mm": width, "min": MIN_BRIDGE_MM},
             )
 
@@ -1033,8 +1042,8 @@ class Drawing:
             shapes.append(node)
         if not shapes:
             raise DesignError(
-                "None of the selected shapes is one a stencil can be made of. Choose a "
-                "closed shape, or text in an outline typeface.",
+                "No stencil can be made of these shapes. Choose a closed shape, or "
+                "text in an outline font.",
                 code="stencil.nothingToDo",
             )
 
@@ -1055,16 +1064,14 @@ class Drawing:
             # font is ten contours of which nine are open; in Arial it is nine closed ones.
             if plan["open_contours"]:
                 raise DesignError(
-                    f"{plan['open_contours']} of these contours are open lines rather than "
-                    "outlines, so nothing in them can fall out. A stencil needs an outline "
-                    "typeface; a single-stroke one draws letters with strokes and has no "
-                    "inside.",
+                    f"{plan['open_contours']} of these outlines are open lines, so "
+                    "nothing can fall out of them. Choose closed shapes, or text in an "
+                    "outline font.",
                     code="stencil.singleStroke",
                     values={"n": plan["open_contours"]},
                 )
             raise DesignError(
-                "Nothing in this shape would fall out: there is no part of it that the cut "
-                "would set loose. It needs no bridges.",
+                "Nothing falls out of this shape, so it needs no bridges.",
                 code="stencil.noIslands",
             )
 
@@ -1091,12 +1098,12 @@ class Drawing:
                 # in that one case, and every client that knows the code — which is what
                 # the app is — reads "1 gap of 3 mm takes".
                 raise DesignError(
-                    f"{gaps} gaps of {width:g} mm take {taken:g} mm of a contour that is "
-                    f"{length:.1f} mm long; at most half of it may be bridge. Use a "
-                    "narrower bridge, or fewer per island.",
+                    f"{gaps} bridges of {width:g} mm take {taken:g} mm of an outline of "
+                    f"{length:.1f} mm. At most half may be bridge, so use fewer or "
+                    "narrower bridges.",
                     code="stencil.tooMuchBridge",
                     values={
-                        "gaps": gaps,
+                        "n": gaps,
                         "width": width,
                         "taken": taken,
                         "length": round(length, 1),
@@ -1189,7 +1196,10 @@ class Drawing:
 
         node = self._nodes([element_id], protect="changed")[0]
         if node.type != "elem line":
-            raise DesignError("This element is not a line.", code="draw.notALine")
+            raise DesignError(
+                "This shape is not a line.",
+                code="draw.notALine",
+            )
 
         # The client gives points as they lie on the bed; the node keeps them *before*
         # its matrix. Without converting back, a rotated line would jump as soon as you
@@ -1239,11 +1249,17 @@ class Drawing:
     def align(self, element_ids, mode: str) -> dict:
         if mode not in self.ALIGNMENTS_2D:
             raise DesignError(
-                f"Unknown alignment: {mode}. Choose from {', '.join(self.ALIGNMENTS_2D)}."
+                f"Unknown alignment: {mode}. Choose from "
+                f"{', '.join(self.ALIGNMENTS_2D)}.",
+                code="draw.unknownAlign",
+                values={"mode": mode, "known": ', '.join(self.ALIGNMENTS_2D)},
             )
         nodes = self._nodes(element_ids, protect="aligned")
         if len(nodes) < 2:
-            raise DesignError("Aligning needs at least two shapes.", code="draw.needsTwo")
+            raise DesignError(
+                "Select at least two shapes for this.",
+                code="draw.needsTwo",
+            )
         self.elements.set_emphasis(nodes)
         with self.elements.undoscope("Align"):
             self.runner.run(f"align {mode}")
@@ -1253,7 +1269,10 @@ class Drawing:
     def group(self, element_ids) -> dict:
         nodes = self._nodes(element_ids)
         if len(nodes) < 2:
-            raise DesignError("Grouping needs at least two shapes.", code="draw.needsTwo")
+            raise DesignError(
+                "Select at least two shapes for this.",
+                code="draw.needsTwo",
+            )
         self.elements.set_emphasis(nodes)
         with self.elements.undoscope("Group"):
             self.runner.run("group")
@@ -1275,7 +1294,8 @@ class Drawing:
                 groups.append(parent)
         if not groups:
             raise DesignError(
-                "This selection is not in a group.", code="draw.notInGroup"
+                "These shapes are not in a group.",
+                code="draw.notInGroup",
             )
         self.elements.set_emphasis(groups)
         with self.elements.undoscope("Ungroup"):
@@ -1294,7 +1314,10 @@ class Drawing:
         factor.
         """
         if axis not in ("horizontal", "vertical"):
-            raise DesignError("The mirror axis has to be 'horizontal' or 'vertical'.")
+            raise DesignError(
+                "The mirror axis has to be 'horizontal' or 'vertical'.",
+                code="draw.badAxis",
+            )
         nodes = self._nodes(element_ids, protect="mirrored")
         self.elements.set_emphasis(nodes)
         factors = "-1 1" if axis == "horizontal" else "1 -1"
@@ -1313,11 +1336,17 @@ class Drawing:
         """
         if operation not in self.BOOLEAN:
             raise DesignError(
-                f"Unknown operation: {operation}. Choose from {', '.join(self.BOOLEAN)}."
+                f"Unknown operation: {operation}. Choose from "
+                f"{', '.join(self.BOOLEAN)}.",
+                code="draw.unknownBoolean",
+                values={"operation": operation, "known": ', '.join(self.BOOLEAN)},
             )
         nodes = self._nodes(element_ids, protect="combined")
         if len(nodes) < 2:
-            raise DesignError(f"{operation} needs at least two shapes.")
+            raise DesignError(
+                "Select at least two shapes to combine.",
+                code="draw.needsTwoToCombine",
+            )
         before = {id(n) for n in self.elements.elems()}
         self.elements.set_emphasis(nodes)
         with self.elements.undoscope(operation):
@@ -1325,7 +1354,8 @@ class Drawing:
         created = [n for n in self.elements.elems() if id(n) not in before]
         if not created:
             raise DesignError(
-                f"{operation} yielded nothing — do the shapes actually overlap?",
+                "Combining left nothing over, so nothing was changed. Do the shapes "
+                "overlap?",
                 code="draw.booleanEmpty",
             )
         self.elements.validate_ids()
@@ -1339,7 +1369,10 @@ class Drawing:
         """A parallel contour at a distance — for kerf compensation or a border."""
         distance = _finite(distance_mm, "distance_mm")
         if distance == 0:
-            raise DesignError("An offset of zero yields nothing.")
+            raise DesignError(
+                "An offset of zero changes nothing. Fill in a distance.",
+                code="draw.offsetZero",
+            )
         nodes = self._nodes(element_ids, protect="offset")
         before = {id(n) for n in self.elements.elems()}
         self.elements.set_emphasis(nodes)
@@ -1347,7 +1380,10 @@ class Drawing:
             self.runner.run(f"offset {distance:.4f}mm")
         created = [n for n in self.elements.elems() if id(n) not in before]
         if not created:
-            raise DesignError("The engine made no offset.", code="draw.noOffset")
+            raise DesignError(
+                "No outline is left at this distance. Try a smaller one.",
+                code="draw.noOffset",
+            )
         self.elements.validate_ids()
         self.elements.set_emphasis(created)
         self._refresh()
@@ -1374,7 +1410,9 @@ class Drawing:
 
         if style not in STYLES:
             raise DesignError(
-                f"Unknown corner style: {style}. Choose 'round' or 'chamfer'."
+                f"The corner style “{style}” does not exist. Choose round or chamfer.",
+                code="corners.unknownStyle",
+                values={"style": style},
             )
         size = _positive(size_mm, "size_mm")
         nodes = self._nodes(element_ids, protect="changed")
@@ -1400,7 +1438,7 @@ class Drawing:
                         geom, size * units, style
                     )
                 except CornerError as e:
-                    raise DesignError(str(e), code=getattr(e, "code", None)) from e
+                    raise DesignError(str(e), code=e.code, values=e.values) from e
                 skipped += missed
                 # `replace_node` hands back the *new* node; the old one is disconnected
                 # after that and its id says nothing any more.
@@ -1443,7 +1481,10 @@ class Drawing:
         command = self.EFFECTS.get(effect)
         if command is None:
             raise DesignError(
-                f"Unknown effect: {effect}. Choose from {', '.join(sorted(self.EFFECTS))}."
+                f"Unknown effect: {effect}. Choose from "
+                f"{', '.join(sorted(self.EFFECTS))}.",
+                code="draw.unknownEffect",
+                values={"effect": effect, "known": ', '.join(sorted(self.EFFECTS))},
             )
         nodes = self._nodes(element_ids, protect="changed")
         self.elements.set_emphasis(nodes)
@@ -1471,7 +1512,7 @@ class Drawing:
             self.runner.run("copy")
         created = [n for n in self.elements.elems() if id(n) not in before]
         if not created:
-            raise DesignError("The engine duplicated nothing.")
+            raise fault("The engine duplicated nothing.")
         # The engine copies the lock along with everything else, and then the copy of a
         # locked jig cannot be dragged into place — the opposite of what duplicating is
         # for. Measured before this line: duplicate a locked rectangle and the new one
@@ -1566,7 +1607,10 @@ class Drawing:
         """
         count = len(self._clipboard_nodes())
         if not count:
-            raise DesignError("The clipboard is empty.")
+            raise DesignError(
+                "There is nothing to paste. Copy or cut a shape first.",
+                code="edit.clipboardEmpty",
+            )
         box = self._clipboard_bounds()
         if x_mm is not None and y_mm is not None and box is not None:
             dx = _finite(x_mm, "x_mm") - box["x_mm"]
@@ -1579,7 +1623,7 @@ class Drawing:
         self.runner.run(f"clipboard paste -x {_mm(dx)} -y {_mm(dy)}")
         pasted = [n for n in self.elements.elems() if id(n) not in before]
         if not pasted:
-            raise DesignError("The engine pasted nothing.")
+            raise fault("The engine pasted nothing.")
 
         # The same trap as with `grid`/`radial`: `clipboard paste` shifts its copies with
         # a raw `node.matrix *= matrix`, and that assignment reports nothing to the node.
@@ -1705,7 +1749,10 @@ class Drawing:
         nodes = find_nodes(self.elements, ids)
         for node_id, node in zip(ids, nodes):
             if node is None:
-                raise DesignError(f"Element {node_id} does not exist (any more).")
+                raise DesignError(
+                    "That shape is no longer there. Select the shapes again.",
+                    code="edit.staleElement",
+                )
         if protect is not None:
             from .locking import refuse_locked
 
@@ -1729,7 +1776,10 @@ class Drawing:
         command = OPERATIONS.get(kind)
         if command is None:
             raise DesignError(
-                f"Unknown layer type: {kind}. Choose from {', '.join(sorted(OPERATIONS))}."
+                f"Unknown kind of layer: {kind}. Choose from "
+                f"{', '.join(sorted(OPERATIONS))}.",
+                code="layer.unknownType",
+                values={"kind": kind, "known": ', '.join(sorted(OPERATIONS))},
             )
         parts = [command]
         if speed is not None:
@@ -1737,7 +1787,10 @@ class Drawing:
         if power_percent is not None:
             percent = _finite(power_percent, "power_percent")
             if not 0 < percent <= 100:
-                raise DesignError("power_percent has to be between 0 and 100.")
+                raise DesignError(
+                    "Power must be above 0 and at most 100 percent.",
+                    code="layer.powerRange",
+                )
             # The console expects the engine's 0-1000 scale.
             parts += ["-p", f"{percent * 10:g}"]
 
@@ -1747,7 +1800,10 @@ class Drawing:
             self.runner.run(" ".join(parts))
         created = [o for o in self.elements.ops() if id(o) not in before]
         if not created:
-            raise DesignError("The engine created no layer.", code="draw.noLayer")
+            raise DesignError(
+                "OpenKerf could not make a layer. Try again.",
+                code="draw.noLayer",
+            )
         operation = created[0]
         # A name you recognise, instead of "Cut defaultmm/s @default".
         operation.label = str(label) if label else self.LAYER_NAMES.get(kind, kind)
@@ -1782,19 +1838,25 @@ class Drawing:
         go wrong at every intervening grid cell.
         """
         if (direction is None) == (index is None):
-            raise DesignError("Give one of the two: 'direction' or 'index'.")
+            raise DesignError(
+                "Give one of the two: 'direction' or 'index'.",
+                code="layer.moveNeedsOne",
+            )
         if direction is not None and direction not in ("up", "down"):
-            raise DesignError("direction has to be 'up' or 'down'.")
+            raise DesignError(
+                "The direction has to be 'up' or 'down'.",
+                code="layer.moveDirection",
+            )
         operation = self._operation(operation_id)
         parent = operation.parent
         if parent is None:
-            raise DesignError("This layer is not in the operations tree.")
+            raise fault("This layer is not in its own branch of the operations tree.")
 
         siblings = list(parent.children)
         try:
             here = siblings.index(operation)
         except ValueError:  # pragma: no cover - the tree is already inconsistent then
-            raise DesignError("This layer is not in its own branch.")
+            raise fault("This layer is not in its own branch of the operations tree.")
 
         # The list counts in layers, we count in children of `branch ops`. To the user
         # "place 3" is the third *layer*, not the third node; with a test grid or an empty
@@ -1824,10 +1886,15 @@ class Drawing:
             try:
                 wanted = int(index)
             except (TypeError, ValueError):
-                raise DesignError("index has to be a whole number.")
+                raise DesignError(
+                    "The index has to be a whole number.",
+                    code="layer.moveIndex",
+                )
             if not 0 <= wanted < len(plain):
                 raise DesignError(
-                    f"index has to be between 0 and {len(plain) - 1}."
+                    "The list of layers has changed since you started dragging. Try "
+                    "again.",
+                    code="layer.moveOutside",
                 )
             anchor = plain[wanted]
             if anchor is operation:
@@ -1972,12 +2039,16 @@ class Drawing:
         """
         if kind not in OPERATIONS:
             raise DesignError(
-                f"Unknown layer type: {kind}. Choose from {', '.join(sorted(OPERATIONS))}."
+                f"Unknown kind of layer: {kind}. Choose from "
+                f"{', '.join(sorted(OPERATIONS))}.",
+                code="layer.unknownType",
+                values={"kind": kind, "known": ', '.join(sorted(OPERATIONS))},
             )
         old = self._operation(operation_id)
         if self._is_grid_cell(old, operation_id):
             raise DesignError(
-                "This is a cell of a test grid; the kind of operation is the test.",
+                "This layer is one square of a test grid, so its kind is part of the "
+                "test and stays as it is.",
                 code="layer.gridCell",
             )
         if str(old.type) == f"op {kind}" or (
@@ -2020,12 +2091,10 @@ class Drawing:
         unwanted = [node for node in shapes if not _may_hold(kind, node)]
         if unwanted:
             raise DesignError(
-                f"{len(unwanted)} shape{'s' if len(unwanted) != 1 else ''} in this layer "
-                f"cannot go into a {self.LAYER_NAMES.get(kind, kind)} layer: it burns "
-                "single points, so a point is the only thing it takes. Take those shapes "
-                "out of the layer first, or make a new layer for them.",
+                f"{len(unwanted)} shapes in this layer are not points, and a Dots layer "
+                "takes only points. Move everything else to another layer first.",
                 code="layer.typeWontHold",
-                values={"n": len(unwanted), "kind": self.LAYER_NAMES.get(kind, kind)},
+                values={"n": len(unwanted)},
             )
 
         with self.elements.undoscope("Change layer type"):
@@ -2033,7 +2102,10 @@ class Drawing:
             self.runner.run(OPERATIONS[kind])
             created = [o for o in self.elements.ops() if id(o) not in before]
             if not created:
-                raise DesignError("The engine created no layer.", code="draw.noLayer")
+                raise DesignError(
+                    "OpenKerf could not make a layer. Try again.",
+                    code="draw.noLayer",
+                )
             fresh = created[0]
             for name, value in kept.items():
                 setattr(fresh, name, value)
@@ -2125,9 +2197,8 @@ class Drawing:
             )
             if blocked:
                 raise DesignError(
-                    "This is a cell of a test grid; speed and power are fixed "
-                    f"because they are the test. Only burn-along can be changed "
-                    f"({', '.join(blocked)} refused).",
+                    "This layer is one square of a test grid, so its values are the "
+                    "test. You can only switch it on or off.",
                     code="layer.gridCellValues",
                 )
         applied = {}
@@ -2141,7 +2212,8 @@ class Drawing:
                 name = str(fields["label"]).strip()
                 if not name:
                     raise DesignError(
-                        "A layer needs a name.", code="layer.needsName"
+                        "A layer needs a name.",
+                        code="layer.needsName",
                     )
                 operation.label = name
                 applied["label"] = operation.label
@@ -2151,7 +2223,10 @@ class Drawing:
             if fields.get("power_percent") is not None:
                 percent = _finite(fields["power_percent"], "power_percent")
                 if not 0 < percent <= 100:
-                    raise DesignError("power_percent has to be between 0 and 100.")
+                    raise DesignError(
+                        "Power must be above 0 and at most 100 percent.",
+                        code="layer.powerRange",
+                    )
                 operation.power = percent * 10
                 applied["power"] = operation.power
             if fields.get("passes") is not None:
@@ -2167,15 +2242,16 @@ class Drawing:
                 step = _finite(fields["z_step_mm"], "z_step_mm")
                 if step and not self.z_step_supported():
                     raise DesignError(
-                        "This machine has no Z axis the driver can move, so a step "
-                        "per pass would do nothing. Switch the Z axis on at the "
-                        "machine, or leave this field empty.",
+                        "OpenKerf cannot move a Z axis on this machine. Switch on the "
+                        "Z axis in the machine settings, or leave this field empty.",
                         code="layer.noZAxis",
                     )
                 if abs(step) > self.Z_STEP_LIMIT_MM:
                     raise DesignError(
-                        f"z_step_mm has to be between -{self.Z_STEP_LIMIT_MM:g} and "
-                        f"{self.Z_STEP_LIMIT_MM:g} mm."
+                        "That is too far for one pass. Fill in at most "
+                        f"{self.Z_STEP_LIMIT_MM:g} mm, up or down.",
+                        code="layer.zStepRange",
+                        values={"max": self.Z_STEP_LIMIT_MM},
                     )
                 # 0 is "off", not "drop zero millimetres": without that difference a
                 # switched-off step would still produce the split plan.
@@ -2193,13 +2269,19 @@ class Drawing:
                 # The line spacing of a raster engraving; too high costs hours.
                 dpi = _positive(fields["dpi"], "dpi")
                 if not 10 <= dpi <= 2000:
-                    raise DesignError("dpi has to be between 10 and 2000.")
+                    raise DesignError(
+                        "The DPI has to be between 10 and 2000.",
+                        code="layer.dpiRange",
+                    )
                 operation.dpi = dpi
                 applied["dpi"] = dpi
             if fields.get("overscan_mm") is not None:
                 distance = _finite(fields["overscan_mm"], "overscan_mm")
                 if not 0 <= distance <= 50:
-                    raise DesignError("overscan_mm has to be between 0 and 50.")
+                    raise DesignError(
+                        "Overscan has to be between 0 and 50 mm.",
+                        code="layer.overscanRange",
+                    )
                 # The engine wants a length *with* a unit, not a bare number.
                 operation.overscan = f"{distance}mm"
                 applied["overscan"] = operation.overscan
@@ -2212,9 +2294,8 @@ class Drawing:
                 # stays on and the user thinks it is off because the switch says so.
                 if not self.air_assist_supported():
                     raise DesignError(
-                        "This machine has no command for air assist, so a switch "
-                        "here would do nothing. Set up at the machine first which "
-                        "method drives the blower.",
+                        "OpenKerf cannot switch the air assist of this machine. Choose "
+                        "in the machine settings first how it is switched.",
                         code="layer.noAirAssist",
                     )
                 aan = bool(fields["air_assist"])
@@ -2383,7 +2464,10 @@ class Drawing:
     def _valid_color(color) -> str:
         wanted = normalise(color)
         if wanted is None:
-            raise DesignError("color has to be a #rrggbb value.")
+            raise DesignError(
+                "The colour has to be a #rrggbb value.",
+                code="layer.badColor",
+            )
         return wanted
 
     def delete_operation(self, operation_id: str) -> dict:
@@ -2414,13 +2498,14 @@ class Drawing:
         target = self._operation(target_id)
         if source is target:
             raise DesignError(
-                "A layer cannot be merged into itself; choose another layer for its shapes.",
+                "A layer cannot be merged with itself. Choose another layer.",
                 code="layer.mergeSelf",
             )
         for node, node_id in ((source, operation_id), (target, target_id)):
             if self._is_grid_cell(node, node_id):
                 raise DesignError(
-                    "This is a cell of a test grid; its shapes and settings are the test.",
+                    "This layer is one square of a test grid. Its shapes and values "
+                    "are the test, so it cannot be merged.",
                     code="layer.mergeGridCell",
                 )
         shapes = [
@@ -2435,9 +2520,8 @@ class Drawing:
             # One plural sentence, the way `stencil.singleStroke` does it; the catalogue
             # says the one-shape case with `{one, other}`.
             raise DesignError(
-                f"{n} shapes in this layer cannot go into "
-                f"“{operation_label(target)}”: it burns single points, so a point is the "
-                "only thing it takes. Choose another layer for the shapes.",
+                f"{n} shapes do not go into “{operation_label(target)}”: that layer "
+                "takes only points. Choose another layer.",
                 code="layer.mergeWontHold",
                 values={"n": n, "label": operation_label(target)},
             )
@@ -2545,7 +2629,10 @@ class Drawing:
             wanted = _OPERATION_TYPES.get(kind)
             if wanted is None:
                 raise DesignError(
-                    f"Unknown layer type: {kind}. Choose from {', '.join(sorted(OPERATIONS))}."
+                    f"Unknown kind of layer: {kind}. Choose from "
+                    f"{', '.join(sorted(OPERATIONS))}.",
+                    code="layer.unknownType",
+                    values={"kind": kind, "known": ', '.join(sorted(OPERATIONS))},
                 )
             bestaand = [
                 op
@@ -2567,9 +2654,10 @@ class Drawing:
         refused = len(nodes) - len(moving)
         if refused and not moving:
             raise DesignError(
-                _takes_only(target, refused),
+                "This layer cannot hold these shapes, so nothing was changed. Dots "
+                "takes only points; Cut and Line engrave take no images. Choose "
+                "another layer.",
                 code="layer.takesOnly",
-                values={"n": refused, "kind": _layer_kind(target)},
             )
 
         assigned = 0
@@ -2677,7 +2765,10 @@ class Drawing:
             if str(op.type).startswith("op ") and not self._is_board_layer(op)
         ]
         if not doomed:
-            raise DesignError("There is no layer to throw away.")
+            raise DesignError(
+                "There are no layers to remove.",
+                code="layer.noneToRemove",
+            )
         ids = [op.id for op in doomed]
         with self.elements.undoscope("Remove all layers"):
             for op in doomed:
@@ -2744,7 +2835,10 @@ class Drawing:
 
         text = str(value).strip()
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", text):
-            raise DesignError("color has to be a #rrggbb value.")
+            raise DesignError(
+                "The colour has to be a #rrggbb value.",
+                code="layer.badColor",
+            )
         operation.color = Color(text)
         return text
 
@@ -2764,9 +2858,15 @@ class Drawing:
     def _operation(self, operation_id: str):
         node = self.elements.find_node(operation_id)
         if node is None:
-            raise DesignError(f"Layer {operation_id} does not exist (any more).")
+            raise DesignError(
+                "This layer is no longer there. Choose another one.",
+                code="layer.gone",
+            )
         if not str(node.type).startswith(("op ", "effect ")):
-            raise DesignError(f"{operation_id} is not a layer.")
+            raise DesignError(
+                "This layer is no longer there. Choose another one.",
+                code="layer.gone",
+            )
         return node
 
     def fonts(self) -> list[dict]:
@@ -3471,7 +3571,7 @@ class Drawing:
         finally:
             self.elements._filename = name_before
         if not target.is_file():
-            raise DesignError("The engine wrote no file.")
+            raise fault("The engine wrote no SVG file.")
         return target
 
     def export_project(self, library, filename: str = "project.openkerf", sheets=None):
@@ -3601,7 +3701,10 @@ class Drawing:
 
         source = Path(path)
         if not zipfile.is_zipfile(source):
-            raise DesignError("This is not an OpenKerf project.", code="project.notOurs")
+            raise DesignError(
+                "This is not an OpenKerf project.",
+                code="project.notOurs",
+            )
         # Before one shape is touched: a series counts plates made from *this* drawing,
         # and this method replaces the drawing. Asked here rather than beside the list
         # below, because a refusal that arrives after the sheets are in leaves a project
@@ -3611,7 +3714,10 @@ class Drawing:
         with zipfile.ZipFile(source) as bundle:
             names = set(bundle.namelist())
             if "design.svg" not in names:
-                raise DesignError("The project holds no design.", code="project.noDesign")
+                raise DesignError(
+                    "There is no design in this project.",
+                    code="project.noDesign",
+                )
             svg = bundle.read("design.svg")
             context = (
                 json.loads(bundle.read("library.json")) if "library.json" in names else {}
@@ -3743,16 +3849,6 @@ class Drawing:
 THICKNESS_SLACK = 0.51
 
 
-def _mm_tekst(value) -> str:
-    """
-    3 rather than 3.0.
-
-    The decimal separator stays a point here: this is the source language of the
-    API, and the interface writes the number again in the reader's own notation.
-    """
-    return f"{float(value):g}"
-
-
 # How heavily an objection weighs. Not all warnings are equally bad, and showing them
 # with equal weight leaves the user to work out what has to come first — exactly at the
 # moment they do not feel like it.
@@ -3788,10 +3884,13 @@ def _layer_warnings(entry: dict | None, sheet: dict | None) -> list[dict]:
         and entry["material_id"] != vel_materiaal
     ):
         warnings.append(
-            {
-                "code": "ander-materiaal",
-                "text": f"This setting is for {van}; this sheet is {vel_naam}.",
-            }
+            note(
+                "layer.otherMaterial",
+                "This setting is for {material}; this sheet is {sheet}.",
+                material=van,
+                sheet=vel_naam,
+            )
+            | {"code": "ander-materiaal", "note": "layer.otherMaterial"}
         )
     elif (
         vel_dikte is not None
@@ -3799,28 +3898,30 @@ def _layer_warnings(entry: dict | None, sheet: dict | None) -> list[dict]:
         and abs(float(entry["thickness_mm"]) - float(vel_dikte)) >= THICKNESS_SLACK
     ):
         warnings.append(
-            {
-                "code": "andere-dikte",
-                "text": (
-                    f"This setting is for {_mm_tekst(entry['thickness_mm'])} mm; "
-                    f"this sheet is {_mm_tekst(vel_dikte)} mm."
-                ),
-            }
+            note(
+                "layer.otherThickness",
+                "This setting is for {material_mm} mm; this sheet is {sheet_mm} mm.",
+                material_mm=float(entry["thickness_mm"]),
+                sheet_mm=float(vel_dikte),
+            )
+            | {"code": "andere-dikte", "note": "layer.otherThickness"}
         )
 
     if entry.get("source") == "geextrapoleerd":
         warnings.append(
-            {
-                "code": "nooit-gebrand",
-                "text": "Calculated from another thickness — never burned.",
-            }
+            note(
+                "layer.calculated",
+                "This setting was calculated from another thickness and never burned.",
+            )
+            | {"code": "nooit-gebrand", "note": "layer.calculated"}
         )
     elif entry.get("source") == "geimporteerd":
         warnings.append(
-            {
-                "code": "nooit-gebrand",
-                "text": "Taken from another machine — never burned here.",
-            }
+            note(
+                "layer.imported",
+                "This setting comes from another machine and was never burned here.",
+            )
+            | {"code": "nooit-gebrand", "note": "layer.imported"}
         )
 
     # The heaviest objection at the top, so that the reader does not have to weigh them.

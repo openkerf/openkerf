@@ -49,7 +49,9 @@
 	 * again. That is why "Burn this one again" is `redo()` — which points and marks
 	 * and sends nothing to the laser.
 	 */
+	import { sheetLabel } from '$lib/sheet-name';
 	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { noteText } from '$lib/i18n/core.ts';
 	import Dialog from './Dialog.svelte';
 	import EmptyState from './EmptyState.svelte';
 	import Icon from './Icon.svelte';
@@ -118,6 +120,7 @@
 	let fileName = $state<string | null>(null);
 	/** The name the reader knows it by, which is the one worth showing. */
 	let onDisk = $state<string | null>(null);
+	let beingRead = $state(false);
 	/** Whether the first row holds the column names. Pre-filled with the server's guess. */
 	let header = $state(true);
 	let skipBlank = $state(true);
@@ -375,7 +378,9 @@
 
 	async function pick(file: File) {
 		onDisk = file.name;
+		beingRead = true;
 		const answer = await series.upload(file);
+		beingRead = false;
 		if (!answer) {
 			onDisk = null;
 			return;
@@ -543,7 +548,7 @@
 						<p class="help">{t('series.step', { n: i18n.number(sum.step) })}</p>
 					{/if}
 					{#if !reads}
-						<Notice tone="warn">{t('series.nothingReads')}</Notice>
+						<Notice tone="warn">{t('series.nothingReads', { example: example(columns[0] ?? 'name') })}</Notice>
 					{/if}
 					{#if sum?.source?.kind === 'numbers'}
 						<p class="help">
@@ -653,7 +658,7 @@
 						/>
 					</label>
 					{#if onDisk}
-						<span class="help">{t('series.chosen', { file: onDisk })}</span>
+						<span class="help">{beingRead ? t('series.chosen', { file: onDisk }) : t('series.read', { file: onDisk })}</span>
 					{/if}
 				</div>
 				{#if !fileName}
@@ -737,9 +742,7 @@
 					</dl>
 
 					{#each sample.warnings ?? [] as warning (warning.code)}
-						<!-- The server's own sentence: it names numbers this side cannot know,
-						     and it reaches curl and the logs in the same words. -->
-						<Notice tone="warn">{warning.text}</Notice>
+						<Notice tone="warn">{noteText(warning)}</Notice>
 					{/each}
 
 					<div class="tabelrol">
@@ -858,14 +861,14 @@
 							<!-- The fields are gone once the plate is laid out, so the size comes
 							     back into the sentence: this is then the only place it is said. -->
 							{t('series.plate.sheet', {
-								name: sheets.active?.name ?? '',
+								name: sheetLabel(sheets.active?.name ?? ''),
 								size: t('series.plate.size', {
 									w: i18n.number(sheets.active?.width_mm ?? 0),
 									h: i18n.number(sheets.active?.height_mm ?? 0)
 								})
 							})}
 						{:else}
-							{sheets.active?.name ?? ''}
+							{sheetLabel(sheets.active?.name ?? '')}
 						{/if}
 						· {materialName ?? t('sheets.materialNotFilled')}
 					</p>
@@ -889,7 +892,7 @@
 							/>
 						</div>
 						<button class="btn ghost material" type="button" onclick={() => onEditMaterial?.()}>
-							{materialName ? t('series.plate.material.change') : t('series.plate.material')}
+							{materialName ? t('series.plate.material.change') : t('topbar.material.choose')}
 						</button>
 					{/if}
 					{#if series.plateError}
@@ -900,12 +903,13 @@
 						     has just been filled, so what is said here is what the plate now
 						     holds — and the number of plates comes from the run's own sum. -->
 						<p class="help">
-							{t('series.plate.done', { n: i18n.number(sum?.step ?? 1) })}
+							{t('series.plate.done', { n: sum?.step ?? 1, pieces: i18n.number(sum?.step ?? 1) })}
 						</p>
 						{#if (sum?.burns ?? 1) > 1}
 							<p class="help">
 								{t('series.plate.more', {
 									burns: i18n.number(sum?.burns ?? 1),
+									n: lastPlaces,
 									last: i18n.number(lastPlaces)
 								})}
 							</p>
@@ -920,6 +924,7 @@
 									w: i18n.number(series.plate.piece_mm[0]),
 									h: i18n.number(series.plate.piece_mm[1])
 								}),
+								n: series.plate.places,
 								places: i18n.number(series.plate.places),
 								across: i18n.number(series.plate.columns),
 								down: i18n.number(series.plate.rows)
@@ -932,6 +937,7 @@
 							<p class="help">
 								{t('series.plate.more', {
 									burns: i18n.number(series.plate.burns),
+									n: series.plate.last_places,
 									last: i18n.number(series.plate.last_places)
 								})}
 							</p>

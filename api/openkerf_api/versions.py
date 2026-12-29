@@ -108,7 +108,8 @@ class Versions:
         path = self._of(name) / f"{id}{SUFFIX}"
         if not _ID.match(id or "") or not path.is_file():
             raise DesignError(
-                "This version is not there any more.", code="project.versionMissing"
+                "This version is no longer there. Choose another one.",
+                code="project.versionMissing",
             )
         return path
 

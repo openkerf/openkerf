@@ -12,6 +12,7 @@ from contextlib import contextmanager
 
 from .busy import refuse_while_a_file_is_being_sent
 from .link import (
+    refused_to_start,
     job_under_way,
     link_for,
     on_the_line,
@@ -65,6 +66,30 @@ PLAN_SPOOL = "plan spool"
 #: whole build. Measured per phase at 960 squares: copy 0.006 s, preprocess
 #: 0.008 s, validate 0.000 s, blob 0.260 s, preopt 0.000 s, optimize 2.261 s.
 PREVIEW_PHASES = ("plan preprocess", "plan validate", "plan blob")
+
+
+def _is_damaged(path: str) -> bool:
+    """Whether a file of a kind we do open cannot be read as that kind.
+
+    Only asked when nothing came out of it. Pillow for a picture and an XML parser for an
+    SVG; anything else is not judged here, and "holds no shapes" stays what we say.
+    """
+    lower = path.lower()
+    try:
+        if lower.endswith(".svg"):
+            from xml.etree import ElementTree
+
+            ElementTree.parse(path)
+        elif lower.endswith(
+            (".png", ".jpg", ".jpeg", ".jpe", ".bmp", ".gif", ".webp", ".tiff", ".ico")
+        ):
+            from PIL import Image
+
+            with Image.open(path) as picture:
+                picture.load()
+    except Exception:
+        return True
+    return False
 
 
 def plan_seconds(items) -> tuple[float, int]:
@@ -219,30 +244,55 @@ class CommandRunner:
         readable but empty — an SVG without shapes loads without complaint and produces an
         empty bed. Both get their own sentence here, in the language of somebody who wanted to
         open a drawing.
+
+        A damaged photo and a `.txt` leave the bed empty just as quietly, without the
+        engine raising anything: measured, both came back as "holds no shapes, look for a
+        hidden layer". So an empty bed is asked why before it is called a drawing without
+        shapes.
         """
+        from .edits import DesignError
+
         name = path.rsplit("/", 1)[-1]
         voor = self._element_count()
         try:
             output = self.run(f'load "{path}"')
         except CommandError as e:
-            raise CommandError(
-                "load",
-                [
-                    f"“{name}” cannot be read. The file is damaged or it is not a "
-                    "drawing — check that you have the right export (SVG, DXF, PNG "
-                    "or an RD file).",
-                ],
+            raise DesignError(
+                f"“{name}” cannot be read. Check that it is an SVG, DXF, PNG, JPG or RD "
+                "file and that it is not damaged.",
+                code="load.unreadable",
+                values={"name": name},
+                technical="\n".join(str(line) for line in e.output or []),
             ) from e
         if self._element_count() <= voor:
-            raise CommandError(
-                "load",
-                [
-                    f"There is no drawing in “{name}”. The file was read but holds "
-                    "no shapes — with an SVG from a drawing program that is usually "
-                    "because everything is on a hidden layer.",
-                ],
+            if not self._can_open(path):
+                raise DesignError(
+                    f"OpenKerf cannot open “{name}”. Use an SVG, DXF, PNG, JPG or RD file.",
+                    code="load.unsupported",
+                    values={"name": name},
+                )
+            if _is_damaged(path):
+                raise DesignError(
+                    f"“{name}” cannot be read. Check that it is an SVG, DXF, PNG, JPG or RD "
+                    "file and that it is not damaged.",
+                    code="load.unreadable",
+                    values={"name": name},
+                )
+            raise DesignError(
+                f"“{name}” holds no shapes. Look in the drawing program whether "
+                "everything stands on a hidden layer.",
+                code="load.noShapes",
+                values={"name": name},
             )
         return output
+
+    def _can_open(self, path: str) -> bool:
+        """Whether any loader takes this kind of file, by the engine's own list."""
+        for loader, _name, _short in self.kernel.find("load"):
+            for _description, extensions, _mime in loader.load_types():
+                if path.lower().endswith(extensions):
+                    return True
+        return False
 
     def _element_count(self) -> int:
         """How many shapes are in the tree; 0 when the engine does not co-operate."""
@@ -327,14 +377,14 @@ class CommandRunner:
         burnable = self._require_something_to_burn()
         if job_under_way(link) is not None:
             raise DesignError(
-                "A job is already on this machine. Wait until it is done, or stop it; "
-                "nothing has been sent.",
+                "A job is already on this machine, so nothing was sent. Wait until it "
+                "is done, or stop it.",
                 code="job.alreadyOnTheMachine",
             )
         if (link.connection() or {}).get("state") != "connected":
             raise DesignError(
-                "There is no working line to the machine, so this did not reach it. "
-                "Connect first, then try again.",
+                "There is no connection to the machine, so nothing was sent. Connect "
+                "first, then try again.",
                 code="machine.notConnected",
             )
         rd = self.build_job_bytes(mutators)
@@ -346,12 +396,7 @@ class CommandRunner:
         try:
             link.start_job(rd, title, estimate_seconds=estimate)
         except (ConnectionError, TimeoutError) as error:
-            detail = str(error).strip()
-            raise DesignError(
-                f"The machine did not take the job: {detail}",
-                code="job.notStarted",
-                values={"detail": detail},
-            ) from error
+            raise refused_to_start(error) from error
         return [f"Sent {title} ({len(rd)} bytes) to the machine."]
 
     def _require_something_to_burn(self) -> int:
@@ -367,8 +412,8 @@ class CommandRunner:
             burnable += sum(1 for child in operation.children)
         if not burnable:
             raise DesignError(
-                "There is nothing ready to burn. Draw or load something, and put it "
-                "in a layer that burns — a layer with 'burn along' off is skipped.",
+                "There is nothing to burn. Draw or load something, and put it in a "
+                "layer that burns: a layer that is switched off is skipped.",
                 code="job.nothingToBurn",
             )
         return burnable
@@ -417,7 +462,7 @@ class CommandRunner:
         device = getattr(self.kernel, "device", None)
         if not self.keeps_files():
             raise DesignError(
-                "This machine does not keep files in memory; that is a Ruida thing.",
+                "This machine cannot keep files in its memory. Only a Ruida can.",
                 code="upload.notRuida",
             )
 
@@ -1122,8 +1167,8 @@ class CommandRunner:
 
         if getattr(self.link(), "carries_jobs", False):
             raise DesignError(
-                "This machine has no queue: it holds one job at a time. To end the "
-                "job on it, press Stop.",
+                "This machine has no queue: it holds one job at a time. Press Stop to "
+                "end that job.",
                 code="job.noQueue",
             )
         return self.run("spool clear")

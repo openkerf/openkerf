@@ -45,7 +45,7 @@
 	/**
 	 * The wizard changes the answer, so ask again after the wizard.
 	 *
-	 * This was the bug Jelle found: anybody starting on the work area gets `gateState =
+	 * This was the bug the owner found: anybody starting on the work area gets `gateState =
 	 * 'needed'` here, goes into the wizard, creates their machine and clicks "To the work
 	 * area" — and lands on the welcome gate again, because that `gateState` from before the
 	 * wizard was still there. Only a manual refresh helped, and that is precisely the

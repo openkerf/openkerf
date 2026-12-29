@@ -84,7 +84,7 @@ def test_other_work_than_was_prepared_is_not_sent(client, sent, path, change):
         assert client.post("/api/sheets/sheet-2/activate").status_code == 200
     answer = client.post(path, json={"work": work})
     assert refused(answer), answer.text
-    assert "nothing has been sent" in answer.json()["detail"]
+    assert "nothing was sent" in answer.json()["detail"]
     assert sent == []
     assert client.post(path, json={"work": prepared(client)}).status_code == 200
     # And who says nothing is taken at its word.

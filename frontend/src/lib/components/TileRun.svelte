@@ -12,6 +12,7 @@
 	 * adds its own head position to it.
 	 */
 	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { translateCode } from '$lib/i18n/core.ts';
 	import type { TilingStore } from '$lib/tiling.svelte';
 	import Icon from './Icon.svelte';
 	import Notice from './Notice.svelte';
@@ -43,7 +44,7 @@
 	 * second branch was unreachable and suggested a care that was not there.
 	 *
 	 * If the plate exceeds the bed in height it goes **up** — the direction
-	 * Jelle's 5030 needs, and the only one a machine without side feed can do. For
+	 * the owner's 5030 needs, and the only one a machine without side feed can do. For
 	 * a plate that is too wide it says "left"; that is not confirmed on a machine
 	 * and stands until someone measures otherwise.
 	 */
@@ -141,7 +142,7 @@
 			</ol>
 
 		{#if run.stale}
-			<Notice tone="warn" live>{run.message}</Notice>
+			<Notice tone="warn" live>{translateCode(run.code ?? null, run.message)}</Notice>
 		{:else if !run.aligned}
 			<p>
 				{#if first}

@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/stores';
 	import { t } from '$lib/i18n/index.svelte';
-	import { kindOfMachine, KINDS } from '$lib/machines.svelte';
+	import { kindOfMachine, KINDS, modelNote } from '$lib/machines.svelte';
 	import { createStore } from '$lib/setup.svelte';
 	import Notice from '$components/Notice.svelte';
 	import EmptyState from '$components/EmptyState.svelte';
@@ -62,7 +62,7 @@
 	/>
 
 	{#each families as family (family.family)}
-		<h2 class="label-section">{family.family}</h2>
+		<h2 class="label-section">{family.family === 'Overig' ? t('setup.catalogue.other') : family.family}</h2>
 		<ul class="types">
 			{#each family.machines as machine (machine.key)}
 				<li>
@@ -70,8 +70,8 @@
 					     its own and has to survive a refresh. -->
 					<a class="card inset type" href="/setup/name?type={encodeURIComponent(machine.key)}">
 						<span class="name">{machine.friendly_name}</span>
-						{#if machine.extended_info}
-							<span class="help clamp">{machine.extended_info}</span>
+						{#if modelNote(machine)}
+							<span class="help clamp">{modelNote(machine)}</span>
 						{/if}
 					</a>
 				</li>

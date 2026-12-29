@@ -10,6 +10,7 @@
 	 */
 
 	import { t } from '$lib/i18n/index.svelte';
+	import { apiError } from '$lib/i18n/core.ts';
 	import Notice from './Notice.svelte';
 
 	type Font = { file: string; name: string };
@@ -77,7 +78,10 @@
 			});
 			if (!response.ok) {
 				importError =
-					(await response.json().catch(() => null))?.detail ?? t('error.importFailed');
+					apiError(
+						response,
+						(await response.json().catch(() => null))?.detail ?? t('error.importFailed')
+					);
 				return;
 			}
 			const added = await response.json();

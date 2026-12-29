@@ -27,7 +27,8 @@
 		onResume,
 		onStop,
 		onFrame,
-		canFrame = false,
+		frameOff,
+		pauseOff,
 		designLoaded = true,
 		material = null,
 		thicknessMm = null,
@@ -66,8 +67,10 @@
 		onResume?: () => void;
 		onStop: () => void;
 		onFrame?: () => void;
-		/** There is something on the bed *and* this machine can move. */
-		canFrame?: boolean;
+		/** Why the outline cannot be shown now; absent when it can. */
+		frameOff?: string;
+		/** Why there is no pausing now; absent when there is. */
+		pauseOff?: string;
 		/** Has the design been read? Until it has, the frame button stays off but
 		 *  gives no reason: "Nothing is on the bed" was said over a full one. */
 		designLoaded?: boolean;
@@ -205,9 +208,7 @@
 	let pauseTitle = $derived(
 		gone
 			? `${t('transport.noServer')} ${t('transport.noServer.pause')}`
-			: canPause
-				? t('transport.pause.title')
-				: t('transport.pause.unsupported')
+			: (pauseOff ?? t('transport.pause.title'))
 	);
 	let resumeTitle = $derived(
 		gone
@@ -407,14 +408,12 @@
 	     the way. The laser stays off. -->
 	<button
 		class="btn frame"
-		disabled={!canFrame || gone}
+		disabled={frameOff !== undefined || !designLoaded || gone}
 		title={gone
 			? `${t('transport.noServer')} ${t('topbar.frame.noServer')}`
-			: canFrame
-				? t('topbar.frame.title')
-				: designLoaded
-					? t('topbar.frame.off')
-					: undefined}
+			: designLoaded
+				? (frameOff ?? t('topbar.frame.title'))
+				: undefined}
 		onclick={onFrame}
 	>
 		<svg class="icon-svg" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="4 3"/></svg>

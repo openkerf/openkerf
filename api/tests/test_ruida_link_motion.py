@@ -31,7 +31,7 @@ from meerk40t.ruida.rdjob import (
     abscoord,
 )
 
-from openkerf_api.link import SendInterrupted
+from openkerf_api.link import LineRefused, SendInterrupted, on_the_line, refused_to_start
 from openkerf_api.ruida import encode
 from openkerf_api.ruida.link import (
     FILE_GOING_OUT,
@@ -315,6 +315,50 @@ def test_a_frame_is_worked_out_from_each_corner_reached(line, peer, ruida):
     # 30000.000000000007), so a corner that changes only Y finds dx == 0 and goes
     # relative, while one that changes only X finds dy != 0 and goes absolute.
     assert [p[:2].hex() for p in expected[1::2]] == ["d910", "d910", "d901", "d910", "d901"]
+
+
+def test_a_move_whose_ack_was_lost_is_not_called_unsent(line, peer):
+    """
+    Measured: the peer has the move, only its ACK is gone. "Nothing was sent, try again"
+    would move the head a second time.
+    """
+    follow(peer)
+    start = connected(line, peer, (100000, 100000))
+    line.CONFINED = False
+    peer.drop_ack_next(2)
+    with pytest.raises(Exception) as refused:
+        on_the_line(line.move_by, 10, 0)
+    assert refused.value.code == "machine.unconfirmed"
+    assert commands(peer, start), "the peer did receive a packet of this move"
+
+
+def test_a_line_that_closes_under_a_frame_is_not_called_unsent(line, peer):
+    """Two corners had gone out when the line closed; before the first, nothing had."""
+    follow(peer)
+    connected(line, peer, (0, 0))
+    corners = [(20, 30), (70, 30), (70, 60), (20, 60), (20, 30)]
+    real, gone = line._send, []
+
+    def send(packets, **how):
+        if len(gone) == 2:
+            line.disconnect()
+        gone.append(packets)
+        return real(packets, **how)
+
+    line._send = send
+    with pytest.raises(Exception) as refused:
+        on_the_line(line.trace, corners)
+    assert refused.value.code == "machine.unconfirmed"
+
+    line._send = real
+    with pytest.raises(Exception) as refused:
+        on_the_line(line.trace, corners)
+    assert refused.value.code == "machine.notConnected"
+
+
+def test_a_command_too_long_does_not_advise_to_start_again():
+    refused = refused_to_start(LineRefused("tooLong", "x"))
+    assert refused.code == "job.commandTooLong"
 
 
 @pytest.mark.parametrize("label", ["defaults", "flip_x", "bottom-right", "swap_xy"])

@@ -179,6 +179,28 @@ def _no_engine_ruida_session(request, monkeypatch):
 
 
 @pytest.fixture
+def told(monkeypatch):
+    """
+    What went out as a message of the machine, in order.
+
+    The technical half of a refusal goes there and never into its sentence
+    (`server._report`), so a test that used to read it in the answer reads it here.
+    """
+    from openkerf_api.server import EventBridge
+
+    heard = []
+    publish = EventBridge.publish_threadsafe
+
+    def listen(self, event):
+        if event.get("type") == "signal":
+            heard.append(event)
+        return publish(self, event)
+
+    monkeypatch.setattr(EventBridge, "publish_threadsafe", listen)
+    return heard
+
+
+@pytest.fixture
 def kernel():
     k = _bootstrap()
     try:

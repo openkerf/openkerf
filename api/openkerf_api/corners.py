@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import math
 
+from .refusals import Refusal
+
 STYLES = ("round", "chamfer")
 
 #: Setting back further than half a side makes two corners overlap. So the bound per corner
@@ -30,18 +32,8 @@ STYLES = ("round", "chamfer")
 FRACTION_PER_SIDE = 0.5
 
 
-class CornerError(Exception):
-    """
-    What the user has to know before anything changes.
-
-    Carries the same optional `code` as `DesignError`, for the same reason: the
-    interface can then say the refusal in the reader's language while the message
-    stays the English source.
-    """
-
-    def __init__(self, message: str, code: str | None = None):
-        super().__init__(message)
-        self.code = code
+class CornerError(Refusal):
+    """What the user has to know before a corner changes."""
 
 
 def _unit(z: complex) -> complex:
@@ -67,11 +59,15 @@ def corner_geometry(geom, size_units: float, style: str):
 
     if style not in STYLES:
         raise CornerError(
-            f"Unknown corner style: {style}. Choose 'round' to round them off or "
-            "'chamfer' to bevel them."
+            f"The corner style “{style}” does not exist. Choose round or chamfer.",
+            code="corners.unknownStyle",
+            values={"style": style},
         )
     if size_units <= 0:
-        raise CornerError("The size of a corner has to be greater than zero.")
+        raise CornerError(
+            "A corner needs a size greater than zero.",
+            code="corners.needsSize",
+        )
 
     out = Geomstr()
     changed = 0
@@ -126,8 +122,8 @@ def corner_geometry(geom, size_units: float, style: str):
 
     if not changed:
         raise CornerError(
-            "Not one corner can be rounded or bevelled: no two straight sides meet "
-            "there, or the size is too big for the sides. Choose a smaller size.",
+            "No corner can be changed: there are no straight sides, or the size is too "
+            "big for them. Choose a smaller size.",
             code="corners.none",
         )
     return out, changed, skipped

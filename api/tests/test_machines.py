@@ -635,7 +635,7 @@ def test_an_ftdi_port_is_never_proposed_as_a_ruida(monkeypatch, scanner):
     assert "ruida-beta" not in keys, keys
     assert found["kind"] != "co2-ruida"
     assert "interface" not in found["settings"], found["settings"]
-    assert "ruida" not in found["why"].lower(), found["why"]
+    assert "ruida" not in found["why"]["text"].lower(), found["why"]
 
 
 def test_unknown_serial_adapter_is_not_proposed(monkeypatch, scanner):
@@ -693,7 +693,7 @@ def test_usb_without_permission_is_a_note_not_a_crash(monkeypatch, scanner):
     result = scanner.scan(network=False)
 
     assert result["candidates"] == []
-    assert any("USB" in note for note in result["notes"])
+    assert any("USB" in note["text"] for note in result["notes"])
 
 
 # ------------------------------------------------------------------ netwerk
@@ -784,7 +784,7 @@ def test_a_busy_listen_port_becomes_a_readable_note(monkeypatch, scanner):
         result = scanner._scan_network(notes, [], seconds=0.5)
 
     assert result == []
-    assert any(str(RUIDA_LISTEN_PORT) in note for note in notes)
+    assert any(str(RUIDA_LISTEN_PORT) in note["text"] for note in notes)
 
 
 def test_network_scan_is_time_boxed():

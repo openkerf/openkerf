@@ -421,7 +421,7 @@ def test_nothing_at_all_is_a_sentence_with_a_code_and_the_reason_beside_it(
 
     assert refused.value.code == "presetariat.unreachable"
     assert "no earlier copy" in str(refused.value)
-    assert refused.value.values["reason"]
+    assert refused.value.technical
 
 
 def test_a_copy_a_month_old_says_so_and_not_merely_stale(shop, tmp_path):
@@ -733,13 +733,13 @@ def test_a_contribution_carries_everything_the_catalogue_requires(shop, measured
     written. Both sets are the schema's own; see the note above this section.
     """
     grid, preset = measured
-    shop.offer(preset["id"], by="Jelle-T", result={"charring": "light", "cut_through": True})
+    shop.offer(preset["id"], by="Maker-T", result={"charring": "light", "cut_through": True})
 
     body = shop.as_contribution(preset["id"])["preset"]
 
     assert REQUIRED <= set(body), f"missing required: {sorted(REQUIRED - set(body))}"
     assert set(body) <= ALLOWED, f"the schema would refuse: {sorted(set(body) - ALLOWED)}"
-    assert body["by"] == "Jelle-T"
+    assert body["by"] == "Maker-T"
     assert body["tier"] == "measured"
     assert body["board"] == f"OK1{grid['uid']}"
     assert body["result"] == {"charring": "light", "cut_through": True, "kerf_mm": None}
@@ -758,7 +758,7 @@ def test_nothing_about_the_offer_travels_inside_the_preset(shop, measured):
     envelope cannot break CI.
     """
     _, preset = measured
-    shop.remember_handle("Jelle-T")
+    shop.remember_handle("Maker-T")
 
     report = shop.as_contribution(preset["id"])
 
@@ -791,17 +791,17 @@ def test_the_handle_is_asked_once(shop, measured, tmp_path):
     """Remembered beside the library, so the second offer of anything never asks."""
     _, preset = measured
 
-    shop.offer(preset["id"], by="Jelle-T")
+    shop.offer(preset["id"], by="Maker-T")
 
-    assert shop.handle() == "Jelle-T"
+    assert shop.handle() == "Maker-T"
     assert (tmp_path / "openkerf-contributor.json").exists()
     assert shop.as_contribution(preset["id"])["ready"] is True
 
 
 def test_a_pasted_profile_link_is_the_same_person(shop):
     """All three of these are what a reader hands over when asked for a handle."""
-    for typed in ("@Jelle-T", "https://github.com/Jelle-T", "  Jelle-T  "):
-        assert shop.remember_handle(typed) == "Jelle-T"
+    for typed in ("@Maker-T", "https://github.com/Maker-T", "  Maker-T  "):
+        assert shop.remember_handle(typed) == "Maker-T"
 
 
 def test_a_handle_that_is_not_a_handle_is_refused(shop):
@@ -810,7 +810,7 @@ def test_a_handle_that_is_not_a_handle_is_refused(shop):
     plausible: the attribution CC BY asks for is worthless pointing at somebody else.
     """
     with pytest.raises(LibraryError) as refused:
-        shop.remember_handle("Jelle Tigchelaar")
+        shop.remember_handle("Some Maker")
 
     assert refused.value.code == "presetariat.share.badHandle"
     assert shop.handle() is None
@@ -827,13 +827,13 @@ def test_a_handle_of_nothing_but_hyphens_is_not_a_person(shop):
     attribution that points nowhere cannot be given. GitHub's own rule is the one applied
     here: single hyphens, never at either end.
     """
-    for typed in ("-", "-jelle", "jelle-", "a--b", "-" * 5):
+    for typed in ("-", "-maker", "maker-", "a--b", "-" * 5):
         with pytest.raises(LibraryError) as refused:
             shop.remember_handle(typed)
         assert refused.value.code == "presetariat.share.badHandle", typed
     assert shop.handle() is None
     # And the ordinary handle with a hyphen in the middle is untouched.
-    assert shop.remember_handle("jelle-t") == "jelle-t"
+    assert shop.remember_handle("maker-t") == "maker-t"
 
 
 def test_a_lens_of_zero_goes_over_as_no_lens_at_all(shop, measured):
@@ -851,7 +851,7 @@ def test_a_lens_of_zero_goes_over_as_no_lens_at_all(shop, measured):
     shop.library.update_machine(preset["machine_id"], {"lens_mm": 0})
     assert shop.library.machines()[0]["lens_mm"] == 0, "the library still takes a zero"
 
-    body = shop.offer(preset["id"], by="jelle-t")["preset"]
+    body = shop.offer(preset["id"], by="maker-t")["preset"]
 
     assert body["machine"]["lens_mm"] is None
     # A real lens is passed on as it stands.
@@ -918,7 +918,7 @@ def test_a_setting_that_came_out_of_the_catalogue_says_so(shop, co2):
     shop.import_presets(["berken-3mm-snijden-co2-80w"], machine_id=co2)
     row = shop.library.presets()[0]
     shop.library.update_preset(row["id"], machine_id=sixty)
-    shop.remember_handle("Jelle-T")
+    shop.remember_handle("Maker-T")
 
     report = shop.as_contribution(row["id"])
 
@@ -943,7 +943,7 @@ def test_an_import_cannot_be_dressed_up_as_a_measurement(shop, co2):
     shop.import_presets(["berken-3mm-snijden-co2-80w"], machine_id=co2)
     row = shop.library.presets()[0]
     shop.library.update_preset(row["id"], result_charring="none", result_cut_through=True)
-    shop.remember_handle("Jelle-T")
+    shop.remember_handle("Maker-T")
 
     report = shop.as_contribution(row["id"])
 
@@ -959,7 +959,7 @@ def test_a_measurement_with_other_numbers_is_no_longer_a_measurement(shop, measu
     and in the field older readers go by.
     """
     _, preset = measured
-    shop.offer(preset["id"], by="Jelle-T", result={"charring": "light"})
+    shop.offer(preset["id"], by="Maker-T", result={"charring": "light"})
     assert shop.as_contribution(preset["id"])["tier"] == "measured"
 
     shop.library.update_preset(preset["id"], speed_mm_s=20)
@@ -982,7 +982,7 @@ def test_a_measurement_filed_under_another_laser_is_no_longer_a_measurement(shop
     other = shop.library.add_machine(
         name="A different one", laser_type="co2-glass", power_watt=60
     )["id"]
-    shop.offer(preset["id"], by="Jelle-T", result={"charring": "light"})
+    shop.offer(preset["id"], by="Maker-T", result={"charring": "light"})
     assert shop.as_contribution(preset["id"])["tier"] == "measured"
 
     shop.library.update_preset(preset["id"], machine_id=other)
@@ -1006,7 +1006,7 @@ def test_a_measurement_without_an_outcome_is_offered_as_a_starting_point(shop, m
     panel can offer to fill the gap.
     """
     _, preset = measured
-    shop.remember_handle("Jelle-T")
+    shop.remember_handle("Maker-T")
 
     report = shop.as_contribution(preset["id"])
 
@@ -1028,7 +1028,7 @@ def test_the_outcome_is_kept_on_the_row_it_came_out_of(shop, measured):
 
     shop.offer(
         preset["id"],
-        by="Jelle-T",
+        by="Maker-T",
         result={"charring": "heavy", "cut_through": False, "kerf_mm": 0.22},
     )
     stored = shop.library.preset(preset["id"])
@@ -1045,7 +1045,7 @@ def test_an_outcome_without_a_word_about_the_edge_is_refused(shop, measured):
     _, preset = measured
 
     with pytest.raises(LibraryError) as refused:
-        shop.offer(preset["id"], by="Jelle-T", result={"kerf_mm": 0.2})
+        shop.offer(preset["id"], by="Maker-T", result={"kerf_mm": 0.2})
 
     assert refused.value.code == "presetariat.share.needsCharring"
 
@@ -1055,7 +1055,7 @@ def test_a_word_the_catalogue_does_not_know_is_refused(shop, measured):
     _, preset = measured
 
     with pytest.raises(LibraryError) as refused:
-        shop.offer(preset["id"], by="Jelle-T", result={"charring": "quite a bit"})
+        shop.offer(preset["id"], by="Maker-T", result={"charring": "quite a bit"})
 
     assert refused.value.code == "library.preset.charring"
 
@@ -1068,7 +1068,7 @@ def test_a_measurement_whose_board_is_gone_is_a_starting_point(shop, measured):
     longer name one has nothing to show — whatever its source column still says.
     """
     grid, preset = measured
-    shop.offer(preset["id"], by="Jelle-T", result={"charring": "light"})
+    shop.offer(preset["id"], by="Maker-T", result={"charring": "light"})
     shop.library.remove_test_grid(grid["id"])
 
     report = shop.as_contribution(preset["id"])
@@ -1087,7 +1087,7 @@ def test_the_board_name_we_offer_is_the_one_the_board_carries(shop, measured):
     from openkerf_api.catalogue_schema import BOARD_UID
 
     grid, preset = measured
-    shop.offer(preset["id"], by="Jelle-T", result={"charring": "none"})
+    shop.offer(preset["id"], by="Maker-T", result={"charring": "none"})
 
     board = shop.as_contribution(preset["id"])["preset"]["board"]
 
@@ -1101,7 +1101,7 @@ def test_the_day_on_the_offer_is_the_day_of_the_board(shop, measured):
     from last month. The board's row is the only date the library keeps about it.
     """
     grid, preset = measured
-    shop.offer(preset["id"], by="Jelle-T", result={"charring": "light"})
+    shop.offer(preset["id"], by="Maker-T", result={"charring": "light"})
 
     body = shop.as_contribution(preset["id"])["preset"]
 
@@ -1127,7 +1127,7 @@ def test_a_machine_of_no_known_kind_cannot_be_shared(shop):
         speed_mm_s=12,
         power_percent=65,
     )
-    shop.remember_handle("Jelle-T")
+    shop.remember_handle("Maker-T")
 
     with pytest.raises(LibraryError) as refused:
         shop.as_contribution(preset["id"])
@@ -1149,7 +1149,7 @@ def test_a_uv_machine_does_not_get_a_co2_file_name(shop):
         speed_mm_s=800,
         power_percent=40,
     )
-    shop.remember_handle("Jelle-T")
+    shop.remember_handle("Maker-T")
 
     body = shop.as_contribution(preset["id"])["preset"]
 
@@ -1175,7 +1175,7 @@ def test_a_speed_the_catalogue_will_not_take_is_refused_here(shop):
         speed_mm_s=5000,
         power_percent=60,
     )
-    shop.remember_handle("Jelle-T")
+    shop.remember_handle("Maker-T")
 
     with pytest.raises(LibraryError) as refused:
         shop.as_contribution(preset["id"])
@@ -1213,11 +1213,11 @@ def test_the_two_answers_go_over_http_and_the_report_comes_back(kernel, tmp_path
         assert before.json()["needs"] == ["handle"]
 
         offered = client.post(
-            f"/api/presetariat/contribution/{preset['id']}", json={"by": "@Jelle-T"}
+            f"/api/presetariat/contribution/{preset['id']}", json={"by": "@Maker-T"}
         )
         assert offered.status_code == 200, offered.text
         body = offered.json()["preset"]
-        assert body["by"] == "Jelle-T"
+        assert body["by"] == "Maker-T"
         assert body["tier"] == "starting_point"
         assert offered.json()["tier_reason"] == "notMeasured"
         assert REQUIRED <= set(body)
@@ -1232,7 +1232,7 @@ def test_the_outcome_travels_in_a_bundle(shop, measured, tmp_path):
     from openkerf_api.library import Library
 
     _, preset = measured
-    shop.offer(preset["id"], by="Jelle-T", result={"charring": "light", "kerf_mm": 0.18})
+    shop.offer(preset["id"], by="Maker-T", result={"charring": "light", "kerf_mm": 0.18})
 
     elsewhere = Library(tmp_path / "colleague" / "library.db")
     elsewhere.import_bundle(shop.library.export_bundle("mine"))

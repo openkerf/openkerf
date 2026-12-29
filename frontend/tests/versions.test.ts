@@ -56,11 +56,11 @@ for (const [width, height, language, row] of [
 			await until(async () => (await design()).elements.length === 1, 'the first version');
 			await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
 			assert.equal((await design()).project.name, 'Versions');
-			// Above the bed, so it is there on the Job tab too, until you put it away.
-			await page.getByRole('tab', { name: 'Job' }).click();
+			// Above the bed, so it is there on the Burn tab too, until you put it away.
+			await page.getByRole('tab', { name: language === 'en' ? 'Burn' : 'Branden' }).click();
 			const said = page.locator('.went-back');
 			await said.waitFor({ timeout: 3000 });
-			assert.match(await said.innerText(), language === 'en' ? /You are back at the version of/ : /Je bent terug bij de versie van/);
+			assert.match(await said.innerText(), language === 'en' ? /The version of .+ is back/ : /De versie van .+ is terug/);
 			await openVersions(page, row);
 			await page.locator('.version').first().locator('.back').click();
 			await until(async () => (await design()).elements.length === 3, 'back to where it was');

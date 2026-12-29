@@ -35,12 +35,13 @@ import time
 os.environ.setdefault("OPENCV_AVFOUNDATION_SKIP_AUTH", "1")
 
 from .edits import DesignError
+from .refusals import fault
 
 # Without these two there is no camera; that deserves a decent message and not a
 # stacktrace. OpenCV is not in MeerK40t's standard installation.
 IMPORT_HINT = (
-    "A camera image needs OpenCV. Install it beside the engine with "
-    "'pip install opencv-python-headless'."
+    "This computer misses the software for a camera (opencv-python-headless). Install it, "
+    "then start OpenKerf again."
 )
 
 # This long the camera keeps running after the last viewer has gone. Short enough not to
@@ -82,7 +83,7 @@ class Camera:
 
     def state(self) -> dict:
         if not self.available:
-            return {"available": False, "reason": IMPORT_HINT, "running": False}
+            return {"available": False, "reason": IMPORT_HINT, "code": "camera.noSupport", "running": False}
         camera = self.service()
         if camera is None:
             return {"available": True, "running": False, "uri": None, "calibrated": False}
@@ -101,7 +102,11 @@ class Camera:
     def cameras(self) -> list[dict]:
         """The cameras the engine knows, plus what the device itself sees."""
         if not self.available:
-            raise DesignError(IMPORT_HINT)
+            raise DesignError(
+                "This computer misses the software for a camera "
+                "(opencv-python-headless). Install it, then start OpenKerf again.",
+                code="camera.noSupport",
+            )
         found = []
         for path in self.kernel.section_startswith("camera/"):
             found.append(
@@ -117,10 +122,14 @@ class Camera:
 
     def start(self, uri=None) -> dict:
         if not self.available:
-            raise DesignError(IMPORT_HINT)
+            raise DesignError(
+                "This computer misses the software for a camera "
+                "(opencv-python-headless). Install it, then start OpenKerf again.",
+                code="camera.noSupport",
+            )
         camera = self.service(start=True)
         if camera is None:
-            raise DesignError("The camera service would not start.")
+            raise fault("The camera service would not start.")
         if uri is not None and str(uri).strip():
             camera.set_uri(str(uri).strip())
         camera.open_camera()
@@ -130,11 +139,11 @@ class Camera:
         while time.monotonic() < deadline and camera.get_display_frame() is None:
             time.sleep(0.1)
         if camera.get_display_frame() is None:
-            raise DesignError(self._why_no_picture(camera.uri))
+            raise self._why_no_picture()
         self._idle_since = None
         return self.state()
 
-    def _why_no_picture(self, uri) -> str:
+    def _why_no_picture(self) -> DesignError:
         """
         A usable explanation instead of "there is no image".
 
@@ -143,32 +152,31 @@ class Camera:
         difference we can look up.
         """
         found = self.detected()
-        base = f"No image from camera '{uri}'."
         if not found:
-            return (
-                f"{base} This device sees no camera at all. Is it plugged in "
-                "and switched on? In a container, the camera device has to be handed "
-                "in as well (see the handbook page on Docker)."
+            return DesignError(
+                "This computer sees no camera. Check that it is plugged in and switched "
+                "on. In Docker, also pass the camera to the container.",
+                code="camera.none",
             )
-        names = ", ".join(found)
         if platform.system() == "Darwin":
-            # Under Camera in System Settings there is no + button: only
-            # programs that ever asked for permission appear in that list. Our engine
-            # cannot ask (the request has to come from the main thread), so the user has to
-            # provoke it once themselves.
-            return (
-                f"{base} There is a camera ({names}), so this is a "
-                "permissions matter. macOS does not let you add a program to the "
-                "camera list yourself — it has to ask for it once. "
-                "So run in your own Terminal:\n\n"
-                "    python3 -c \"import cv2; cv2.VideoCapture(0)\"\n\n"
-                "The permission dialog then appears and your terminal ends up in "
-                "System Settings › Privacy & Security › Camera. Then start the "
-                "engine from that same terminal."
+            # Under Camera in System Settings there is no + button: only programs that ever
+            # asked for permission appear in that list. Our engine cannot ask (the request
+            # has to come from the main thread), so the user has to provoke it once from the
+            # Terminal that starts OpenKerf; the command goes with the machine's messages.
+            return DesignError(
+                "The camera gives no image. Allow Terminal to use it under Privacy & "
+                "Security › Camera. Not in that list? See “Messages from the machine”.",
+                code="camera.notAllowed",
+                technical=(
+                    "macOS lists a program under Camera only after it has asked once. Run "
+                    "this in the Terminal that starts OpenKerf: "
+                    "python3 -c \"import cv2; cv2.VideoCapture(0)\""
+                ),
             )
-        return (
-            f"{base} There is a camera ({names}); it may be in use "
-            "by another program, or the camera number may be wrong."
+        return DesignError(
+            "The camera gives no image. Another program may be using it, or the camera "
+            "number is wrong.",
+            code="camera.noPicture",
         )
 
     def detected(self) -> list[str]:
@@ -288,16 +296,29 @@ class Camera:
         """
         camera = self.service()
         if camera is None:
-            raise DesignError("No camera is running to calibrate.")
+            raise DesignError(
+                "There is no camera image. Start the camera first.",
+                code="camera.notRunning",
+            )
         cleaned = []
         for point in points or []:
             if not isinstance(point, (list, tuple)) or len(point) != 2:
-                raise DesignError("Every corner is [x, y] in image pixels.")
+                raise DesignError(
+                    "Every corner is [x, y] in image pixels.",
+                    code="camera.badCorner",
+                )
             cleaned.append([float(point[0]), float(point[1])])
         if len(cleaned) != 4:
-            raise DesignError("A bed has four corners; give exactly four.")
+            raise DesignError(
+                "Point out all four corners of the bed.",
+                code="camera.needsFourCorners",
+            )
         if len({tuple(p) for p in cleaned}) != 4:
-            raise DesignError("Two corners lie on top of each other.")
+            raise DesignError(
+                "Two corners lie on the same spot. Move them to the corners of the "
+                "bed.",
+                code="camera.cornersCoincide",
+            )
 
         camera.perspective = cleaned
         camera.correction_perspective = True if corrected is None else bool(corrected)
@@ -306,7 +327,10 @@ class Camera:
     def reset_calibration(self) -> dict:
         camera = self.service()
         if camera is None:
-            raise DesignError("No camera is running.")
+            raise DesignError(
+                "There is no camera image. Start the camera first.",
+                code="camera.notRunning",
+            )
         camera.reset_perspective()
         camera.correction_perspective = False
         return self.state()
@@ -315,7 +339,10 @@ class Camera:
         """While calibrating you want to see the *unprocessed* image."""
         camera = self.service()
         if camera is None:
-            raise DesignError("No camera is running.")
+            raise DesignError(
+                "There is no camera image. Start the camera first.",
+                code="camera.notRunning",
+            )
         camera.correction_perspective = bool(corrected)
         return self.state()
 
@@ -325,7 +352,10 @@ class Camera:
         camera = self.service()
         frame = None if camera is None else camera.get_display_frame()
         if frame is None:
-            raise DesignError("There is no camera image; start the camera first.")
+            raise DesignError(
+                "There is no camera image. Start the camera first.",
+                code="camera.notRunning",
+            )
         return frame
 
     def _size(self, camera) -> dict | None:

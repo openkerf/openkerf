@@ -13,6 +13,8 @@ from fastapi.testclient import TestClient
 
 from openkerf_api import machine as machine_module
 from openkerf_api.busy import sending_a_file
+from openkerf_api.commands import CommandError
+from openkerf_api.link import LineRefused
 from openkerf_api.server import ApiServer
 
 from test_machine_link import FakeLink, a_ruida, fake_links, link_of  # noqa: F401
@@ -153,24 +155,27 @@ def test_a_second_pause_on_a_paused_ruida_is_not_sent(client, kernel):
 
 
 @pytest.mark.parametrize("route, body, call", ROUTES[:-1])
-def test_a_lost_line_is_a_coded_refusal(client, kernel, route, body, call):
+def test_no_line_is_a_coded_refusal(client, kernel, route, body, call):
     path = a_ruida(client)
-    link_of(kernel, path).fails = ConnectionError("the line is shut")
+    link_of(kernel, path).fails = LineRefused("notConnected", "the line is shut")
     answer = post(client, route, body)
     assert answer.status_code == 409, answer.text
     assert answer.headers["X-OpenKerf-Error"] == "machine.notConnected"
     assert "Connect first" in answer.json()["detail"]
 
 
-def test_an_unconfirmed_move_says_so(client, kernel):
+@pytest.mark.parametrize("why", [ConnectionError("lost"), TimeoutError("no ACK")])
+def test_an_unconfirmed_move_says_so(client, kernel, why):
+    """A line that fails under a command: never "nothing was sent", nobody knows that."""
     path = a_ruida(client)
-    link_of(kernel, path).fails = TimeoutError("no ACK")
+    link_of(kernel, path).fails = why
     answer = client.post("/api/machine/jog", json={"dx_mm": 1, "dy_mm": 0})
     assert answer.status_code == 409, answer.text
     assert answer.headers["X-OpenKerf-Error"] == "machine.unconfirmed"
 
 
-@pytest.mark.parametrize("why", [ConnectionError("shut"), TimeoutError("no ACK")])
+@pytest.mark.parametrize("why", [ConnectionError("shut"), TimeoutError("no ACK"),
+                                 CommandError("estop", ["not registered"])])
 def test_a_stop_that_did_not_arrive_points_at_the_machines_button(client, kernel, why):
     path = a_ruida(client)
     link_of(kernel, path).fails = why
@@ -295,4 +300,4 @@ def test_a_busy_console_still_gives_the_frame_its_notice(server, client, monkeyp
         "/api/machine/frame", json={"x_mm": 10, "y_mm": 20, "width_mm": 30, "height_mm": 40}
     )
     assert answer.status_code == 200, answer.text
-    assert "busy" in answer.json()["notice"]
+    assert "busy" in answer.json()["notice"]["text"]

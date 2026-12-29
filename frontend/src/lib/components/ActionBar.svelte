@@ -122,7 +122,7 @@
 
 	<!-- The way to the rest. A bar cannot carry everything, but it must say that
 	     there is more — otherwise the context menu is a secret. -->
-	<button class="btn mini ghost more" title={t('bar.more.title')} onclick={onMore}>
+	<button class="btn mini ghost more" aria-label={t('bar.more.aria')} title={t('bar.more.title')} onclick={onMore}>
 		{t('bar.more')}
 		<Icon name="chevron-down" />
 	</button>

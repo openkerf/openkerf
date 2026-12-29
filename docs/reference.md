@@ -5,7 +5,7 @@ your work, and the settings that apply to the whole app rather than to one
 design. It is meant for looking things up, not for reading through.
 
 Operations are not repeated per place: one list feeds the right-click menu, the
-action bar above the canvas and the keyboard, so a name, a shortcut and the
+action bar above the bed and the keyboard, so a name, a shortcut and the
 reason something is greyed out are the same wherever you meet them. The last
 column of each table gives the name OpenKerf uses internally — handy when you
 report a problem, and ignorable otherwise.
@@ -57,15 +57,15 @@ Behind ⋯ on a card in the **Open** window are **Rename** (`project.rename`),
 
 Nothing is asked first, because the open project is saved before another one opens. Only
 when it cannot be saved does a window come, "The latest changes are not saved", with
-**Cancel**, **Go on without them** and **Try again**, which saves and then goes on with what
-you asked for.
+**Cancel**, **Go on without saving** and **Try again**, which saves and then goes on with
+what you asked for.
 
 ### Selecting
 
 | Keys | What it does | |
 |---|---|---|
 | ⌘A / Ctrl+A | Select all | `selectAll` |
-| Esc | Clear selection | `clearSelection` |
+| Esc | Deselect | `clearSelection` |
 | Alt+click | Walk down a pile of overlapping shapes, one click deeper each time | — |
 | ⌘L / Ctrl+L | Lock the selection, or unlock it when it is already locked | `lock` |
 
@@ -85,10 +85,10 @@ you asked for.
 
 | Keys | What it does | |
 |---|---|---|
-| ⌘⇧B / Ctrl+Shift+B | Add bridges to the selection, four of 2 mm; on a shape that already has them, take them away | `bridges` |
+| ⌘⇧B / Ctrl+Shift+B | Add bridges to the selection, four of 2 mm; on a shape that already has them, remove them | `bridges` |
 
 Chrome uses this combination for its bookmarks bar, and unlike ⌘0 it does hand it
-over: with the canvas focused the bar stays as it was and the bridges land on the
+over: with the bed focused the bar stays as it was and the bridges land on the
 selection.
 
 ### The node tool
@@ -123,13 +123,13 @@ bed.
 
 | Keys | What it does | |
 |---|---|---|
-| 1 | 100 % — actual size | `zoomHundred` |
-| 2 | To the selection | `zoomSelection` |
-| 3 | Fit everything in view | `zoomAll` |
-| 0 | The whole bed | `zoomBed` |
-| ⇧1 | Fit everything in view — the older key, still working | `zoomAllOld` |
-| ⇧2 | To the selection — the older key, still working | `zoomSelectionOld` |
-| ⌘⇧A / Ctrl+Shift+A | To the selection — LightBurn's key | `zoomSelectionLightburn` |
+| 1 | 100 % (actual size) | `zoomHundred` |
+| 2 | Show the selection | `zoomSelection` |
+| 3 | Show everything | `zoomAll` |
+| 0 | Show the whole bed | `zoomBed` |
+| ⇧1 | Show everything — the older key, still working | `zoomAllOld` |
+| ⇧2 | Show the selection — the older key, still working | `zoomSelectionOld` |
+| ⌘⇧A / Ctrl+Shift+A | Show the selection — LightBurn's key | `zoomSelectionLightburn` |
 | + | Zoom in a step | `zoomIn` |
 | − | Zoom out a step | `zoomOut` |
 
@@ -140,7 +140,7 @@ bed.
 | ⌥P / Alt+P | Open the **Cut path** window: the order, the travel and the clock | `cutPath` |
 
 Alt+P is LightBurn's own key for its preview, and the browser hands it over — with
-the canvas focused the window opens and nothing else moves.
+the bed focused the window opens and nothing else moves.
 
 ### While a job runs
 
@@ -152,7 +152,7 @@ the canvas focused the window opens and nothing else moves.
 None of the shortcuts fire while the cursor is in a field: in a measurement box
 a full stop is a decimal point, not an emergency stop.
 
-On a Ruida, Stop ends a running job, but it does not halt a jog, a frame or a move
+On a Ruida, Stop ends a running job, but it does not halt a move, **Show outline** or a move
 that is already under way, and with nothing running it is not held over for the
 next job: it goes to the controller at once and that is all. For a moving head the
 stop button on the machine is the stop; see
@@ -165,16 +165,16 @@ first, then release them. Stopping itself is never refused.
 
 The pen tool has keys of its own while a line is under construction, and they are
 its alone: Enter or a double-click finishes the line, Backspace takes back the
-last point, and Escape throws the line away.
+last point, and Escape cancels the line.
 
-## The action bar above the canvas
+## The action bar above the bed
 
 The strip between the top bar and the drawing. Four groups of icon buttons,
 separated by thin dividers, with a "More" button at the end and, on the right,
-what is selected — "Pick a shape on the bed", "1 shape selected" or
-"{n} shapes selected".
+what is selected — "Select a shape on the bed", "1 shape selected" or "{n}
+shapes selected".
 
-![The OpenKerf window with a circle selected. Above the canvas the action bar shows undo and redo, then two groups of four alignment icons, then group, ungroup and the two mirror buttons, a More button, and on the right the words "1 shape selected". The right-hand panel is on the Edit tab and gives width, height, X, Y and angle of the ellipse, and under Bridges the unticked "Leave bridges in the cut".](images/07-selection.png)
+![The OpenKerf window with a circle selected. Above the bed the action bar shows undo and redo, then two groups of four alignment icons, then group, ungroup and the two mirror buttons, a More button, and on the right the words "1 shape selected". The right-hand panel is on the Edit tab and gives width, height, X, Y and angle of the ellipse, and under Bridges the unticked "Leave bridges in the cut".](images/07-selection.png)
 
 | Button | What it does | |
 |---|---|---|
@@ -190,9 +190,9 @@ what is selected — "Pick a shape on the bed", "1 shape selected" or
 | Distribute vertically | Equal gaps top to bottom | `align-spacev` |
 | Group | The shapes move together from now on | `group` |
 | Ungroup | Undo a group, so the shapes move on their own again | `ungroup` |
-| Mirror horizontally | About the vertical axis. Clicking again puts it back. | `mirrorH` |
-| Mirror vertically | About the horizontal axis. Clicking again puts it back. | `mirrorV` |
-| More | Opens the menu a right-click would open in the same state: the selection's rows when something is selected, the design's rows when nothing is. Its tooltip reads "All operations — or right-click a shape" | — |
+| Mirror horizontally | Left becomes right. Click again to undo it. | `mirrorH` |
+| Mirror vertically | Top becomes bottom. Click again to undo it. | `mirrorV` |
+| More | Opens the menu a right-click would open in the same state: the selection's rows when something is selected, the design's rows when nothing is. Its tooltip reads "All actions. You can also right-click a shape" | — |
 
 The eight alignment buttons also sit together in the right-click menu, under
 "Align and distribute" (`align`), as two rows of four.
@@ -201,7 +201,7 @@ The eight alignment buttons also sit together in the right-click menu, under
 
 The order is the order of every desktop application: the clipboard first, then
 arranging, then the shape itself, then where it belongs, and only at the bottom
-what throws it away. A misplaced click here hits "Copy", not "Delete".
+what removes it. A misplaced click here hits "Copy", not "Remove".
 
 ### Under the pointer
 
@@ -209,7 +209,7 @@ what throws it away. A misplaced click here hits "Copy", not "Delete".
 |---|---|---|
 | Under the pointer | Appears only when more than one shape lies under the click. Lists them by name, size and stacking order, with a tick on the one you have; picking a row selects exactly that shape. | `under-pointer` |
 
-![The window with a numbered list headed "Under the pointer" over the canvas, naming the overlapping shapes with their sizes in millimetres.](images/08-under-pointer.png)
+![The window with a numbered list headed "Under the pointer" over the bed, naming the overlapping shapes with their sizes in millimetres.](images/08-under-pointer.png)
 
 ### Clipboard
 
@@ -241,7 +241,7 @@ it disappear.
 | Row | What it does | |
 |---|---|---|
 | Union | One outline around everything | `bool-union` |
-| Difference | The later shapes taken out of the first | `bool-difference` |
+| Subtract | The later shapes taken out of the first | `bool-difference` |
 | Intersection | Only what all of them cover | `bool-intersection` |
 | Exclude | Everything except where they overlap | `bool-xor` |
 
@@ -255,8 +255,8 @@ Under "Edit path" (`path`).
 | Simplify | Fewer points for the same line | `path-simplify` |
 | Nest | Pack the selection close together to save material | `path-nest` |
 | Split into separate shapes | Break one path into its loose pieces. When it can, the row counts them: "Split into 4 shapes". | `path-split` |
-| Hatch | Fill the shape with lines to burn | `path-hatch` |
-| Wobble | Give the line a wobble as it burns | `path-wobble` |
+| Hatch | Fill the shape with lines to burn. From an area layer: 20 mm/s, 100% | `path-hatch` |
+| Wobble | Make the line curl as it burns. From an area layer: 20 mm/s, 100% | `path-wobble` |
 | Remove duplicates… | Looks for shapes lying on top of each other and says how many there are before anything goes | `path-duplicates` |
 
 ### The shape itself
@@ -265,15 +265,15 @@ Under "Edit path" (`path`).
 |---|---|---|
 | Corners… | Round or chamfer, with the preview beside it | `corners` |
 | Make a stencil… | Finds the parts a cut-out would set loose — the inside of an O — and bridges them to the sheet. Two settings, and the window says how many islands it found and how far the shortest bridge has to reach | `stencil` |
-| Add bridges (4 × 2 mm) | Small gaps in the cut, so the part stays in the sheet instead of dropping into the machine | `bridges` |
+| Add bridges (4 × 2 mm) | Leaves small gaps in the cut, so the part stays in place | `bridges` |
 | Remove bridges | The same row on a shape that has them: the cut closes again and the part comes loose | `bridges` |
-| Fill — to engrave the area | An area layer then burns the whole area instead of just the outline | `fill` |
+| Fill | An area layer then burns the whole area instead of just the outline | `fill` |
 | Remove fill | The same row on a shape that already has a fill: without a fill an area layer burns only the outline | `fill` |
 | Edit text… | Only on text: change the words, the font and the size | `text` |
-| Insert a column | Only on text: a submenu with a row per column of the attached list, each labelled with the column's own name; picking one appends its placeholder to the text. With exactly one column there is no submenu and the row is that column, reading "Insert {column}". Greyed without a list. | `insert-column` |
-| Burn only once | In a series this shape burns on the first plate only — a jig frame, or the pockets the pieces sit in | `burn-once` |
-| Burn on every plate | The same row on a shape already marked: it goes onto every plate of the series again | `burn-once` |
-| Crop | Only on an image: then drag a frame over the image | `crop` |
+| Insert column | Only on text: a submenu with a row per column of the attached list, each labelled with the column's own name; picking one appends its placeholder to the text. With exactly one column there is no submenu and the row is that column, reading "Insert {column}". Greyed without a list. | `insert-column` |
+| First sheet only | In a series this shape burns on the first sheet only — a jig, or the pockets the pieces sit in | `burn-once` |
+| Burn on every sheet | The same row on a shape already marked: it goes onto every sheet of the series again | `burn-once` |
+| Crop | Only on an image: then drag a box over the image | `crop` |
 | Undo crop | Only on an image you cropped: the whole picture back | `uncrop` |
 | Vectorise | Only on an image: turns the image into paths | `vectorise` |
 | Lock | Protects the shape from moving, sizing and deleting (⌘L) | `lock` |
@@ -284,37 +284,37 @@ Under "Edit path" (`path`).
 | Row | What it does | |
 |---|---|---|
 | Layer | Submenu with a tickable row per existing layer — a shape may sit in more than one — and the three rows below | `layer` |
-| Only in the cut layer | Put it in the cut layer and take it out of the others | `layer-only-cut` |
-| Only in the line layer | The same, for engraving lines | `layer-only-engrave` |
-| Only in the area layer | The same, for engraving an area | `layer-only-raster` |
+| Cut layer only | Put it in the cut layer and take it out of the others | `layer-only-cut` |
+| Line layer only | The same, for engraving lines | `layer-only-engrave` |
+| Area layer only | The same, for engraving an area | `layer-only-raster` |
 | Move to another sheet | Submenu of the project's other sheets; only there when the project has more than one | `sheet` |
 
 ### At the bottom
 
 | Row | What it does | |
 |---|---|---|
-| Delete | Off the bed. Red, and never the first row. | `delete` |
+| Remove | Off the bed. Red, and never the first row. | `delete` |
 
-## Right-click on the canvas
+## Right-click on the bed
 
 This menu is about the view and the whole design, not about one shape.
 
 | Row | What it does | |
 |---|---|---|
-| Paste here | Paste at the point you right-clicked: "The top-left corner lands where you clicked". Away from a click point the row simply reads "Paste". | `paste` |
+| Paste here | Paste at the point you right-clicked: "The top left corner lands where you clicked". Away from a click point the row simply reads "Paste". | `paste` |
 | Select all | Everything on this sheet | `selectAll` |
-| Clear selection | Nothing selected any more (Esc) | `clearSelection` |
-| Fit everything in view | Under the heading "View" | `zoom-all` |
-| To the selection | Zoom to what is selected | `zoom-selection` |
-| The whole bed | Zoom to the bed, whether there is work on it or not | `zoom-bed` |
-| 100 % — actual size | A millimetre on screen is a millimetre on the bed | `zoom-hundred` |
-| Snap to grid and shapes | On or off; the explanation reads "Hold Alt to skip it for one move" | `snap` |
-| Layer numbers next to the shapes | On or off; the small numbers beside each shape | `layerNumbers` |
-| Put everything on the bed | Pulls the whole design back inside the bed, "Including what lies off screen and cannot be clicked" | `rescue` |
+| Deselect | Nothing selected any more (Esc) | `clearSelection` |
+| Show everything | Under the heading "View" | `zoom-all` |
+| Show the selection | Zoom to what is selected | `zoom-selection` |
+| Show the whole bed | Zoom to the bed, whether there is work on it or not | `zoom-bed` |
+| 100 % (actual size) | A millimetre on screen is a millimetre on the bed | `zoom-hundred` |
+| Snap | On or off; the explanation reads "To the grid and other shapes. Hold Alt to skip it once" | `snap` |
+| Show layer numbers | On or off; the small numbers beside each shape | `layerNumbers` |
+| Move design to bed | Pulls the whole design back inside the bed, "Also what lies off screen, where you cannot click it" | `rescue` |
 | Show cut path | Opens the **Cut path** window: in what order the machine burns, where it travels without burning, and how the time builds up (⌥P) | `cut-path` |
-| On the machine | Opens the **On the machine** window: the files a Ruida keeps in its own memory, read from the controller. Read-only; a stored file is started on the machine's panel. See [On the machine](controller.md) | `controller-files` |
-| Set up a series | Opens the **Series** window: "Attach a list, see what every burn engraves, and choose where to start". The same door as the button on the tool rail; no shortcut. See [Variable text](variable-text.md) | `series` |
-| Remove duplicates… | The same operation as in the shape menu, over the whole bed: opens **Shapes lying on top of each other** with the count in it | `canvas-duplicates` |
+| Files on the machine | Opens the **Files on the machine** window: the files a Ruida keeps in its own memory, read from the controller. Read-only; a stored file is started on the machine's panel. See [On the machine](controller.md) | `controller-files` |
+| Set up series | Opens the **Series** window: "Give every copy its own text from a list". The same door as the button on the tool rail; no shortcut. See [Variable text](variable-text.md) | `series` |
+| Remove duplicates… | The same operation as in the shape menu, over the whole bed: opens **Shapes on top of each other** with the count in it | `canvas-duplicates` |
 
 ## Right-click on a node
 
@@ -324,33 +324,33 @@ of greyed-out reasons below.
 
 | Row | What it does | |
 |---|---|---|
-| Add a node here | Halfway along the piece after this node. A double-click on the line puts one exactly where you click. | `node-add` |
-| Make this piece a curve | The line stays where it is and gets a handle to pull it with | `node-kind` |
-| Make this piece straight | The same row on a piece that is already curved | `node-kind` |
-| Remove this node | Red, and at the bottom. It removes the point, not the shape. | `node-remove` |
+| Add node | Halfway along the piece after this node. A double-click on the line puts one exactly where you click. | `node-add` |
+| Make this a curve | The line stays put and gets a handle to bend it | `node-kind` |
+| Make this straight | The same row on a piece that is already curved | `node-kind` |
+| Remove node | Red, and at the bottom. It removes the point, not the shape. | `node-remove` |
 
 ## Right-click on a layer
 
 The same menu opens from the **⋯** beside the name of the chosen layer, at the bottom of the
 Layers tab.
 
-![The Layers tab: a table of four layers — Logo area, Fine lines, Caption and Outline — each with its number in its colour, its kind, speed, power, passes and a switch. "Fine lines" is grey and marked "does not burn". Under the list the edit area of the first layer.](images/09-layers.png)
+![The Layers tab: a table of four layers — Logo area, Fine lines, Caption and Outline — each with its number in its colour, its kind, speed, power, passes and a switch. "Fine lines" is grey, its switch is off and it says "Lines, off". Under the list the edit area of the first layer.](images/09-layers.png)
 
 | Row | What it does | |
 |---|---|---|
-| Select the 3 shapes in this layer | Selects them on the canvas, so you can see what is in the layer. The row counts them, and reads "Select the shape in this layer" when there is one. | `layer-select` |
-| Put selection in this layer | Adds what is selected to this layer; on a selection already in it the row reads "Take selection out of this layer" | `layer-put` |
-| Burns along | On or off; the explanation reads "Off means: this layer does not go to the machine" | `layer-burns` |
-| Visible on the canvas | Show or hide the layer while drawing; the explanation reads "Changes nothing about the job" | `layer-visible` |
+| Select its 3 shapes | Selects them on the bed, so you can see what is in the layer. The row counts them, and reads "Select its shape" when there is one. | `layer-select` |
+| Put selection in layer | Adds what is selected to this layer; on a selection already in it the row reads "Take out the selection" | `layer-put` |
+| Burn this layer | On or off; the explanation reads "When this is off, the layer is not burned" | `layer-burns` |
+| Show on the bed | Show or hide the layer while drawing; the explanation reads "Changes only what you see, not what burns" | `layer-visible` |
 | Burn earlier | One place up in the burn order | `layer-up` |
 | Burn later | One place down in the burn order | `layer-down` |
-| Choose a material setting… | Opens the material library with this layer as the target of **Apply**: "Opens the material library with this layer as the target, so one tap puts the speed and power on it." | `layer-material` |
+| Choose material setting… | Opens the material library with this layer as the target of **Use**: "Pick a speed and power from the material library for this layer." | `layer-material` |
 | Remove layer | Red. "The shapes stay on the bed." | `layer-remove` |
 
 ## Right-click on a row in the material library
 
 The **Material library** window has two lists and both of them carry the same **⋯** at the
-end of a row, opening the same menu a right-click on the row does. They are not canvas
+end of a row, opening the same menu a right-click on the row does. They are not bed
 operations, so they are not in `actions.ts` and have no shortcuts; they are here because
 this page is where you look up what a menu holds. The whole of it is on
 [The material library](library.md).
@@ -359,12 +359,12 @@ On a setting:
 
 | Row | What it does |
 |---|---|
-| Apply to layer {n} | Puts this speed and power on that layer. Reads "Apply" when there is no layer to name. |
-| Provenance and evidence | Unfolds where the numbers came from, with the photo of the board — explanation "Where these values come from" |
-| Adjust the values | Speed, power, line spacing, passes, thickness, note and machine profile. Material, operation and source stay fixed. |
+| Use for layer {n} | Puts this speed and power on that layer. Reads "Use" when there is no layer to name. |
+| Source and photo | Unfolds where the numbers came from, with the photo of the test grid — explanation "Where these values come from" |
+| Change the values | Speed, power, line spacing, passes, thickness, note and machine profile. Material, operation and source stay fixed. |
 | Make a test grid for {material} | Opens the test grid window with this material filled in |
-| Share with Presetariat | Unfolds what this preset would go into the catalogue as — a measurement or a starting point, and why — asks for your GitHub handle the first time, and then opens a pre-filled proposal in a new tab |
-| Remove preset | Red, and at the bottom. Asks under the row, and says when the preset was measured. |
+| Share with Presetariat | Unfolds what this setting would go into the catalogue as — a measurement or a starting point, and why — asks for your GitHub handle the first time, and then opens a pre-filled proposal in a new tab |
+| Remove setting | Red, and at the bottom. Asks under the row, and says when the setting was measured. |
 
 On a material:
 
@@ -372,9 +372,9 @@ On a material:
 |---|---|
 | Show only this material | The same narrowing as the checkbox in the header |
 | Make a test grid | Opens the test grid window with this material filled in |
-| Rename this material… | The name, and the other names it answers to |
-| Merge into another material… | Moves the presets, boards, recipes and photographs onto another material |
-| Remove this material | Red, and at the bottom. Counts what would go before it asks. |
+| Rename material… | The name, and the other names it answers to |
+| Merge with another material… | Moves the settings, test grids, recipes and photographs onto another material |
+| Remove material | Red, and at the bottom. Counts what would go before it asks. |
 
 ## When an operation is greyed out
 
@@ -382,48 +382,48 @@ A grey button always says why, in its tooltip — and that is now true of every 
 the app and not only of the rows in the menus. It was true of 91 of the 180 before this
 round; the other 89 went pale and said nothing, which the code itself calls a riddle.
 
-Two of the reasons below carry most of them: "Another operation is still running" while
-an edit is on its way back, and "Requires a token" for a session that may not write.
-These are all of them:
+Two of the reasons below carry most of them: "OpenKerf is still busy with something
+else" while an edit is on its way back, and "Enter the access code first" for a session
+that may not write. These are all of them:
 
 | Message | What to do |
 |---|---|
-| Requires a token | Fill in the token in the Job tab — see below |
-| Another operation is still running | Wait a moment; the previous edit has not come back yet |
-| Pick a shape first | Nothing is selected |
+| Enter the access code first | Fill in the access code in the Burn tab — see below |
+| OpenKerf is still busy with something else | Wait a moment; the previous edit has not come back yet |
+| Select a shape first | Nothing is selected |
 | Select at least two shapes | Aligning, grouping and combining need something to work between |
-| Distributing needs at least three shapes | Two shapes have no gap to spread |
-| This selection is not in a group | Nothing to ungroup |
-| This shape is a single piece | There is nothing to split |
-| Nothing is on the clipboard | Copy or cut something first |
+| Select at least three shapes | Two shapes have no gap to spread |
+| The selection is not in a group | Nothing to ungroup |
+| This shape is one piece | There is nothing to split |
+| The clipboard is empty | Copy or cut something first |
 | Nothing is selected | For clearing the selection and zooming to it |
-| Nothing is on the bed | For select all, fit in view and putting everything on the bed |
+| The bed is empty | For select all, fit in view and putting everything on the bed |
 | This layer is empty | There are no shapes in it to select |
 | This layer already burns first | It cannot move up |
 | This layer already burns last | It cannot move down |
 | This layer belongs to a test grid | A test grid's layers are evidence; they are locked |
-| A line, text or an image carries no bridges | Bridges work on a rectangle, an ellipse, a polyline or a path |
-| No list is attached in the Series window | Inserting a column needs a list to take it from — attach one first, see [Variable text](variable-text.md#the-list) |
-| Click a node on the shape first | The node operations act on one point; click a knot to take it in hand |
-| This is the last node; there is no piece after it | The end of an open line has nothing leaving it to bend or divide |
+| A line, text or image cannot have bridges | Bridges work on a rectangle, an ellipse, a polyline or a path |
+| Add a list in the Series window first | Inserting a column needs a list to take it from — attach one first, see [Variable text](variable-text.md#the-list) |
+| Click a node first | The node operations act on one point; click a knot to take it in hand |
+| This is the last node; nothing comes after it | The end of an open line has nothing leaving it to bend or divide |
 | A closed shape needs three nodes | Removing this one would leave no shape behind |
 | A line needs two nodes | The same, for an open line |
-| Make a layer in the Layers tab first | Applying a preset needs a layer to put it on |
-| No connection to OpenKerf — this button will not arrive. | The app cannot reach its own server. Everything that would write is off until it is back; selecting, dragging a node, measuring and zooming keep working, because they need nothing from it |
+| Add a layer on the Layers tab first | Applying a setting needs a layer to put it on |
+| No connection to OpenKerf, so this button does nothing now | The page cannot reach OpenKerf. Everything that would write is off until it is back; selecting, dragging a node, measuring and zooming keep working, because they need nothing from it |
 | Type a name first | The field above it is empty |
-| Type the text first | A QR code, a barcode and arc text are made out of a text |
-| Type at least two letters to search | For the clipart search |
-| Pick a material first | Merging needs the material to merge into |
+| Type a text first | A QR code, a barcode and arc text are made out of a text |
+| Type at least two letters | For the clipart search |
+| Choose a material first | Merging needs the material to merge into |
 | There is nothing here yet | The list, the choice or the picture it works on is still empty |
-| The photograph is still being read | The board is being looked up from its code |
-| Nothing has been fetched yet | The answer this button acts on has not come back |
-| Fill in a speed and a power first | A preset by hand needs both numbers |
-| Nothing in this shape would fall out, so there is nothing to bridge | For the stencil window |
+| OpenKerf is still reading the photo | The test grid is being looked up from its code |
+| Nothing has been read yet | The answer this button acts on has not come back |
+| Enter a speed and a power first | A setting you enter yourself needs both numbers |
+| Nothing falls out of this shape, so it needs no bridges | For the stencil window |
 | There is only one material to merge | Merging needs a second material to merge into |
 | Not possible while a job is running | The machine is busy; sending it a file has to wait until the job is done or stopped |
-| This machine does not keep files in memory; that is a Ruida thing. | Sending a job to the machine's memory is something only a Ruida controller does |
-| Only a Ruida controller can be read from here | The active machine is not a Ruida, so it has no files or settings to read — see [On the machine](controller.md) |
-| Connect to the Ruida first | Reading the controller needs the line; connect in the Job tab |
+| This machine cannot keep files in its memory. Only a Ruida can. | Sending a job to the machine's memory is something only a Ruida controller does |
+| This only works with a Ruida controller | The active machine is not a Ruida, so it has no files or settings to read — see [Files on the machine](controller.md) |
+| Connect to the laser first | Reading the controller needs the line; connect in the Burn tab |
 | There is nothing to burn | Nothing is in a layer that burns, so there is no job to start or to send |
 
 A refusal that only shows up after you press is a different thing, and it is a
@@ -432,8 +432,8 @@ memory — a transfer that stops halfway, and what is then left on the panel to
 delete — are written out in [Burning](job.md#sending-the-job-to-the-machine).
 
 On the tool rail the same rule applies with its own wording: a tool you cannot
-use reads "{name} — requires a token", and every tool except Select is off
-without one.
+use reads "{name}: enter the access code first", and every tool except Select is
+off without one.
 
 ## Language
 
@@ -461,99 +461,95 @@ Notifications window.
 
 In the window:
 
-- A switch, "Tell me when a job finishes or gets stuck", with the line "Even
-  when this tab is in the background."
-- What the browser makes of it, in one sentence: "The browser has not been asked
-  yet.", "The browser may show notifications.", "The browser blocks
-  notifications for this site." or "This browser cannot show notifications."
-- The button "Ask for permission" while the browser has not been asked, and
-  "Send a test notification" once permission is there.
-- The last notification, with the time it was sent, and the note "(not shown as
-  a pop-up: the screen was on, or notifications are off)" when the browser kept
-  it to itself.
+- A switch, "Notify when a job is done or gets stuck", with the line "Also when
+  this tab is in the background."
+- What the browser makes of it, in one sentence: "You have not given permission
+  yet.", "This browser may show notifications.", "This browser blocks
+  notifications from OpenKerf." or "This browser cannot show notifications."
+- The button "Give permission" while the browser has not been asked, and "Send
+  test notification" once permission is there.
+- The last notification, with the time it was sent, and the note "(not shown,
+  because the screen was on or notifications are off)" when the browser kept it
+  to itself.
 
 OpenKerf asks the first time there is something to report — while a job is
-running, not before — with the question "Shall I tell you when this job is
-done?" and the buttons "Not now" and "Turn on notifications". Saying no here
-costs nothing: the browser is only asked after a yes, and you can turn it on
-later in the Notifications window.
+running, not before — with the question "Get a message when this job is done?"
+and the buttons "Not now" and "Turn on notifications". Saying no here costs
+nothing: the browser is only asked after a yes, and you can turn it on later in
+the Notifications window.
 
 What arrives: the job is done, the connection dropped during a job, and the
 progress counter has stopped moving. The window ends with the limit, in the
-app's own words: "OpenKerf reports, but does not intervene: there is no flame or
-smoke detection. The camera hangs off the computer and not off the machine, so
-we cannot see whether something is going wrong in the bed. Stay near a running
-job."
+app's own words: "OpenKerf cannot see fire or smoke and does not stop the
+machine. Stay near a running job."
 
 **When it goes wrong.** If you once refused the browser's question, the switch
-stays off and cannot be moved, and the window says what to do: "Click the
-padlock or the ⓘ sign on the left of the address bar, set Notifications to
-Allow, and refresh this page. On a phone it is under the browser's site
-settings." A notification the browser then swallows is reported as "The browser
-refused to show the notification. With an installed app it often helps to open
-it again."
+stays off and cannot be moved, and the window says what to do: "Click the icon
+to the left of the address, allow notifications and reload this page. On a
+phone, look in the browser’s site settings." A notification the browser then
+swallows is reported as "The browser did not show the notification. Closing
+OpenKerf and opening it again often helps."
 
-## The token for write actions
+## The access code
 
-When the OpenKerf server is reachable from your network it asks for a token
+When OpenKerf is reachable from your network it asks for an access code
 before anything may change or move. Until it has one, the app is read-only:
 drawing tools are off, edits are refused, and the machine will not budge.
 
-The field is in the Job tab, at the top, labelled "Token for write actions",
-with the hint "The engine logs the token when the API starts." Paste it, press
-Save, and the tools come to life.
+The field is in the Burn tab, at the top, labelled "Access code", with the hint
+"The code is in the window OpenKerf runs in." Paste it, press Save, and the
+tools come to life.
 
-![The Job tab with the job getting ready: the row "Material" reading "not filled in for this sheet", the line "3 unverified layers · test on a scrap first.", a green "Prepare job 1:19" with a narrower arrow button joined to its right, a "Show cut path" button, the layer table with its speed, power and passes and, under those, a thumbnail of the sheet.](images/12-job-preflight.png)
+![The Burn tab with the job getting ready: the row "Material" reading "not entered for this sheet", the line "3 layers have settings that are not tested. Try them on scrap first.", a green "Prepare job 1:19" with a narrower arrow button joined to its right, a "Show cut path" button, the layer table with its speed, power and passes and, under those, a thumbnail of the sheet.](images/12-job-preflight.png)
 
-**When it goes wrong.** A token the server does not accept turns the label into
-"This token is being refused" and the hint into "Look in the window the engine
-runs in: that is where the token for this server is printed." The field stays,
-so you can put a different one in. Elsewhere a blocked edit reads "No token, or
-the wrong one — editing is blocked."; the machine buttons say "Fill in a token
-first"; the tool rail says "{name} — requires a token".
+**When it goes wrong.** An access code OpenKerf does not accept turns the label into
+"This access code is not right" and the hint into "The right one is in the
+window OpenKerf runs in." The field stays, so you can put a different one in.
+Elsewhere a blocked edit reads "The access code is missing or wrong, so you
+cannot edit."; the machine buttons say "Enter the access code first"; the tool
+rail says "{name}: enter the access code first".
 
 ## The rotary
 
 Not an app-wide setting but a machine-wide one, and this is where people look for
 it: **Machine → Your machines → Rotary**, per machine. It holds the switch **Burn
-on a cylinder**, the kind of rotary with its diameter or circumference, the Y
+on a round object**, the kind of rotary with its diameter or circumference, the Y
 scale, a calibration from a burned line, and the ten steps to work through at the
-laser. While it is on, homing is refused and the pre-flight says the rotary is on
+laser. While it is on, homing is refused and the check says the rotary is on
 before every start. The whole of it is on [The rotary](rotary.md).
 
 ## What kind of laser it is, and how strong
 
 Machine-wide as well, and asked once: **Machine → Your machines → Settings**, under the
-fieldset **The laser itself**. It holds **Kind of laser** — "CO2 with a glass tube", "CO2
-with an RF metal tube", "Diode", "Fibre", "UV" or "I do not know" — the **Tube power** in
-watts, with the tick box "I am not sure how powerful my tube is" as a real answer, and the
-**Lens** in mm. The wizard asks all three on its **Set up** screen; the material library
-offers the same three for the machine you are on.
+fieldset **The laser**. It holds **Kind of laser** — "CO2 with a glass tube", "CO2 with an
+RF metal tube", "Diode", "Fiber", "UV" or "Not known" — the **Tube power** in watts, with
+the tick box "Power not known" as a real answer, and the **Lens** in mm. The wizard asks
+all three on its **Set up** screen; the material library offers the same three for the
+machine you are on.
 
-They decide one thing: which presets measured on somebody else's laser can be a starting
+They decide one thing: which settings measured on somebody else's laser can be a starting
 point for yours. Without them nothing matches at all. See [Getting
 started](getting-started.md#setting-up-the-machine) and [The material
 library](library.md#starting-points-from-the-shared-catalogue).
 
 ## The camera
 
-Only there when a camera is attached: a pill at the bottom left of the canvas,
+Only there when a camera is attached: a pill at the bottom left of the bed,
 reading "Camera". Clicking it starts the picture and lays it over the bed;
 clicking it again stops it. Two more controls appear while it is running:
 
-- A slider, "Camera image opacity", from a faint overlay to the full picture.
-- "Calibrate", or "Recalibrate" once it has been calibrated before.
+- A slider, "Visibility of the camera view", from a faint overlay to the full
+  picture.
+- "Align", or "Align again" once it has been calibrated before.
 
 With more than one camera attached, the calibration window has a **Camera**
 drop-down at the top: choosing another one switches the picture over. With one
 camera there is no chooser, because a choice of one is not a choice.
 
-Calibrating opens the window "Calibrate the camera" over the raw picture:
-"Drag the four points to the corners of the bed, starting top left and going
-clockwise. After that the app knows where every point in the image lies on the
-bed, and your design lands in the right place." Buttons: "Cancel", "Clear the
-calibration" and "Save".
+Calibrating opens the window "Align the camera" over the raw picture: "Drag the
+four points to the corners of the bed. Start top left and go clockwise."
+Buttons: "Cancel", "Remove camera alignment" and "Save".
 
-The camera needs a token like every other write action; without one the pill is
-off and its tooltip reads "Requires a token". A camera that will not start
-reports the reason in its own line above the pill, which you can dismiss.
+The camera needs an access code like every other write action; without one the pill is
+off and its tooltip reads "Enter the access code first". A camera that will not
+start reports the reason in its own line above the pill, which you can dismiss.

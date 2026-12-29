@@ -105,7 +105,8 @@ def test_a_refused_connection_is_an_error_with_the_engines_own_words():
     with pytest.raises(DesignError) as error:
         control.connect()
 
-    assert "Errno 51" in str(error.value)
+    assert "Errno 51" not in str(error.value)
+    assert "Errno 51" in error.value.technical
 
 
 def test_a_connection_that_stays_shut_without_a_word_still_fails():
@@ -175,8 +176,9 @@ def test_a_real_complaint_does_reach_the_user():
     with pytest.raises(DesignError) as error:
         control.connect()
 
-    assert "Errno 51" in str(error.value)
-    assert "ruida_connect" not in str(error.value)
+    assert "Errno 51" not in str(error.value)
+    assert "Errno 51" in error.value.technical
+    assert "ruida_connect" not in str(error.value) + error.value.technical
 
 
 # ---------------------------------------------------------------- routes

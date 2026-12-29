@@ -82,7 +82,7 @@ test('the first machine with this name goes through without complaint', async (t
 	if (!reachable) return noServer(t, BASE);
 	await name(NAME);
 	assert.equal(await page.getByRole('alert').count(), 0);
-	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	await page.getByRole('button', { name: 'Add machine', exact: true }).click();
 	await page.waitForTimeout(2500);
 	assert.ok((await machines()).some((m) => m.label === NAME));
 });
@@ -95,10 +95,10 @@ test('the second with the same name is reported, with a way out', async (t) => {
 	assert.equal(await notice.count(), 1, 'a duplicate machine name should be reported');
 	const text = await notice.innerText();
 	assert.match(text, new RegExp(NAME), `the notice does not name the machine: ${text}`);
-	assert.match(text, /top bar/, `the notice does not say *why* it matters: ${text}`);
+	assert.match(text, /not be able to tell them apart/, `the notice does not say *why* it matters: ${text}`);
 
 	// And it offers a name that does tell them apart.
-	await page.getByRole('button', { name: /Make it/ }).click();
+	await page.getByRole('button', { name: /^Use “/ }).click();
 	await page.waitForTimeout(400);
 	assert.equal(await page.inputValue('input[type=text]'), `${NAME} (2)`);
 	assert.equal(await page.getByRole('alert').count(), 0, 'the notice should be gone');
@@ -106,7 +106,7 @@ test('the second with the same name is reported, with a way out', async (t) => {
 
 test('the suggested name is free of clashes straight away', async (t) => {
 	if (!reachable) return noServer(t, BASE);
-	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	await page.getByRole('button', { name: 'Add machine', exact: true }).click();
 	await page.waitForTimeout(2500);
 	const labels = (await machines()).map((m) => m.label).filter((l) => l.startsWith(NAME));
 	assert.deepEqual([...labels].sort(), [NAME, `${NAME} (2)`]);

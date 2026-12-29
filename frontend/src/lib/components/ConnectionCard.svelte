@@ -84,7 +84,7 @@
 	<div class="dropped" role="alert" bind:this={card}>
 		<span class="dot" aria-hidden="true"></span>
 		<div class="text">
-			<strong>{t('connection.lost')}</strong>
+			<strong>{t('status.openkerf.away')}</strong>
 			<p>
 				{howLong ? t('connection.lost.bodyFor', { duration: howLong }) : t('connection.lost.body')}
 			</p>

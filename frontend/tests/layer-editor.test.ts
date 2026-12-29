@@ -246,9 +246,9 @@ test('removing a layer asks the same from the edit area and from the row, and en
 		await page.getByRole('menuitem', { name: 'Remove layer' }).click();
 		const fromEditor = await asked();
 		assert.deepEqual(fromEditor, {
-			text: '“Outline” holds 2 shapes. Move them to another layer before this one goes?',
+			text: 'Remove “Outline”? Move its 2 shapes to another layer first, so that they still burn.',
 			into: ['Area', 'Lines'],
-			answers: ['Cancel', 'Move and remove', 'Remove only']
+			answers: ['Cancel', 'Move and remove', 'Remove layer only']
 		});
 		// It stands in the edit area, and the list is still there above it.
 		assert.ok(await page.locator('.layer-editor .ask').isVisible());
@@ -278,8 +278,8 @@ test('removing them all is asked in the same place, with the way out first', asy
 	try {
 		await page.locator('.layers .list > .head .more').click();
 		await page.getByRole('menuitem', { name: 'Remove all layers…' }).click();
-		assert.equal(await page.locator('.layer-editor .ask > p').first().innerText(), 'Throw away all 3 layers?');
-		assert.deepEqual(await page.locator('.ask button').allInnerTexts(), ['Cancel', 'Throw away all layers']);
+		assert.equal(await page.locator('.layer-editor .ask > p').first().innerText(), 'Remove all 3 layers and their settings?');
+		assert.deepEqual(await page.locator('.ask button').allInnerTexts(), ['Cancel', 'Remove all layers']);
 		assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Cancel');
 		await page.keyboard.press('Enter');
 		assert.equal(await page.locator('[data-layer]').count(), 3);
@@ -292,19 +292,19 @@ test('the selection button is there with a selection only, and goes both ways', 
 	if (!reachable || !browser) return noServer(t, BASE);
 	const { ids, shapes } = await three();
 	const { page, close } = await open(browser, DESK, 'en');
-	const button = page.locator('.layer-editor').getByRole('button', { name: /selection (in|out of) this layer/ });
+	const button = page.locator('.layer-editor').getByRole('button', { name: /^(Put selection in layer|Take out the selection)$/ });
 	try {
 		assert.equal(await button.count(), 0, 'without a selection there is nothing to put');
 		await row(page, ids[0]).click({ button: 'right' });
-		await page.getByRole('menuitem', { name: /^Select the/ }).click();
+		await page.getByRole('menuitem', { name: /^Select its/ }).click();
 		await choose(page, ids[1]);
-		assert.equal((await button.innerText()).trim(), 'Put selection in this layer');
+		assert.equal((await button.innerText()).trim(), 'Put selection in layer');
 		await button.click();
 		await until('the shape in the layer', async () => !!(await layerOf(ids[1]))?.element_ids.includes(shapes[0]));
 		await page.waitForFunction(() =>
-			/out of/.test(document.querySelector('.layer-editor .put')?.textContent ?? '')
+			/Take out/.test(document.querySelector('.layer-editor .put')?.textContent ?? '')
 		);
-		assert.equal((await button.innerText()).trim(), 'Take selection out of this layer');
+		assert.equal((await button.innerText()).trim(), 'Take out the selection');
 		await button.click();
 		await until('the shape out of the layer', async () => !(await layerOf(ids[1]))?.element_ids.includes(shapes[0]));
 	} finally {
@@ -349,7 +349,7 @@ for (const [machine, can] of [
 			await page.waitForSelector('.layer-editor details[open]');
 			return page.$$eval('.layer-editor .extra label', (all) => all.map((l) => l.textContent!.trim()));
 		};
-		const always = can.air_assist ? ['Air assist during this layer', 'Drop per pass (mm)'] : [];
+		const always = can.air_assist ? ['Air assist for this layer', 'Lower the head per pass (mm)'] : [];
 		try {
 			assert.deepEqual(await inside(ids[0]), ['DPI', 'Overscan (mm)', 'Engrave back and forth', ...always]);
 			assert.deepEqual(await inside(ids[2]), always.length ? always : null);
@@ -483,7 +483,7 @@ test('a test board is one row, and its cells have their switches in the edit are
 		assert.equal((await cells()).length, 6);
 		const board = page.locator('[data-layer^="grid:"]');
 		assert.equal(await board.count(), 1);
-		assert.match(await board.innerText(), /6 cells/);
+		assert.match(await board.innerText(), /6 squares/);
 		await board.locator('[data-col="name"]').click();
 		const switches = page.locator('.layer-editor .cellgrid input');
 		assert.equal(await switches.count(), 6);

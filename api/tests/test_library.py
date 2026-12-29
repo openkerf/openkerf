@@ -97,9 +97,9 @@ def test_removing_a_material_that_carries_work_is_refused_and_names_the_count(li
         library.remove_material(material["id"])
 
     assert refusal.value.code == "library.material.inUse"
-    assert "6 setting(s)" in str(refusal.value)
-    assert "2 test board(s)" in str(refusal.value)
-    assert "1 recipe(s)" in str(refusal.value)
+    assert "settings (6)" in str(refusal.value)
+    assert "test grids (2)" in str(refusal.value)
+    assert "saved forms (1)" in str(refusal.value)
     # Nothing went.
     assert len(library.presets()) == 6
     assert len(library.test_grids()) == 2

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { apiError } from '$lib/i18n/core.ts';
 	import NumberField from './NumberField.svelte';
 	import Menu from './Menu.svelte';
 	import StarterOffer from './StarterOffer.svelte';
@@ -441,7 +442,7 @@
 		if (!term) return true;
 		const hooiberg = [
 			preset.material_name,
-			preset.thickness_mm !== null ? `${preset.thickness_mm} mm` : '',
+			preset.thickness_mm !== null ? `${i18n.number(preset.thickness_mm)} mm` : '',
 			operationLabel(preset.operation),
 			preset.operation,
 			preset.note,
@@ -721,6 +722,7 @@
 
 	async function photoFor(gridId: number, file: File) {
 		busyPhoto = gridId;
+		library.error = null;
 		try {
 			const form = new FormData();
 			form.append('file', file);
@@ -730,6 +732,9 @@
 				body: form
 			});
 			if (response.ok) await library.load();
+			else library.error = apiError(response, (await response.json().catch(() => null))?.detail);
+		} catch (e) {
+			library.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
 		} finally {
 			busyPhoto = null;
 		}
@@ -1004,13 +1009,13 @@
 			</div>
 
 			<div class="values mono">
-				<span title={t('library.speed')}>{preset.speed_mm_s}<small>mm/s</small></span>
-				<span title={t('library.power')}>{preset.power_percent}<small>%</small></span>
+				<span title={t('library.speed')}>{i18n.number(preset.speed_mm_s)}<small>mm/s</small></span>
+				<span title={t('library.power')}>{i18n.number(preset.power_percent)}<small>%</small></span>
 				{#if preset.passes > 1}<span title={t('library.passes')}
 						>{preset.passes}<small>&times;</small></span
 					>{/if}
 				{#if preset.interval_mm && preset.operation === 'graveren-raster'}
-					<span title={t('library.interval')}>{preset.interval_mm}<small>mm</small></span>
+					<span title={t('library.interval')}>{i18n.number(preset.interval_mm)}<small>mm</small></span>
 				{/if}
 			</div>
 
@@ -1086,7 +1091,7 @@
 				<div class="ask-actions">
 					<button class="btn mini" onclick={() => (weghalen = null)}>{t('library.drop.keep')}</button>
 					<button class="btn mini danger" onclick={() => library.removePreset(preset.id)}>
-						{t('library.drop.confirm')}
+						{t('library.menu.remove')}
 					</button>
 				</div>
 			</div>
@@ -1185,7 +1190,7 @@
 			<div class="herkomst">
 				<dl>
 					<dt>{t('library.source')}</dt>
-					<dd>{t('library.sourceLine', { badge: source.text, means: source.means.toLowerCase() })}</dd>
+					<dd>{t('library.sourceLine', { badge: source.text, means: source.means })}</dd>
 					<dt>{t('library.machine')}</dt>
 					<dd>{preset.machine_name ?? t('library.machine.unknown')}</dd>
 					{#if preset.grid_id}
@@ -1535,7 +1540,7 @@
 							<li>
 								<span class="wat">
 									{clash.material}{clash.thickness_mm !== null
-										? `, ${clash.thickness_mm} mm`
+										? `, ${i18n.number(clash.thickness_mm)} mm`
 										: ''} · {operationLabel(clash.operation)}
 								</span>
 								<span class="pair">
@@ -1546,7 +1551,7 @@
 												>{/if}</span
 										>
 										<span class="mono"
-											>{clash.mine.speed_mm_s} mm/s · {clash.mine.power_percent}%</span
+											>{i18n.number(clash.mine.speed_mm_s)} mm/s · {i18n.number(clash.mine.power_percent)}%</span
 										>
 									</span>
 									<span class="pijl" aria-hidden="true">→</span>
@@ -1557,7 +1562,7 @@
 												>{/if}</span
 										>
 										<span class="mono"
-											>{clash.theirs.speed_mm_s} mm/s · {clash.theirs.power_percent}%</span
+											>{i18n.number(clash.theirs.speed_mm_s)} mm/s · {i18n.number(clash.theirs.power_percent)}%</span
 										>
 									</span>
 								</span>
@@ -2096,7 +2101,7 @@
 								>
 									{usage && wouldGoWith(usage).length
 										? t('library.material.remove.confirmAll')
-										: t('library.material.remove.confirm')}
+										: t('library.material.menu.remove')}
 								</button>
 							</div>
 						</div>
@@ -2112,7 +2117,7 @@
 							</button>
 							{#each thicknesses as d (d)}
 								<button class="chip" aria-pressed={thickness === d} onclick={() => (thickness = d)}>
-									{d === null ? t('library.noThickness') : `${d} mm`}
+									{d === null ? t('library.noThickness') : `${i18n.number(d)} mm`}
 								</button>
 							{/each}
 						</div>

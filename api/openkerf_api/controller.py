@@ -84,19 +84,20 @@ class ControllerReader:
         device = getattr(self.kernel, "device", None)
         if device is None:
             raise DesignError(
-                "There is no active machine, so there is no controller to read.",
+                "There is no active machine, so there is no controller to read. Choose "
+                "a machine first.",
                 code="controller.noMachine",
             )
         if not is_ruida(device):
             raise DesignError(
-                "This machine is not a Ruida; only a Ruida controller can be read "
-                "from here.",
+                "This machine is not a Ruida, and only the controller of a Ruida can "
+                "be read.",
                 code="controller.notRuida",
             )
         link = link_for(self.kernel, device)
         if link.connection().get("state") != "connected":
             raise DesignError(
-                "There is no connection to the Ruida, so its controller cannot be "
+                "There is no connection to the machine, so its controller cannot be "
                 "read. Connect first.",
                 code="controller.notConnected",
             )
@@ -112,36 +113,35 @@ class ControllerReader:
             # Each code written out where it is raised: `i18n.test.ts` finds them there.
             if busy.use == "burning":
                 raise DesignError(
-                    "The Ruida is burning a job; its controller can be read when the "
-                    "job is done or stopped. Nothing was asked.",
+                    "The machine is burning, so the controller was not read. Try again "
+                    "when the job is done or stopped.",
                     code="controller.busyBurning",
                 ) from busy
             if busy.use == "uploading":
                 raise DesignError(
-                    "A file is being sent to the Ruida; its controller can be read "
-                    "when the file has gone out. Nothing was asked.",
+                    "A file is being sent to the machine, so the controller was not "
+                    "read. Try again when it is there.",
                     code="controller.busyUploading",
                 ) from busy
             if busy.use == "reading":
                 raise DesignError(
-                    "The controller is already being read. Wait for that to finish.",
+                    "The controller is already being read. Wait until that is done.",
                     code="controller.busyReading",
                 ) from busy
             raise DesignError(
-                "The head is being moved; the controller can be read when the move "
-                "has been sent. Nothing was asked.",
+                "The head is moving, so the controller was not read. Try again when it "
+                "stands still.",
                 code="controller.busyMoving",
             ) from busy
         except ReadInterrupted as error:
             raise DesignError(
-                "The line to the Ruida failed while its controller was being read, "
-                "so nothing is shown. Nothing on the machine was changed; read it "
-                "again when the connection is steady.",
+                "The connection failed while the controller was being read. Nothing on "
+                "the machine was changed. Try again when the connection is steady.",
                 code="controller.interrupted",
             ) from error
         except ConnectionError as error:
             raise DesignError(
-                "There is no connection to the Ruida, so its controller cannot be "
+                "There is no connection to the machine, so its controller cannot be "
                 "read. Connect first.",
                 code="controller.notConnected",
             ) from error

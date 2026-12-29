@@ -110,8 +110,9 @@
 
 	/** "11 Aug 21:26" — enough to separate three trials from the same week. */
 	function dateOf(ruw: string) {
-		const d = new Date(ruw.replace(' ', 'T'));
-		if (Number.isNaN(d.getTime())) return ruw;
+		// The server stores UTC; reading it as local time put every board an hour or two early.
+		const d = i18n.date(ruw);
+		if (!d) return ruw;
 		return d.toLocaleString(i18n.locale, {
 			day: 'numeric',
 			month: 'short',
@@ -513,7 +514,7 @@
 			});
 			const data = await response.json().catch(() => null);
 			if (!response.ok) {
-				error = typeof data?.detail === 'string' ? data.detail : t('error.presetFailed');
+				error = apiError(response, data?.detail ?? t('error.presetFailed'));
 				return;
 			}
 			made = cells.length;
@@ -634,7 +635,7 @@
 							<polygon
 								role="button"
 								tabindex={aligning ? -1 : 0}
-								aria-label="Row {cell.row + 1}, column {cell.column + 1} — {cellText(cell)}"
+								aria-label={t('result.cell', { row: cell.row + 1, column: cell.column + 1, values: cellText(cell) })}
 								aria-pressed={picked.includes(key(cell))}
 								points={veelhoek(cell)}
 								onclick={() => toggle(cell)}

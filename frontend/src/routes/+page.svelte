@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { sheetLabel } from '$lib/sheet-name';
 	import { onMount, untrack } from 'svelte';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/stores';
-	import { jobBusy, jobPhase, machineState, mayLeaveWorkArea, transportAllowed } from '$lib/api';
+	import { headIsHeld, jobBusy, jobPhase, machineState, mayLeaveWorkArea, transportAllowed } from '$lib/api';
 	import { Controller } from '$lib/control.svelte';
 	import {
 		DEFAULT_BRIDGES,
@@ -78,6 +79,7 @@ import { SeriesStore } from '$lib/series.svelte';
 	} from '$lib/actions';
 	import { controllerRefusal } from '$lib/controller';
 	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { apiError } from '$lib/i18n/core.ts';
 	import { layerLabel } from '$lib/layers';
 	import AlarmCard from '$components/AlarmCard.svelte';
 	import NotificationCard from '$components/NotificationCard.svelte';
@@ -204,7 +206,7 @@ import { SeriesStore } from '$lib/series.svelte';
 	async function setImage(body: Record<string, unknown>) {
 		const id = design.selectedId;
 		if (!id) return;
-		await post(`/api/design/elements/${encodeURIComponent(id)}/image`, body);
+		await edits.send(`/api/design/elements/${encodeURIComponent(id)}/image`, body);
 		await design.load();
 		await loadImageState();
 	}
@@ -355,12 +357,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		nameOpen = true;
 	}
 
-	function authHeaders(): Record<string, string> {
-		const token = localStorage.getItem('openkerf.token') ?? '';
-		return token ? { Authorization: `Bearer ${token}` } : {};
-	}
-
-	/** Write routes carry the token; one place instead of at every call. */
+	/** A write route whose refusal the caller shows itself; every other goes through `edits`. */
 	async function post(path: string, body: unknown) {
 		const token = localStorage.getItem('openkerf.token') ?? '';
 		return fetch(path, {
@@ -550,10 +547,10 @@ import { SeriesStore } from '$lib/series.svelte';
 		duplicates = null;
 		if (!found) return;
 		const picked = design.selectedIds;
-		const outcome = await post('/api/design/duplicates/remove', {
+		const outcome = await edits.send('/api/design/duplicates/remove', {
 			ids: picked.length ? picked : undefined
 		});
-		if (!outcome.ok) return;
+		if (!outcome) return;
 		const body = await outcome.json().catch(() => null);
 		await design.load();
 		// Select what stayed: it puts the count in a panel that is only there with a
@@ -626,7 +623,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		if (action === 'rescue') {
 			// Putting everything on the bed, including what you cannot point at because
 			// it is off screen.
-			await post('/api/design/nest', {
+			await edits.send('/api/design/nest', {
 				ids: design.elements.filter((e) => !e.hidden).map((e) => e.id),
 				margin_mm: 5
 			});
@@ -634,7 +631,7 @@ import { SeriesStore } from '$lib/series.svelte';
 			return;
 		}
 		if (action === 'nest') {
-			await post('/api/design/nest', { ids, margin_mm: 3 });
+			await edits.send('/api/design/nest', { ids, margin_mm: 3 });
 			await design.load();
 			return;
 		}
@@ -872,8 +869,8 @@ import { SeriesStore } from '$lib/series.svelte';
 
 	async function klembordActie(wat: 'copy' | 'cut', ids: string[]) {
 		if (!ids.length || !canEdit) return;
-		const response = await post(`/api/design/clipboard/${wat}`, { ids });
-		if (!response.ok) return;
+		const response = await edits.send(`/api/design/clipboard/${wat}`, { ids });
+		if (!response) return;
 		clipboard = (await response.json()).count ?? 0;
 		if (wat === 'cut') {
 			design.select(null);
@@ -883,11 +880,11 @@ import { SeriesStore } from '$lib/series.svelte';
 
 	async function plakken(point?: { x: number; y: number }) {
 		if (!canEdit || !clipboard) return;
-		const response = await post('/api/design/clipboard/paste', {
+		const response = await edits.send('/api/design/clipboard/paste', {
 			x_mm: point?.x ?? null,
 			y_mm: point?.y ?? null
 		});
-		if (!response.ok) return;
+		if (!response) return;
 		const outcome = await response.json().catch(() => null);
 		await design.load();
 		if (outcome?.ids?.length) design.selectMany(outcome.ids);
@@ -1002,8 +999,10 @@ import { SeriesStore } from '$lib/series.svelte';
 	async function setBurnOnce(once: boolean) {
 		const ids = design.selectedIds;
 		if (!ids.length) return;
-		for (const id of ids)
-			await post(`/api/design/elements/${encodeURIComponent(id)}/once`, { once });
+		for (const id of ids) {
+			const path = `/api/design/elements/${encodeURIComponent(id)}/once`;
+			if (!(await edits.send(path, { once }))) break;
+		}
 		await design.load();
 	}
 
@@ -1063,17 +1062,14 @@ import { SeriesStore } from '$lib/series.svelte';
 		uncrop: async () => {
 			const id = design.selectedId;
 			if (!id) return;
-			await fetch(`/api/design/elements/${encodeURIComponent(id)}/crop`, {
-				method: 'DELETE',
-				headers: authHeaders()
-			});
+			await edits.send(`/api/design/elements/${encodeURIComponent(id)}/crop`, undefined, 'DELETE');
 			await design.load();
 			await loadImageState();
 		},
 		vectorise: async () => {
 			const id = design.selectedId;
 			if (!id) return;
-			await post(`/api/design/elements/${encodeURIComponent(id)}/vectorise`, {
+			await edits.send(`/api/design/elements/${encodeURIComponent(id)}/vectorise`, {
 				method: 'vectrace'
 			});
 			await design.load();
@@ -1404,6 +1400,28 @@ import { SeriesStore } from '$lib/series.svelte';
 		}
 	}
 
+	// The reason that applies, in the order in which each can be lifted.
+	const frameOff = $derived(
+		control.needsToken
+			? t('job.blocked.token')
+			: !control.capabilities?.motion?.move
+				? t('topbar.frame.cannot')
+				: headIsHeld(device, status.activeJob)
+					? t('job.blocked.duringJob')
+					: (design.elements?.length ?? 0) === 0
+						? t('reason.bedEmpty')
+						: undefined
+	);
+	const pauseOff = $derived(
+		control.capabilities?.actions?.pause === false
+			? t('transport.pause.unsupported')
+			: control.needsToken
+				? t('job.blocked.token')
+				: jobBusy(phase)
+					? undefined
+					: t('transport.pause.nothing')
+	);
+
 	// Closing the tab loses nothing, except when writing fails. The words are the browser's.
 	$effect(() => {
 		if (!projects.failed) return;
@@ -1437,9 +1455,8 @@ import { SeriesStore } from '$lib/series.svelte';
 	thicknessMm={sheets.active?.thickness_mm ?? null}
 	onOpenMaterial={() => (materialOpen = true)}
 	designLoaded={design.loaded}
-	canFrame={(design.elements?.length ?? 0) > 0 &&
-		(control.capabilities?.motion?.move ?? false) &&
-		!control.needsToken}
+	{frameOff}
+	{pauseOff}
 	onFrame={() => {
 		// No dialog: this is a check movement, not an irreversible step. Through the
 		// controller, so that a complaining machine gets on screen.
@@ -1597,14 +1614,14 @@ import { SeriesStore } from '$lib/series.svelte';
 			onContextNode={(e) => openNodeMenu(e)}
 			onPath={async (points, closed) => {
 				if (!canEdit) return;
-				await post('/api/design/path', { points, closed });
+				await edits.send('/api/design/path', { points, closed });
 				await design.load();
 			}}
 			bind:cropping
 			onCrop={async (rect) => {
 				const id = design.selectedId;
 				if (!id) return;
-				await post(`/api/design/elements/${encodeURIComponent(id)}/crop`, {
+				await edits.send(`/api/design/elements/${encodeURIComponent(id)}/crop`, {
 					x_mm: rect.x,
 					y_mm: rect.y,
 					width_mm: rect.width,
@@ -1671,7 +1688,7 @@ import { SeriesStore } from '$lib/series.svelte';
 				class:quiet={!notifications.active}
 				aria-haspopup="dialog"
 				title={notifications.active ? t('tabs.notifications.on') : t('tabs.notifications.off')}
-				aria-label={notifications.active ? t('tabs.notifications.onAria') : t('tabs.notifications.offAria')}
+				aria-label={notifications.active ? t('tabs.notifications.on') : t('tabs.notifications.off')}
 				onclick={() => (notificationsOpen = true)}
 			>
 				<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
@@ -1731,7 +1748,7 @@ import { SeriesStore } from '$lib/series.svelte';
 					onImageDpi={async (dpi) => {
 						const id = design.selectedId;
 						if (!id) return;
-						await post(`/api/design/elements/${encodeURIComponent(id)}/image`, { dpi });
+						await edits.send(`/api/design/elements/${encodeURIComponent(id)}/image`, { dpi });
 						await design.load();
 					}}
 				/>
@@ -1745,7 +1762,7 @@ import { SeriesStore } from '$lib/series.svelte';
 					activeJob={status.activeJob}
 					nothingBurns={design.burnsNothing}
 					designLoaded={design.loaded}
-					sheetName={sheets.active?.name ?? ''}
+					sheetName={sheetLabel(sheets.active?.name ?? '')}
 					revision={design.revision}
 					selectedIds={design.selectedIds}
 					bind:preflight
@@ -1767,7 +1784,7 @@ import { SeriesStore } from '$lib/series.svelte';
 					onCutPath={() => (cutPathOpen = true)}
 					colorFor={(id) => design.colorFor(id)}
 		onFocus={async (mm) => {
-						await post('/api/machine/focus', { distance_mm: mm });
+						await edits.send('/api/machine/focus', { distance_mm: mm });
 					}}
 				/>
 			{/if}
@@ -2028,7 +2045,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		});
 		if (!response.ok) {
 			const detail = await response.json().catch(() => null);
-			return { error: detail?.detail ?? t('notice.failed') };
+			return { error: apiError(response, detail?.detail) };
 		}
 		const result = await response.json().catch(() => null);
 		await Promise.all([design.load(), sheets.load()]);

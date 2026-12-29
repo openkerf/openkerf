@@ -1131,7 +1131,7 @@ def test_a_machine_that_is_not_connected_refuses_with_a_sentence(ruida):
         upload.upload("BORD")
 
     assert error.value.code == "upload.notConnected"
-    assert "nothing has been sent" in str(error.value).lower()
+    assert "not sent" in str(error.value)
 
 
 def test_a_session_that_is_open_but_not_connected_refuses_too(ruida, monkeypatch):
@@ -2060,7 +2060,7 @@ def test_an_upload_while_a_job_is_burning_is_refused(ruida, monkeypatch):
         upload.upload("BORD")
 
     assert error.value.code == "upload.whileBurning"
-    assert "nothing has been sent" in str(error.value).lower()
+    assert "not sent" in str(error.value)
     assert not session.written, "blocks went out while the machine was burning"
 
 
@@ -2139,7 +2139,7 @@ def test_a_second_upload_at_the_same_time_is_refused(ruida, monkeypatch):
         sender.join(timeout=10)
 
     assert error.value.code == "upload.busy"
-    assert "nothing has been sent" in str(error.value).lower()
+    assert "not sent" in str(error.value)
     assert first.get("result"), first
     assert len(session.written) == first["result"]["chunks"] + 2, (
         "packets of a second file went out over the same session"
@@ -2546,7 +2546,7 @@ def test_the_realtime_verbs_refuse_while_a_file_is_being_sent(ruida, verb):
             getattr(runner, verb)()
 
     assert error.value.code == "machine.sendingAFile"
-    assert "wait until it is there" in str(error.value).lower()
+    assert "wait until the file is there" in str(error.value).lower()
 
 
 def test_stopping_stays_reachable_while_a_file_is_being_sent(ruida, monkeypatch):

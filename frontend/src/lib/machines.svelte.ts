@@ -5,7 +5,7 @@
  * types from upstream appear here without a code change.
  */
 
-import { apiError, t } from './i18n/core.ts';
+import { apiError, t, type MessageKey, type Note } from './i18n/core.ts';
 
 export type CatalogMachine = {
 	key: string;
@@ -124,6 +124,57 @@ export function kindOfMachine(machine: {
 	if (/k-series|k40|nano/.test(name + key)) return 'co2-k40';
 	if (/co2/.test(name)) return 'co2-ruida';
 	return 'diode';
+}
+
+/**
+ * What the engine says about a model, in the reader's language.
+ *
+ * The catalogue carries one English description per model, so the known ones have a
+ * message here, found by how the engine's text begins. A longer beginning stands before
+ * a shorter one. A text we do not know (a new driver upstream) is shown as it comes.
+ *
+ * Two are left out on purpose. "Tested on Linux only" is about the engine's own Ruida
+ * driver, and OpenKerf drives a Ruida over its own line. The other is a placeholder.
+ */
+const MODEL_NOTES: [string, MessageKey | null][] = [
+	['This driver has been tested on Linux only', null],
+	['Extended device info would go here', null],
+	['Older CO2 Laser running the NewlyDraw', 'model.newly'],
+	['Generic GRBL Laser Device', 'model.grbl'],
+	['Any of a variety of ESP32 based FluidNC', 'model.fluidnc'],
+	['K40-style CO2 with Makerbase MKS DLC32', 'model.k40mks'],
+	['K40 laser with a modified GRBL', 'model.k40grbl'],
+	['Any of a variety of inexpensive GRBL', 'kind.diode'],
+	['Ortur-branded', 'model.ortur'],
+	['Longer-branded', 'model.longer'],
+	['The M2 Nano is the stock card', 'model.m2nano'],
+	['The M3 Nano is a newer stock', 'model.m3nano'],
+	['Moshiboards MS10105', 'model.moshi']
+];
+
+export function modelNote(machine: Pick<CatalogMachine, 'extended_info'>): string | null {
+	const text = machine.extended_info ?? '';
+	if (!text) return null;
+	if (text.startsWith('The JCZ Controller is a type of Galvo')) {
+		if (/MOPA/.test(text)) return t('model.galvo.mopa');
+		if (/CO2 source/.test(text)) return t('model.galvo.co2');
+		if (/UV source/.test(text)) return t('model.galvo.uv');
+		return t('model.galvo');
+	}
+	const known = MODEL_NOTES.find(([begins]) => text.startsWith(begins));
+	if (known) return known[1] && t(known[1]);
+	return text;
+}
+
+/**
+ * Does this machine still need its network address before it can be reached?
+ *
+ * Only a Ruida: OpenKerf reaches it over the network and nothing else, and takes a
+ * numeric address only (`ruida/transport.py`). A new one says "localhost".
+ */
+export function needsAddress(machine: { provider?: string | null } | null, address: unknown) {
+	if (!/(^|\/)ruida$/i.test(machine?.provider ?? '')) return false;
+	return !/^\d{1,3}(\.\d{1,3}){3}$/.test(String(address ?? '').trim());
 }
 
 /**
@@ -257,14 +308,14 @@ export type Finding = {
 	id: string;
 	transport: 'usb' | 'serieel' | 'netwerk' | string;
 	/** What was found, in plain words: "K40 board (CH341)". */
-	title: string;
+	title: Note;
 	/** Where it sits: a port name, an IP address, a USB identity. */
 	where: string;
 	detail: string | null;
 	kind: Kind | string;
 	confidence: 'zeker' | 'waarschijnlijk' | 'onzeker' | string;
 	/** Why we think this. Always shown: a guess without a reason is a guess. */
-	why: string;
+	why: Note;
 	suggestions: { key: string; label: string; family: string }[];
 	/** Connection settings that follow from the finding (port, address). */
 	settings: Record<string, string>;
@@ -273,9 +324,9 @@ export type Finding = {
 export type ScanResult = {
 	candidates: Finding[];
 	/** Where we looked — needed before "nothing found" can be trusted. */
-	searched: string[];
+	searched: Note[];
 	/** Why somewhere could *not* be looked at, or what stayed silent. */
-	notes: string[];
+	notes: Note[];
 	duration_ms: number;
 };
 

@@ -253,7 +253,7 @@ def test_an_unknown_alignment_is_refused_with_a_code(drawing):
         drawing.update_text(made["ids"][0], align="left")
 
     assert refused.value.code == "draw.badAlign"
-    assert "start, middle or end" in str(refused.value)
+    assert "left, the middle or the right" in str(refused.value)
 
 
 def test_the_refusal_reaches_the_client_as_a_code_and_not_a_500(client):
@@ -271,4 +271,4 @@ def test_the_refusal_reaches_the_client_as_a_code_and_not_a_500(client):
 
     assert response.status_code == 409
     assert response.headers["X-OpenKerf-Error"] == "draw.bracesInText"
-    assert response.json()["detail"].startswith("A curly bracket")
+    assert response.json()["detail"].startswith("Curly brackets")

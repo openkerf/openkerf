@@ -19,7 +19,7 @@
  */
 
 import { currentJob, formatDuration, progressFromEstimate, type Device, type SignalEvent } from './api.ts';
-import { locale, t, type MessageKey } from './i18n/core.ts';
+import { locale, t, translateCode, type MessageKey } from './i18n/core.ts';
 
 export type NotifyPermission = 'unsupported' | 'default' | 'granted' | 'denied';
 
@@ -377,7 +377,9 @@ export class Watchdog {
 			title: t('notify.job.failed'),
 			body: t('notify.job.failedBody', { name: jobName(ended.name) }),
 			advice: t('notify.job.failedAdvice'),
-			source: ended.detail ?? undefined
+			source: ended.detail
+				? translateCode(ended.code ?? null, ended.detail, ended.values)
+				: undefined
 		});
 	}
 

@@ -16,6 +16,7 @@
 	import type { Controller } from '$lib/control.svelte';
 	import type { TilingStore } from '$lib/tiling.svelte';
 	import type { SeriesStore } from '$lib/series.svelte';
+	import { isDesignSignal } from '$lib/design.svelte';
 	import { t } from '$lib/i18n/index.svelte';
 	import { connection } from '$lib/connection.svelte';
 	import JobControls from './JobControls.svelte';
@@ -87,6 +88,8 @@
 		selectedIds?: string[];
 	} = $props();
 
+	/** Not the signs that the drawing changed: those are for the canvas, not messages. */
+	let messages = $derived(events.filter((event) => !isDesignSignal(event.code)));
 	let spooler = $derived(device?.spooler ?? null);
 	let jobs = $derived(spooler?.jobs ?? []);
 	/**
@@ -219,7 +222,7 @@
 	<details class="fold" bind:open={showEvents}>
 		<summary>
 			{t('queue.messages')}
-			<span class="mono count">{events.length ? events.length : ''}</span>
+			<span class="mono count">{messages.length ? messages.length : ''}</span>
 		</summary>
 		<!-- Shut, the fold is its title and nothing else, the way the folds in the Edit
 		     tab are. It used to explain underneath, while closed, what it would contain
@@ -227,11 +230,11 @@
 		     in this column is 11 — the longest paragraph in the panel, about the block
 		     you are least likely to want. Opened and empty it says both: that nothing has
 		     come in, and what would come in if it did. -->
-		{#if events.length === 0}
+		{#if messages.length === 0}
 			<EmptyState icon={false} title={t('queue.messages.none')} text={t('queue.messages.hint')} />
 		{:else}
 			<ul class="events mono">
-				{#each events.slice(0, 12) as event (event.time + event.code)}
+				{#each messages.slice(0, 12) as event (event.time + event.code)}
 					<li><span class="code">{event.code}</span><span class="args">{JSON.stringify(event.args)}</span></li>
 				{/each}
 			</ul>

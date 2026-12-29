@@ -112,7 +112,7 @@ def test_a_file_that_is_not_a_library_is_refused(empty, tmp_path):
 
     with pytest.raises(LibraryError) as error:
         empty.read_bundle(fake)
-    assert "not an OpenKerf library" in str(error.value)
+    assert "not a library of OpenKerf" in str(error.value)
 
 
 def test_a_zip_without_a_library_is_refused(empty, tmp_path):

@@ -15,8 +15,8 @@ their own material. They want to know the right speed and power before the mater
 in, not find out by wasting a sheet.
 
 They prepare at a desk computer: drawing, laying out, assigning layers, checking the
-estimate. They work at a tablet beside the machine: running the pre-flight, starting,
-watching and stopping a job, and reading a test board. Both are first-class contexts.
+estimate. They work at a tablet beside the machine: running the check, starting,
+watching and stopping a job, and reading a test grid. Both are first-class contexts.
 
 ## Product Purpose
 
@@ -31,11 +31,11 @@ their own laser.
 
 The engine already drives the machine. OpenKerf adds the bookkeeping around the numbers:
 
-- a material library of presets measured on your own laser and your own material, each
+- a material library of settings measured on your own laser and your own material, each
   showing where it came from and how far to trust it;
-- a test grid you burn, photograph and read settings off, with a QR code on the board so
+- a test grid you burn, photograph and read settings off, with a QR code on the sheet so
   the photo finds its own row;
-- a job you can inspect before anything moves: the pre-flight, the cut path step by step,
+- a job you can inspect before anything moves: the check, the cut path step by step,
   and an estimate calculated from the real cut plan.
 
 ## Operating Context
@@ -44,10 +44,10 @@ The engine already drives the machine. OpenKerf adds the bookkeeping around the 
   static app reached over the local network. Native Mac operation is the current runtime
   (`Start OpenKerf.command`, `docs/running-on-mac.md`). Docker on a Linux box is the
   alternative.
-- When the API is reachable from the network it asks for a token for write and machine
+- When the API is reachable from the network it asks for an access code for write and machine
   actions. Until it has one, the app is read-only.
 - The workflow is to set up the machine (wizard), pick a sheet and material, get a design
-  on the bed, give it layers, run the pre-flight, estimate, burn.
+  on the bed, give it layers, run the check, estimate, burn.
 - Other flows: test grids, generators (repeats, finger-jointed boxes, QR/barcodes, arc
   text, living hinges, focus test), tiling larger than the bed with two-point alignment,
   variable text from a CSV (one burn per row), and rotary.
@@ -81,8 +81,8 @@ The engine already drives the machine. OpenKerf adds the bookkeeping around the 
 - The name is OpenKerf. It is MIT-licensed and positioned as the friendly front of
   MeerK40t, not a replacement for it.
 - The voice is plain, exact and measured, as in the README and handbook: whole sentences,
-  concrete numbers, no hype, and honest about limits. The product says what it cannot do
-  and why.
+  concrete numbers, no hype, and honest about limits. The product says what it cannot do,
+  and says why only when that helps the reader decide.
 - Status must be honest. A finished job must never look stalled, and a connection must
   never look healthier than it is.
 
@@ -98,7 +98,7 @@ The engine already drives the machine. OpenKerf adds the bookkeeping around the 
 
 ## Product Principles
 
-1. **Find the mistake before the material.** Pre-flight, estimate and cut path exist so
+1. **Find the mistake before the material.** The check, the estimate and the cut path exist so
    the machine is the last place an error could show up.
 2. **Numbers carry their provenance.** A setting shows where it came from and how far to
    trust it.

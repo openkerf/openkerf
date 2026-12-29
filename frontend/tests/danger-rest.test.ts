@@ -124,7 +124,7 @@ const dangerInk = (): string => {
 /** Held against one question: the two answers are not the same drawing. */
 function apart(paints: Paint[], danger: string, where: string) {
 	const wayOut = paints.find((p) => /^Cancel/.test(p.label));
-	const destroys = paints.find((p) => /^(Go on without them|Delete)/.test(p.label));
+	const destroys = paints.find((p) => /^(Go on without saving|Delete)/.test(p.label));
 	assert.ok(wayOut, `${where}: no way out in the row (${paints.map((p) => p.label).join(' | ')})`);
 	assert.ok(destroys, `${where}: no destroying answer in the row`);
 	assert.notEqual(destroys.color, wayOut.color, `${where}: the letter is the way out's letter`);

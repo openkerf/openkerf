@@ -130,7 +130,7 @@ test('a count has no unit, and a missing value is a dash with its reason', () =>
 	assert.equal(gone.text, '—');
 	assert.equal(gone.missing, 'skipped');
 	assert.equal(missingReason('skipped').short, 'Not asked');
-	assert.equal(missingReason('deadline').short, 'Out of time');
+	assert.equal(missingReason('deadline').short, 'Too late');
 	// An unknown reason from a newer server is still a reason, not a blank.
 	assert.equal(missingReason('later').short, 'No answer');
 });

@@ -11,6 +11,7 @@
 	 * plan is precisely why the preflight used to stall for minutes (gap J1).
 	 * See BESLISSINGEN.md, B8.
 	 */
+	import { sheetLabel } from '$lib/sheet-name';
 	import { burnVerdict, type BurnVerdict, type Design } from '$lib/design.svelte';
 	import { i18n, t } from '$lib/i18n/index.svelte';
 	import { layerLabel } from '$lib/layers';
@@ -221,7 +222,7 @@
 		if (sheet)
 			parts.push(
 				t('preview.onSheet', {
-					name: sheet.name,
+					name: sheetLabel(sheet.name),
 					width: size(sheet.width_mm),
 					height: size(sheet.height_mm)
 				})
@@ -367,7 +368,7 @@
 		     you hold up against an offcut. -->
 		<p class="sizes">
 			{#if sheet}<span
-					>{sheet.name}
+					>{sheetLabel(sheet.name)}
 					<span class="mono">{size(sheet.width_mm)} × {size(sheet.height_mm)} mm</span></span
 				>{/if}
 			{#if work}<span
@@ -403,7 +404,7 @@
 			<Notice tone="warn">
 				{t('preview.outsideSheet', {
 					n: offSheetCount,
-					sheet: sheet ? sheet.name : t('preview.sheetFallback')
+					sheet: sheet ? sheetLabel(sheet.name) : t('preview.sheetFallback')
 				})}
 			</Notice>
 		{/if}
@@ -424,7 +425,7 @@
 			{@render drawing('large')}
 			<p class="sizes">
 				{#if sheet}<span
-						>{sheet.name}
+						>{sheetLabel(sheet.name)}
 						<span class="mono">{size(sheet.width_mm)} × {size(sheet.height_mm)} mm</span></span
 					>{/if}
 				{#if work}<span

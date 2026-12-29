@@ -43,7 +43,7 @@ test('Job starts quiet; machine setup unfolds without issuing commands', async (
         } else await route.continue();
       });
       await page.goto(`${BASE}/?tab=job`);
-      const explore = page.getByRole('button', { name: language === 'en' ? 'Look around without a machine' : 'Rondkijken zonder machine', exact: true });
+      const explore = page.getByRole('button', { name: language === 'en' ? 'Continue without a machine' : 'Verder zonder machine', exact: true });
       await explore.or(page.locator('details.machinevouw')).waitFor({ state: 'visible' });
       if (await explore.isVisible()) await explore.click();
       const machine = page.locator('details.machinevouw');

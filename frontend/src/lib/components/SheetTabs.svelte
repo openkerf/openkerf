@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sheetLabel } from '$lib/sheet-name';
 	import NumberField from './NumberField.svelte';
 	import Icon from './Icon.svelte';
 	import Why from './Why.svelte';
@@ -127,14 +128,14 @@
 			class="chip sheet"
 			aria-pressed={sheet.active}
 			disabled={sheets.busy}
-			title="{sheet.name} — {i18n.number(sheet.width_mm)} × {i18n.number(sheet.height_mm)} mm{materialName(
+			title="{sheetLabel(sheet.name)}, {i18n.number(sheet.width_mm)} × {i18n.number(sheet.height_mm)} mm{materialName(
 				sheet.material_id
 			)
 				? ` · ${materialName(sheet.material_id)}`
 				: ''}"
 			onclick={() => go(sheet.id)}
 		>
-			<span class="name">{sheet.name}</span>
+			<span class="name">{sheetLabel(sheet.name)}</span>
 			<span class="size mono">{i18n.number(sheet.width_mm)}×{i18n.number(sheet.height_mm)}</span>
 		</button>
 	{/each}
@@ -161,7 +162,7 @@
 			<span>{t('panel.name')}</span>
 			<input
 				type="text"
-				value={sheet.name}
+				value={sheetLabel(sheet.name)}
 				onchange={(e) => sheets.update(sheet.id, { name: e.currentTarget.value })}
 			/>
 		</label>
@@ -250,7 +251,7 @@
 		<!-- The question stands where the button stands, with the count in it: "7
 		     elements" is the difference between a formality and a warning. -->
 		<div class="confirm" role="alertdialog" aria-label={t('sheets.removeSheet')}>
-			<p>{t('sheets.removeAsk', { sheet: sheet.name, what: telling(toRemove) })}</p>
+			<p>{t('sheets.removeAsk', { sheet: sheetLabel(sheet.name), what: telling(toRemove) })}</p>
 			<div class="ask-actions">
 				<button class="btn mini" onclick={() => (bevestigen = null)}>{t('common.cancel')}</button>
 				<button class="btn mini danger" disabled={sheets.busy} title={sheets.busy ? t('reason.busy') : undefined} onclick={() => verwijder(sheet.id)}>

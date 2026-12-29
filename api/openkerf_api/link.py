@@ -19,6 +19,8 @@ import time
 import weakref
 from typing import Literal, Protocol
 
+from .refusals import note
+
 #: How a link reads the line. The same three words `StatusReader.connection` has always
 #: answered with, plus "connecting" for the moment between asking and knowing.
 ConnectionState = Literal["connected", "connecting", "disconnected", "unknown"]
@@ -46,6 +48,23 @@ class SendInterrupted(Exception):
         self.index = index
         self.on_line = on_line
         self.stalled = stalled
+
+
+class LineRefused(ConnectionError):
+    """
+    The line is there and says no, before anything was sent; `use` says why.
+
+    "burning", "uploading", "reading" or "moving" is what holds the line; "stopped",
+    "noPosition", "noMotorLock", "emptyJob" and "tooLong" are about the request itself;
+    "notConnected" is the line that is not there. A plain `ConnectionError` is a line that
+    failed while something was on it, and then nobody knows whether it arrived. The
+    difference is what a reader is told: "connect first" is the wrong advice at a machine
+    that is burning, and "nothing was sent" the wrong one at a head that is moving.
+    """
+
+    def __init__(self, use: str, message: str):
+        super().__init__(message)
+        self.use = use
 
 
 class LineTaken(Exception):
@@ -514,7 +533,7 @@ def _mm(value: float) -> str:
     return f"{value:.4f}mm"
 
 
-def busy_notice(output) -> str | None:
+def busy_notice(output) -> dict | None:
     """
     The frame's safety net: the console said busy or error while the corners went out.
 
@@ -522,9 +541,10 @@ def busy_notice(output) -> str | None:
     a frame that stopped half-way and said nothing is the check you thought you made.
     """
     if any("busy" in str(r).lower() or "error" in str(r).lower() for r in output or []):
-        return (
-            "The machine reported it was busy; the frame may not have run "
-            "all the way. Try again when the head is standing still."
+        return note(
+            "machine.outlineBusy",
+            "The machine was busy, so the outline may not be complete. Try again when the head "
+            "stands still.",
         )
     return None
 
@@ -541,18 +561,114 @@ def on_the_line(call, *args):
     try:
         said = call(*args)
     except TimeoutError as error:
-        raise DesignError(
-            "The machine did not confirm this in time, so it is not known whether it "
-            "arrived. Look at the machine before trying again.",
-            code="machine.unconfirmed",
-        ) from error
+        raise _unconfirmed() from error
     except ConnectionError as error:
-        raise DesignError(
-            "There is no working line to the machine, so this did not reach it. "
-            "Connect first, then try again.",
-            code="machine.notConnected",
-        ) from error
+        raise _refused_to_move(error) from error
     return list(said) if isinstance(said, (list, tuple)) else []
+
+
+def _refused_to_move(error: ConnectionError):
+    """What a reader is told when the line itself refused one of the motion verbs."""
+    from .busy import file_being_sent
+    from .edits import DesignError
+
+    use = getattr(error, "use", None)
+    if use == "burning":
+        return DesignError(
+            "A job is running, and moving the head now would ruin it. Stop the job first.",
+            code="machine.movingWhileBurning",
+        )
+    if use == "uploading":
+        return file_being_sent()
+    if use == "reading":
+        return DesignError(
+            "The controller is being read, so the head was not moved. Try again when that "
+            "is done.",
+            code="machine.readingController",
+        )
+    if use == "noPosition":
+        return DesignError(
+            "The machine has not yet reported where its head is, so the head was not "
+            "moved. Try again in a moment.",
+            code="machine.noPositionYet",
+        )
+    if use == "noMotorLock":
+        return DesignError(
+            "OpenKerf cannot lock or release the motors of a Ruida. Use the panel of the "
+            "machine.",
+            code="machine.noMotorLock",
+        )
+    if use == "stopped":
+        return DesignError(
+            "You pressed Stop, so the rest was not sent. The head still finishes its "
+            "current move. Only the stop button on the machine ends that.",
+            code="machine.movementStopped",
+        )
+    if use == "notConnected":
+        return DesignError(
+            "There is no connection to the machine, so nothing was sent. Connect first, "
+            "then try again.",
+            code="machine.notConnected",
+        )
+    # The line failed with the command on it. Measured against the emulated controller: a
+    # move of 10 mm whose ACK was lost had arrived, and trying again would move twice.
+    return _unconfirmed()
+
+
+def _unconfirmed():
+    from .edits import DesignError
+
+    return DesignError(
+        "The machine did not confirm this in time, so it may or may not have "
+        "arrived. Look at the machine before you try again.",
+        code="machine.unconfirmed",
+    )
+
+
+def refused_to_start(error: Exception):
+    """The same for a job: what a reader is told when the link did not take it."""
+    from .busy import file_being_sent
+    from .edits import DesignError
+
+    use = getattr(error, "use", None)
+    if use == "burning":
+        return DesignError(
+            "A job is already on this machine, so nothing was sent. Wait until it is "
+            "done, or stop it.",
+            code="job.alreadyOnTheMachine",
+        )
+    if use == "uploading":
+        return file_being_sent()
+    if use == "reading":
+        return DesignError(
+            "The controller is being read, so the job was not started. Try again when that "
+            "is done.",
+            code="job.whileReading",
+        )
+    if use == "moving":
+        return DesignError(
+            "The head is moving, so the job was not started. Try again when it stands "
+            "still.",
+            code="job.whileMoving",
+        )
+    if use == "emptyJob":
+        return DesignError(
+            "The job is empty, so nothing was sent. Put something in a layer that burns "
+            "first.",
+            code="upload.emptyFile",
+        )
+    if use == "tooLong":
+        return DesignError(
+            "One command in this job is too long for this machine, so nothing was sent. "
+            "Starting again does not help.",
+            code="job.commandTooLong",
+        )
+    return DesignError(
+        "The machine did not take the job, and nothing was burned. Check the connection, "
+        "then start again.",
+        code="job.notStarted",
+        technical=str(error).strip() or None,
+    )
 
 
 def stop_on_the_line(call):
@@ -562,13 +678,14 @@ def stop_on_the_line(call):
     Its own sentence and not `on_the_line`'s, because "try again" is the wrong advice
     for a stop that did not arrive.
     """
+    from .commands import CommandError
     from .edits import DesignError
 
     try:
         said = call()
-    except (TimeoutError, ConnectionError) as error:
+    except (TimeoutError, ConnectionError, CommandError) as error:
         raise DesignError(
-            "Stopping was not confirmed by the machine. Press the stop button on the "
+            "The machine did not confirm the stop. Press the stop button on the "
             "machine itself.",
             code="machine.stopUnconfirmed",
         ) from error

@@ -174,10 +174,10 @@ class Projects:
         asked = unicodedata.normalize("NFC", raw or "").strip()
         if not name or name != asked or _RESERVED.match(name):
             raise ProjectError(
-                "A project name may not hold / \\ : * ? \" < > or |, not start or end with "
-                "a dot, and be at most 60 characters long. Names such as CON are kept by "
-                "Windows.",
+                f"A project name has at most {MAX_NAME} characters, no dot at the start "
+                "or end, none of / \\ : * ? \" < > | and is no Windows name like CON.",
                 code="project.badName",
+                values={"max": MAX_NAME},
             )
         return name
 
@@ -191,7 +191,11 @@ class Projects:
         path = self._asked(raw)
         if path is None:
             name = unicodedata.normalize("NFC", raw or "")
-            raise ProjectError(f"There is no project called {name}.", code="project.missing")
+            raise ProjectError(
+                f"There is no project called “{name}” any more.",
+                code="project.missing",
+                values={"name": name},
+            )
         return path
 
     def _asked(self, raw: str) -> Path | None:
@@ -213,8 +217,9 @@ class Projects:
 
     def _exists(self, name: str) -> ProjectError:
         return ProjectError(
-            f"There is already a project called {name}. Choose another name.",
+            f"A project called “{name}” already exists. Choose another name.",
             code="project.exists",
+            values={"name": name},
         )
 
     def _free(self, wanted: str) -> str:
@@ -314,7 +319,8 @@ class Projects:
                 return bundle.read("preview.svg")
         except (OSError, KeyError, zipfile.BadZipFile) as e:
             raise ProjectError(
-                "This project has no picture yet.", code="project.noPicture"
+                "This project has no picture yet.",
+                code="project.noPicture",
             ) from e
 
     def file_of(self, raw: str) -> Path:
@@ -478,8 +484,8 @@ class Projects:
             if discard:
                 return
             raise ProjectError(
-                "The latest changes cannot be saved, so this would throw them away. Solve "
-                "that first, or go on without them.",
+                "The latest changes cannot be saved, so they would be lost. Solve that "
+                "first, or go on without them.",
                 code="project.notSaved",
             ) from e
 
@@ -813,7 +819,8 @@ class Projects:
         box = self.folder / ".removed" / token
         if not re.fullmatch(r"[0-9a-f]{16}", token or "") or not box.is_dir():
             raise ProjectError(
-                "This project has been deleted for good.", code="project.gone"
+                "This project has been removed for good.",
+                code="project.gone",
             )
         return box
 
@@ -1048,12 +1055,18 @@ def look_through(path: Path) -> None:
     fails here has cost nothing, and one that fails halfway in the engine costs the bed.
     """
     if not zipfile.is_zipfile(path):
-        raise ProjectError("This is not an OpenKerf project.", code="project.notOurs")
+        raise ProjectError(
+            "This is not an OpenKerf project.",
+            code="project.notOurs",
+        )
     try:
         with zipfile.ZipFile(path) as bundle:
             names = bundle.namelist()
             if "design.svg" not in names:
-                raise ProjectError("The project holds no design.", code="project.noDesign")
+                raise ProjectError(
+                    "There is no design in this project.",
+                    code="project.noDesign",
+                )
             for name in names:
                 data = bundle.read(name)
                 if name.endswith(".svg") and name != "preview.svg":

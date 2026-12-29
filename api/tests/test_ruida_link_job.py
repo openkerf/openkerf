@@ -411,7 +411,8 @@ def test_close_during_a_job(line, peer):
     sent_in_full(line)
     line.close()
     job = line.job()
-    assert job["phase"] == "failed" and job["detail"] == LET_GO
+    assert job["phase"] == "failed" and job["detail"] == LET_GO["text"]
+    assert job["code"] == "machine.jobLetGo"
 
 
 # ------------------------------------------------------------------ who holds the line

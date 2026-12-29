@@ -1,7 +1,7 @@
 """
 Machine profiles: one per machine, with the name the user chose.
 
-Jelle found ten profiles in a list where he had created one, and the names in it
+The owner found ten profiles in a list where he had created one, and the names in it
 were MeerK40t's internal names ("lihuiyu-device") instead of what he called his
 laser. Three causes, three groups of tests.
 """
@@ -67,7 +67,7 @@ def test_a_second_profile_for_the_same_machine_is_refused(library):
 
 
 def test_existing_duplicates_are_merged_on_open(tmp_path):
-    """Jelle's library has two rows 'lihuiyu-device'; those have to be merged,
+    """The owner's library has two rows 'lihuiyu-device'; those have to be merged,
     presets and all, without any evidence disappearing."""
     path = tmp_path / "oud.db"
     library = Library(path)
@@ -105,7 +105,7 @@ def test_existing_duplicates_are_merged_on_open(tmp_path):
 
 def test_the_profile_follows_the_name_of_the_machine(library):
     """
-    On Jelle's machine the device is called "KH-5030 50W" and the profile is
+    On the owner's machine the device is called "KH-5030 50W" and the profile is
     still "K50 CO2": the name was taken over once and never again.
     """
     first_time = library.profile_for_device("ruida", "K50 CO2")
@@ -208,7 +208,7 @@ def test_a_profile_with_evidence_is_not_thrown_away(client, server):
     response = client.delete(f"/api/library/machines/{profile['id']}")
 
     assert response.status_code == 409
-    assert "1 setting" in response.json()["detail"]
+    assert "settings (1)" in response.json()["detail"]
     assert len(client.get("/api/library/machines").json()) == 1
 
 
@@ -252,7 +252,7 @@ def test_the_machine_you_are_working_on_keeps_its_profile(client, kernel):
 
 def test_the_list_shows_the_current_name_of_every_machine(client, kernel, server):
     """
-    Not only of the machine you are working on. Jelle's list still says "K50 CO2"
+    Not only of the machine you are working on. The owner's list still says "K50 CO2"
     while that device has long been called "KH-5030 50W" — he is not working on it
     at the moment, so nothing ever went back to check that name.
     """

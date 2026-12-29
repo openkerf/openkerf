@@ -61,17 +61,8 @@ def refuse_locked(nodes, verb: str) -> None:
         return
     count = len(locked)
     raise DesignError(
-        (
-            f"{count} of the {len(nodes)} shapes you picked are locked, so nothing was "
-            f"{verb}. Unlock them first — the lock is there to stop exactly this."
-            if count != len(nodes)
-            else (
-                f"This shape is locked, so it was not {verb}. Unlock it first."
-                if count == 1
-                else f"All {count} shapes are locked, so nothing was {verb}. "
-                "Unlock them first."
-            )
-        ),
+        f"{count} of the {len(nodes)} selected shapes are locked, so nothing was "
+        "changed. Unlock first, then try again.",
         code="edit.locked",
-        values={"locked": count, "picked": len(nodes), "verb": verb},
+        values={"n": count, "picked": len(nodes)},
     )

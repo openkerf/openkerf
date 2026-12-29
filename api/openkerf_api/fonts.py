@@ -20,6 +20,7 @@ import shutil
 from pathlib import Path
 
 from .edits import DesignError
+from .refusals import fault
 
 # Where macOS, Windows and Linux keep their typefaces. The engine looks here too, but only
 # for the extensions it knows.
@@ -46,7 +47,7 @@ class Fonts:
     def registry(self):
         registry = getattr(self.kernel.root, "fonts", None)
         if registry is None:
-            raise DesignError("The engine's font plugin is not loaded.")
+            raise fault("The engine's font plugin is not loaded.")
         return registry
 
     def directory(self) -> Path:
@@ -92,11 +93,20 @@ class Fonts:
             if wanted not in (str(path), path.name):
                 continue
             if path.suffix.lower() not in self.PREVIEWABLE:
-                raise DesignError("A browser can show nothing of this font.")
+                raise DesignError(
+                    "No preview can be shown of this font.",
+                    code="font.noPreview",
+                )
             if not path.is_file():
-                raise DesignError("That font is no longer there.")
+                raise DesignError(
+                    "That font is no longer there.",
+                    code="font.previewGone",
+                )
             return path
-        raise DesignError("Unknown typeface.")
+        raise DesignError(
+            "Unknown font.",
+            code="font.previewUnknown",
+        )
 
     # ---------------------------------------------------------- importeren
 
@@ -134,12 +144,15 @@ class Fonts:
         path = Path(os.path.expanduser(str(source or ""))).resolve()
         if not path.is_file():
             raise DesignError(
-                f"'{source}' does not exist. Choose a font from the list in "
-                "the text window; it shows what is on this computer."
+                "This font file is no longer on the computer. Choose another one from "
+                "the list.",
+                code="font.gone",
             )
         if path.suffix.lower() not in CONVERTIBLE + (".ttf",):
             raise DesignError(
-                f"'{path.suffix}' is not possible; choose a .ttf or .otf file."
+                f"A font file ends in .ttf or .otf, not in '{path.suffix}'.",
+                code="font.wrongKind",
+                values={"kind": path.suffix},
             )
         if not any(
             str(path).lower().startswith(str(Path(os.path.expanduser(w)).resolve()).lower())
@@ -147,13 +160,24 @@ class Fonts:
         ):
             # Only from the system's font directories: having the server read an arbitrary
             # path is an open door.
-            raise DesignError("This file is not in a font folder.")
+            raise DesignError(
+                "This file is not in a font folder.",
+                code="font.outsideFolders",
+            )
         if path.stat().st_size > MAX_FONT_BYTES:
-            raise DesignError("This file is too large for a font.")
+            raise DesignError(
+                "This font file is too large. Choose another one.",
+                code="font.tooLarge",
+            )
 
         target = self.directory() / f"{path.stem}.ttf"
         if target.exists():
-            raise DesignError(f"'{target.name}' is already there.")
+            raise DesignError(
+                f"“{target.stem}” has already been added. Choose it from the list of "
+                "fonts.",
+                code="font.exists",
+                values={"name": target.stem},
+            )
 
         if path.suffix.lower() == ".ttf":
             shutil.copyfile(path, target)
@@ -170,13 +194,19 @@ class Fonts:
             from fontTools.ttLib import TTFont
         except ImportError as e:  # pragma: no cover - only without fonttools
             raise DesignError(
-                "Converting needs the 'fonttools' package; install it beside the API."
+                "This computer misses the software to convert this font (fonttools). "
+                "Install it, or choose a .ttf font.",
+                code="font.noConverter",
             ) from e
 
         try:
             font = TTFont(str(source), fontNumber=0)
         except Exception as e:
-            raise DesignError(f"This font cannot be read: {e}") from e
+            raise DesignError(
+                "This font file cannot be read. Choose another one.",
+                code="font.unreadable",
+                technical=str(e),
+            ) from e
 
         if "glyf" in font:
             # Already TrueType inside; only the extension said otherwise.
@@ -194,7 +224,11 @@ class Fonts:
             font.save(str(target))
         except Exception as e:
             target.unlink(missing_ok=True)
-            raise DesignError(f"Converting failed: {e}") from e
+            raise DesignError(
+                "This font could not be converted. Choose another one.",
+                code="font.convertFailed",
+                technical=str(e),
+            ) from e
 
     @staticmethod
     def _build_glyf(font, pens) -> None:

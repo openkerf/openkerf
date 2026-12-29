@@ -1,4 +1,6 @@
 <script module lang="ts">
+	import { noteText, type Note } from '$lib/i18n/core.ts';
+
 	/** What the server sends back: outlines in mm, and where they will lie. */
 	export type Voorbeeld = {
 		what: string;
@@ -7,7 +9,7 @@
 		bounds: [number, number, number, number];
 		sheet: { width_mm: number; height_mm: number };
 		sheets: number;
-		notes: string[];
+		notes: Note[];
 		labels?: string[];
 		modules?: number;
 		bars?: number;
@@ -105,7 +107,7 @@
 			|| y1 > preview.sheet.height_mm + 0.01;
 	});
 
-	const size = (v: number) => (v >= 100 ? v.toFixed(0) : v.toFixed(1));
+	const size = (v: number) => i18n.number(v, v >= 100 ? 0 : 1);
 
 	/** What is under the drawing: the count, in the unit of this thing. */
 	let telling = $derived.by(() => {
@@ -237,8 +239,8 @@
 		{#if offSheet}
 			<figcaption class="waarschuwing">{t('genPreview.offSheet')}</figcaption>
 		{/if}
-		{#each preview.notes as note (note)}
-			<figcaption class="waarschuwing">{note}</figcaption>
+		{#each preview.notes as note (note.code)}
+			<figcaption class="waarschuwing">{noteText(note)}</figcaption>
 		{/each}
 	{:else if !failure}
 		<figcaption>{@render children?.()}</figcaption>

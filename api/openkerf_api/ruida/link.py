@@ -76,7 +76,8 @@ import logging
 
 from meerk40t.ruida.rdjob import MEM_CURRENT_X, MEM_CURRENT_Y, MEM_MACHINE_STATUS
 
-from ..link import BurnClock, LineTaken, SendInterrupted
+from ..link import BurnClock, LineRefused, LineTaken, SendInterrupted
+from ..refusals import note
 from . import encode, framing, memory
 from .monitor import Monitor, machine_state
 from .session import RuidaSession
@@ -125,8 +126,11 @@ OVERSIZED_JOB = ("A command in the job file is too long for one packet to the Ru
 NEVER_SEEN_RUNNING = ("The Ruida took the whole job but was never seen running; whether "
                       "it burned is not known from here.")
 #: "failed" when `close()` lets go of a job the controller has.
-LET_GO = ("OpenKerf let go of the line while the Ruida had the job; what the machine "
-          "did after that is not known from here.")
+LET_GO = note(
+    "machine.jobLetGo",
+    "OpenKerf disconnected while the Ruida had the job. OpenKerf does not know what the "
+    "machine did after that.",
+)
 
 # -- reading the controller: what the others say while it is read ---------------------
 
@@ -138,13 +142,9 @@ READING_BEFORE_JOB = ("The controller is being read; a job cannot start until th
                       "done. Nothing was sent.")
 
 
-class LineBusy(ConnectionError):
+class LineBusy(LineRefused):
     """A controller read refused because the line holds something else; `use` says what:
     "burning", "uploading", "moving" or "reading"."""
-
-    def __init__(self, use: str, message: str):
-        super().__init__(message)
-        self.use = use
 
 
 class ReadInterrupted(ConnectionError):
@@ -155,14 +155,19 @@ _ACTIVE = ("sending", "running", "paused")
 _FINAL = ("done", "stopped", "failed")
 
 
-def _broke_off(sent: int, total: int, why: str) -> str:
+def _broke_off(sent: int, total: int, why: str) -> dict:
     why = why.strip() or "The line to the Ruida failed."
     if not why.endswith("."):
         why += "."
-    return (f"The job broke off after {sent} of {total} packets: {why} Nothing after "
-            "that was sent and nothing was sent twice. The machine may burn the part "
-            "it received; if the head keeps moving, the machine's own stop is the sure "
-            "stop.")
+    return note(
+        "machine.jobBrokeOff",
+        "The job stopped after {sent} of {total} packets. Nothing was sent after that, and "
+        "nothing was sent twice. The machine may still burn the part it has. If the head "
+        "keeps moving, use the emergency stop on the machine. Technical message: {why}",
+        sent=sent,
+        total=total,
+        why=why,
+    )
 
 
 def _stopped(job, error: Exception | None) -> str:
@@ -195,6 +200,8 @@ class _Job:
         self.sent = 0
         self.total = total
         self.detail: str | None = None
+        #: The same as a code with its values, where the interface has a text for it.
+        self.said: dict = {}
         self.started = time.time()
         self.finished: float | None = None
         #: `time.monotonic()` when the last block was confirmed.
@@ -208,7 +215,9 @@ class _Job:
 
     def snapshot(self) -> dict:
         return {"name": self.name, "phase": self.phase, "sent": self.sent,
-                "total": self.total, "detail": self.detail, "started": self.started,
+                "total": self.total, "detail": self.detail,
+                "code": self.said.get("code"), "values": self.said.get("values"),
+                "started": self.started,
                 "finished": self.finished, "estimate_seconds": self.estimate,
                 "running_seconds": self.clock.seconds()}
 
@@ -608,10 +617,16 @@ class RuidaLink:
             try:
                 stops = self._stops
                 view = self._view()
-                for x, y in points:
+                for index, (x, y) in enumerate(points):
                     native = self._settle(stops)
                     packets, target = encode.move_to(view, x, y, *native)
-                    self._send(packets)
+                    try:
+                        self._send(packets)
+                    except LineRefused as error:
+                        if index == 0:
+                            raise
+                        # "Nothing was sent" is true of this corner only.
+                        raise ConnectionError(str(error)) from error
                     self._aim(target)
             finally:
                 self._file.release()
@@ -626,10 +641,10 @@ class RuidaLink:
                 self._file.release()
 
     def lock(self) -> None:
-        raise ConnectionError(NO_RAIL_LOCK)
+        raise LineRefused("noMotorLock", NO_RAIL_LOCK)
 
     def unlock(self) -> None:
-        raise ConnectionError(NO_RAIL_LOCK)
+        raise LineRefused("noMotorLock", NO_RAIL_LOCK)
 
     def pause(self) -> None:
         """`D8 02` in the priority lane; also while a file goes out."""
@@ -722,12 +737,12 @@ class RuidaLink:
         """
         blocks = framing.job_blocks(bytes(rd))
         if not blocks:
-            raise ConnectionError(EMPTY_JOB)
+            raise LineRefused("emptyJob", EMPTY_JOB)
         if any(len(block) > framing.DATAGRAM_LIMIT - 2 for block in blocks):
-            raise ConnectionError(OVERSIZED_JOB)
+            raise LineRefused("tooLong", OVERSIZED_JOB)
         self._refuse_unless_connected()
         if not self._file.acquire(blocking=False):
-            raise ConnectionError(self._taken())
+            raise LineRefused(*self._taken())
         try:
             with self._lock:
                 session, monitor = self._session, self._monitor
@@ -762,21 +777,25 @@ class RuidaLink:
         except Exception:  # never raises, by the Protocol
             return None
 
-    def _taken(self) -> str:
+    def _taken(self) -> tuple[str, str]:
+        """What holds the line that a job wants, as `LineRefused` takes it."""
         if self._job_active():
-            return JOB_ON_LINE
+            return "burning", JOB_ON_LINE
         if self._reading:
-            return READING_BEFORE_JOB
-        return FILE_BEFORE_JOB if self._uploading else MOTION_BEFORE_JOB
+            return "reading", READING_BEFORE_JOB
+        if self._uploading:
+            return "uploading", FILE_BEFORE_JOB
+        return "moving", MOTION_BEFORE_JOB
 
-    def _end(self, job: _Job, phase: str, detail: str | None) -> bool:
+    def _end(self, job: _Job, phase: str, detail: str | dict | None) -> bool:
         """The job's final phase; the first caller wins, later ones change nothing."""
         with self._lock:
             if job.phase in _FINAL:
                 return False
             job.phase = phase
             job.clock.phase(phase)
-            job.detail = detail
+            job.said = detail if isinstance(detail, dict) else {}
+            job.detail = job.said.get("text") if job.said else detail
             job.finished = time.time()
             self._target = None
         job.ended.set()
@@ -1006,14 +1025,16 @@ class RuidaLink:
             if session is not None and self._wanted and session.connected:
                 return session
         detail = self.connection()["detail"]
-        raise ConnectionError(detail or "Not connected to the Ruida controller.")
+        raise LineRefused("notConnected", detail or "Not connected to the Ruida controller.")
 
     def _claim_line(self) -> None:
         """The file lock without waiting, or the refusal; then a connected line."""
         if not self._file.acquire(blocking=False):
             if self._job_active():
-                raise ConnectionError(BURNING)
-            raise ConnectionError(READING if self._reading else FILE_GOING_OUT)
+                raise LineRefused("burning", BURNING)
+            if self._reading:
+                raise LineRefused("reading", READING)
+            raise LineRefused("uploading", FILE_GOING_OUT)
         try:
             self._refuse_unless_connected()
         except BaseException:
@@ -1080,7 +1101,7 @@ class RuidaLink:
             still = {"at": None, "where": None}
             while time.monotonic() < deadline:
                 if self._stops != stops:
-                    raise ConnectionError(MOTION_STOPPED)
+                    raise LineRefused("stopped", MOTION_STOPPED)
                 seen = self._fresh_position(since)
                 if seen is not None:
                     if (abs(seen[0] - target[0]) <= self.ARRIVE_TOLERANCE_UM
@@ -1093,10 +1114,10 @@ class RuidaLink:
                 if self._target is target:
                     self._target = None
         if self._stops != stops:
-            raise ConnectionError(MOTION_STOPPED)
+            raise LineRefused("stopped", MOTION_STOPPED)
         position = self.position()
         if position is None:
-            raise ConnectionError(NO_POSITION)
+            raise LineRefused("noPosition", NO_POSITION)
         return position
 
     def _standing_still(self, since: float, seen, still: dict) -> bool:

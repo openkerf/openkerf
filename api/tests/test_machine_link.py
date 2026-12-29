@@ -196,15 +196,32 @@ def test_connect_and_disconnect_reach_the_link_for_a_ruida(client, kernel):
     assert link_of(kernel, path).calls == ["connect", "disconnect"]
 
 
-def test_a_ruida_link_that_stays_shut_is_a_coded_refusal(client, kernel):
+def test_a_ruida_link_that_stays_shut_is_a_coded_refusal(client, kernel, told):
     path = a_ruida(client)
     link = link_of(kernel, path)
     link.connect = lambda: {"state": "disconnected", "detail": "Nobody at 10.0.0.9."}
+    kernel.device.address = "10.0.0.9"
 
     answer = client.post("/api/machine/connect")
     assert answer.status_code == 409, answer.text
     assert answer.headers["X-OpenKerf-Error"] == "machine.ruidaConnectFailed"
-    assert "Nobody at 10.0.0.9." in answer.json()["detail"]
+    assert "10.0.0.9" in answer.json()["detail"]
+    assert [event["args"] for event in told if event["code"] == "machine.ruidaConnectFailed"] == [
+        ["Nobody at 10.0.0.9."]
+    ]
+
+
+@pytest.mark.parametrize("address", ["laser.local", "10.0.0"])
+def test_an_address_that_is_no_four_numbers_is_named(client, kernel, address):
+    path = a_ruida(client)
+    link = link_of(kernel, path)
+    link.connect = lambda: {"state": "disconnected", "detail": "refused"}
+    kernel.device.address = address
+
+    answer = client.post("/api/machine/connect")
+    assert answer.status_code == 409, answer.text
+    assert answer.headers["X-OpenKerf-Error"] == "machine.ruidaAddress"
+    assert f"“{address}”" in answer.json()["detail"]
 
 
 def test_a_ruida_always_offers_connecting(client):

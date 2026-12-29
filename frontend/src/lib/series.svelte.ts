@@ -29,7 +29,7 @@
  */
 
 import { machineDisconnected, type Device } from './api';
-import { apiError, t } from './i18n/core.ts';
+import { apiError, t, type Note } from './i18n/core.ts';
 import { burnsFor, resolve, type Row } from './series.ts';
 import { shown } from './shown.svelte';
 
@@ -163,7 +163,7 @@ export type PlatePlan = {
 export type SeriesList = SeriesState & { rows: Row[] };
 
 /** Something the reader's file survived rather than was refused for. */
-export type SeriesWarning = { code: string; text: string; values?: Record<string, unknown> };
+export type SeriesWarning = Note;
 
 /**
  * What a file or a counted range turns out to hold, before anything is attached.

@@ -114,7 +114,7 @@ test('after every action the focus is on the row, on what opened it, or on Add l
 	const grid = await aGrid();
 	const { page, close } = await open(browser, DESK, 'en');
 	const NAME = 'the chosen row, name';
-	const LIST = 'Operations on the whole list';
+	const LIST = 'Actions for all layers';
 	const walked: string[] = [];
 	const step = async (what: string, act: () => Promise<unknown>, done: () => Promise<boolean>, where: RegExp) => {
 		await act();
@@ -133,7 +133,7 @@ test('after every action the focus is on the row, on what opened it, or on Add l
 		await enter(page, row0);
 		await step('Use', () => enter(page, '.known .link'), gone('.known .link'), new RegExp(NAME));
 		await step(
-			'Put in burn order, above the list',
+			'Sort by burn order, above the list',
 			() => enter(page, '.order .link'),
 			async () => (await order())[0] === 'Logo',
 			new RegExp(NAME)
@@ -161,13 +161,13 @@ test('after every action the focus is on the row, on what opened it, or on Add l
 			/the chosen row|More for/
 		);
 		await step(
-			'Burns along from the row',
+			'Burn this layer from the row',
 			async () => {
 				await page.locator(row0).focus();
 				await page.locator(row0).dispatchEvent('contextmenu', { clientX: 0, clientY: 0, bubbles: true });
 				await page.locator('.menu').waitFor();
 				for (let i = 0; i < 12; i++) {
-					if (/Burns along/.test((await page.locator('.menu .row.here').textContent().catch(() => '')) ?? '')) break;
+					if (/Burn this layer/.test((await page.locator('.menu .row.here').textContent().catch(() => '')) ?? '')) break;
 					await page.keyboard.press('ArrowDown');
 				}
 				await page.keyboard.press('Enter');
@@ -176,8 +176,8 @@ test('after every action the focus is on the row, on what opened it, or on Add l
 			/the chosen row/
 		);
 		await step(
-			'Clear out empty layers',
-			() => pick(page, '.list .more', /Clear out/),
+			'Remove empty layers',
+			() => pick(page, '.list .more', /Remove (1 )?empty|Remove \d+ empty/),
 			async () => !(await order()).includes('Spare'),
 			new RegExp(LIST)
 		);

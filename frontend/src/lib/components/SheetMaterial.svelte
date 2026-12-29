@@ -9,6 +9,7 @@
 	 * Staying empty is allowed. Anybody putting an offcut of unknown origin in the machine
 	 * should not have to invent a name and a number first in order to work.
 	 */
+	import { sheetLabel } from '$lib/sheet-name';
 	import { i18n, t } from '$lib/i18n/index.svelte';
 	import type { LibraryStore } from '$lib/library.svelte';
 	import type { Sheet, SheetStore } from '$lib/sheets.svelte';
@@ -68,7 +69,7 @@
 <div class="wrap">
 	<p class="help">
 		{t('sheetMat.applies', {
-			sheet: sheet.name,
+			sheet: sheetLabel(sheet.name),
 			size: `${i18n.number(sheet.width_mm)} × ${i18n.number(sheet.height_mm)} mm`
 		})}
 	</p>

@@ -6,7 +6,7 @@
  * PWA does not ask for it again every session.
  */
 
-import { apiError, t } from './i18n/core.ts';
+import { apiError, noteText, t } from './i18n/core.ts';
 import { machineDisconnected, type Device, type Capabilities } from './api';
 import { connection } from './connection.svelte';
 import { shown } from './shown.svelte';
@@ -202,7 +202,7 @@ export class Controller {
 				return false;
 			}
 			const uitslag = await response.json();
-			if (uitslag?.notice) this.error = uitslag.notice;
+			if (uitslag?.notice) this.error = noteText(uitslag.notice);
 			return true;
 		} catch (e) {
 			this.error = onbereikbaar(e);
