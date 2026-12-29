@@ -14,7 +14,7 @@ import re
 
 from meerk40t.core.units import UNITS_PER_MM
 
-from .effects import is_effect, shapes_of
+from .effects import effect_of, is_effect, lines_of, path_of, shapes_of, to_machine
 
 # Operation types that carry a laser setting and therefore read as a layer.
 OPERATION_PREFIX = ("op ", "effect ")
@@ -437,6 +437,8 @@ class DesignReader:
         self.grid_operations = grid_operations or (lambda: {})
         # The outlines of the last snapshot; see `_outline`.
         self._outlines: dict[bytes, tuple[str | None, float]] = {}
+        # And the lines of the hatches and wobbles in it; see `_lines`.
+        self._drawn: dict[tuple, str | None] = {}
 
     @property
     def elements(self):
@@ -493,13 +495,13 @@ class DesignReader:
         elements = []
         # Filled beside the old one and swapped in whole: routes run in threads of their
         # own, and what is no longer on the bed drops out by not being carried over.
-        outlines = {}
+        outlines, drawn = {}, {}
         for index, node in enumerate(self.elements.elems()):
-            entry = self._element(node, node.id or f"e{index}", outlines)
+            entry = self._element(node, node.id or f"e{index}", outlines, drawn)
             if entry is not None:
                 element_ids[id(node)] = entry["id"]
                 elements.append(entry)
-        self._outlines = outlines
+        self._outlines, self._drawn = outlines, drawn
 
         operations = []
         for index, op in enumerate(self.elements.ops()):
@@ -523,14 +525,22 @@ class DesignReader:
         claims: dict[str, list[str]] = {}
         through: dict[str, list[str]] = {}
         for op in operations:
-            itself = op.pop("_itself")
+            itself, by_effect = op.pop("_itself"), op.pop("_by_effect")
             for element_id in op["element_ids"]:
-                where = claims if element_id in itself else through
-                where.setdefault(element_id, []).append(op["id"])
+                if element_id in itself:
+                    claims.setdefault(element_id, []).append(op["id"])
+                if element_id in by_effect:
+                    through.setdefault(element_id, []).append(op["id"])
         for element in elements:
-            operation_ids = claims.get(element["id"], []) + through.get(element["id"], [])
+            operation_ids = list(
+                dict.fromkeys(claims.get(element["id"], []) + through.get(element["id"], []))
+            )
             element["operation_ids"] = operation_ids
             element["operation_id"] = operation_ids[0] if operation_ids else None
+            if element["effect"] is not None:
+                # Which layers burn the lines of the hatch or wobble, and which the outline.
+                element["effect"]["operation_ids"] = through.get(element["id"], [])
+                element["effect"]["outline_ids"] = claims.get(element["id"], [])
 
         return {
             "units_per_mm": UNITS_PER_MM,
@@ -559,7 +569,7 @@ class DesignReader:
             return None
         return cell
 
-    def _element(self, node, element_id, outlines=None) -> dict | None:
+    def _element(self, node, element_id, outlines=None, drawn=None) -> dict | None:
         # One `as_geometry()` for the whole element: the path data and the bridges both
         # come out of it.
         geometry = self._geometry(node)
@@ -588,7 +598,7 @@ class DesignReader:
             "group_id": _group_of(node),
             "text": _text_of(node),
             "line": _line_of(node),
-            "effect": _effect_of(node),
+            "effect": self._effect(node, geometry, length, {} if drawn is None else drawn),
             "pose": _pose_of(node),
             "bridges": _bridges_of(node, geometry, length),
             "stroke": _color(getattr(node, "stroke", None)),
@@ -647,6 +657,50 @@ class DesignReader:
         outlines[key] = known
         return known
 
+    def _effect(self, node, geometry, length, drawn) -> dict | None:
+        """
+        The hatch or wobble this shape is in, with the lines it burns of this shape.
+
+        `path` is None when the bed cannot show them: an effect of another program, or more
+        pieces than `effects.LINES_LIMIT`. It burns all the same, so the panel says it. Empty
+        is another answer: there is no room for a line, and nothing of the effect burns.
+        """
+        block = _effect_of(node)
+        if block is not None:
+            block["path"] = self._lines(effect_of(node), geometry, length, drawn)
+        return block
+
+    def _lines(self, effect, geometry, length, drawn) -> str | None:
+        """
+        Worked out once per outline, setting and machine, as `_outline` does and for its reason.
+
+        Measured on a wobble round 300 x 200 mm: 30 ms the first time, and an edit of
+        another shape asks for it again.
+        """
+        try:
+            matrix = to_machine(self.kernel)
+            key = (
+                (matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f),
+                hashlib.blake2b(
+                    geometry.segments[: geometry.index].tobytes(), digest_size=16
+                ).digest(),
+                effect.get_effect_descriptor(),
+                bool(getattr(effect, "include_outlines", False)),
+            )
+            if key in self._drawn:
+                path = self._drawn[key]
+            elif key in drawn:
+                path = drawn[key]
+            else:
+                lines = lines_of(effect, geometry, matrix, length)
+                path = None if lines is None else path_of(lines)
+        except Exception:
+            # A file from elsewhere can hold any setting. A line that cannot be shown must
+            # not take the whole drawing with it.
+            return None
+        drawn[key] = path
+        return path
+
     def _path(self, geometry) -> str | None:
         """SVG path data in native units."""
         if geometry is None:
@@ -660,9 +714,13 @@ class DesignReader:
     def _operation(self, op, operation_id, element_ids) -> dict | None:
         if not str(op.type).startswith(OPERATION_PREFIX):
             return None
-        itself = {
-            element_ids.get(id(getattr(child, "node", None))) for child in op.children
-        }
+        itself, by_effect = set(), set()
+        for child in op.children:
+            node = getattr(child, "node", None)
+            if node is not None and is_effect(node):
+                by_effect.update(element_ids.get(id(shape)) for shape in shapes_of(node))
+            else:
+                itself.add(element_ids.get(id(node)))
         return {
             "id": operation_id,
             "type": op.type,
@@ -698,4 +756,5 @@ class DesignReader:
                 if id(shape) in element_ids
             ],
             "_itself": itself,
+            "_by_effect": by_effect,
         }

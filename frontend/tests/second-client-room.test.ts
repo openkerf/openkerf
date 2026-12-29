@@ -53,7 +53,9 @@ before(async () => {
 	if (marker?.marker !== 'openkerf-gauntlet-v1' || marker.isolated !== true || marker.hardware !== false)
 		return;
 	// The call returns once our line has raised the warning, or says it did not settle.
-	const raised = await state({ second_client: true });
+	// It opens the line first: a test before this one may have chosen another machine, and
+	// that closes it.
+	const raised = await state({ connection: 'connected', second_client: true });
 	scratch = raised.ok && Boolean((await raised.json())?.settled);
 	if (scratch) browser = await chromium.launch();
 });

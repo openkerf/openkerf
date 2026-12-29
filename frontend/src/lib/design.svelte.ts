@@ -197,7 +197,7 @@ export type DesignElement = {
 		dpi: number | null;
 	} | null;
 	/** The hatch or wobble this element is part of. */
-	effect: { id: string | null; type: string; label: string } | null;
+	effect: DesignEffect | null;
 	/**
 	 * How the shape sits: the angle in degrees within [0, 360) and whether it is
 	 * mirrored. It comes from the engine's matrix, so it is the state of the
@@ -225,6 +225,40 @@ export type DesignElement = {
 	operation_id: string | null;
 	operation_ids: string[];
 };
+
+export type DesignEffect = {
+	id: string | null;
+	type: string;
+	label: string;
+	/** The lines it burns of this shape, in the units of `path`; `null` when there are more
+	 *  than the bed can draw, and empty when there is no room for one: then it burns nothing. */
+	path: string | null;
+	/** The layers that burn those lines. */
+	operation_ids: string[];
+	/** The layers that burn the outline: beside a hatch often one, with a wobble none. */
+	outline_ids: string[];
+};
+
+/**
+ * Which layers burn the outline of a shape and which the lines of its hatch or wobble.
+ *
+ * With more lines than the bed can draw the outline stands for everything, as for any other
+ * shape. `outline` is null when only the lines burn, and empty when nothing does.
+ */
+export function burnedParts(element: {
+	operation_ids?: string[];
+	effect?: DesignEffect | null;
+}): { outline: string[] | null; lines: string[]; path: string } {
+	const { effect } = element;
+	if (!effect || effect.path === null || !effect.operation_ids?.length)
+		return { outline: element.operation_ids ?? [], lines: [], path: '' };
+	if (!effect.path) return { outline: effect.outline_ids, lines: [], path: '' };
+	return {
+		outline: effect.outline_ids.length ? effect.outline_ids : null,
+		lines: effect.operation_ids,
+		path: effect.path
+	};
+}
 
 export type DesignOperation = {
 	id: string;

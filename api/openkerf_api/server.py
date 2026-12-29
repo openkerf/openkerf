@@ -2101,6 +2101,11 @@ class ApiServer:
                 "z_step": self.drawing.z_step_supported(),
             }
 
+        @app.post("/api/design/operations/output", dependencies=write)
+        def switch_operations(body: dict):
+            """Several layers on or off, as one undo step; answers which ones are."""
+            return manage(self.drawing.switch_operations, body.get("ids"), body.get("output"))
+
         @app.post("/api/design/operations/sort", dependencies=write)
         def sort_operations():
             """Engrave before cut, in one action (gap L2)."""

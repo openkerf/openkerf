@@ -12,7 +12,7 @@
 	 * See BESLISSINGEN.md, B8.
 	 */
 	import { sheetLabel } from '$lib/sheet-name';
-	import { burnVerdict, type BurnVerdict, type Design } from '$lib/design.svelte';
+	import { burnedParts, burnVerdict, type BurnVerdict, type Design } from '$lib/design.svelte';
 	import { i18n, t } from '$lib/i18n/index.svelte';
 	import { layerLabel } from '$lib/layers';
 	import Dialog from './Dialog.svelte';
@@ -67,7 +67,11 @@
 
 	type Shape = {
 		id: string;
+		/** The outline, or nothing when only its hatch or wobble burns. */
 		path: string;
+		/** The lines of a hatch or wobble that burns, and the colour of their layer. */
+		lines: string;
+		linesColour: string;
 		image: { x: number; y: number; w: number; h: number } | null;
 		colour: string;
 		/**
@@ -104,8 +108,10 @@
 		return design.elements
 			.filter((element) => !element.hidden)
 			.map((element) => {
-				const layers = (element.operation_ids ?? []).filter((id) => burning.has(id));
-				const verdict = burnVerdict(element.operation_ids, allLayers);
+				const parts = burnedParts(element);
+				const layers = (parts.outline ?? []).filter((id) => burning.has(id));
+				const lineLayer = parts.lines.find((id) => burning.has(id)) ?? null;
+				const verdict = burnVerdict([...(parts.outline ?? []), ...parts.lines], allLayers);
 				const box = element.bounds;
 				const seenOffSheet = Boolean(
 					sheet &&
@@ -116,9 +122,13 @@
 							box[3] / perMm > sheet.height_mm + 0.05)
 				);
 				const offBed = bounds ? bedIds.has(element.id) : false;
+				const offSheet = (bounds ? sheetIds.has(element.id) : seenOffSheet) && !offBed;
 				return {
 					id: element.id,
-					path: element.path,
+					// Beside the bed or the sheet the outline carries the mark.
+					path: lineLayer && !layers.length && !offBed && !offSheet ? '' : element.path,
+					lines: lineLayer ? parts.path : '',
+					linesColour: lineLayer ? (colorFor?.(lineLayer) ?? GREY) : GREY,
 					image: element.image
 						? {
 								x: element.image.x_mm * perMm,
@@ -141,7 +151,7 @@
 					// Outside the bed is the heavier of the two, so it wins: a shape
 					// that falls outside both is one the machine cannot reach. Two
 					// marks over one shape say nothing extra.
-					offSheet: (bounds ? sheetIds.has(element.id) : seenOffSheet) && !offBed,
+					offSheet,
 					offBed
 				};
 			});
@@ -318,6 +328,15 @@
 			<!-- The work itself. One scale transform converts Tats to mm, exactly as
 			     the canvas does it; the path data stays as the engine gave it. -->
 			<g transform="scale({1 / perMm})">
+				<!-- Under everything: a hatch hid what was drawn inside it. -->
+				{#each shapes.filter((one) => one.lines) as shape (shape.id)}
+					<path
+						d={shape.lines}
+						class="shape lines"
+						class:beside={shape.path}
+						style:stroke={shape.linesColour}
+					/>
+				{/each}
 				{#each shapes as shape (shape.id)}
 					{#if shape.image}
 						<image
@@ -509,6 +528,14 @@
 		stroke-width: 1.5;
 		vector-effect: non-scaling-stroke;
 		stroke-linejoin: round;
+	}
+	/* The lines of a hatch or wobble lie close together. */
+	.shape.lines {
+		stroke-width: 0.8;
+	}
+	/* At this size a hatch is an area: lighter, so that its outline stands out. */
+	.shape.lines.beside {
+		stroke-opacity: 0.6;
 	}
 	/* Sits in no layer: will not be burned. Dotted grey, the same language as on
 	   the canvas — there it already means "this shape does not take part". */

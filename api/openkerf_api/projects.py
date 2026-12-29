@@ -509,15 +509,21 @@ class Projects:
             self._path(name).unlink(missing_ok=True)
             self.versions.forget(name)
 
-    def _opened(self, path: Path, revision: int) -> None:
-        """`path` is on the bed, as it was at `revision`."""
+    def _opened(self, path: Path, revision: int, same_work: bool = False) -> None:
+        """
+        `path` is on the bed, as it was at `revision`.
+
+        With `same_work` it was there already and only got another name (*Save a copy*):
+        then the undo steps are still about what is on the bed, so they stay.
+        """
         self.current = self._name_of(path)
         self._nameless = self._peek(path)["untitled"]
         self._stamp = self._stamp_of(path)
         self._untouched = True
         self._kept_at = self.clock()
         self._was_filled = self.sheets.filled()
-        self.drawing.fresh_history()
+        if not same_work:
+            self.drawing.fresh_history()
         self.document.clean(revision)
         self.on_other_work()
         self.remember()
@@ -627,7 +633,7 @@ class Projects:
                 # that write said and nothing newer.
                 saved = self.document.saved_revision
                 self._copy(mine, name)
-                self._opened(self._path(name), saved)
+                self._opened(self._path(name), saved, same_work=True)
             self._settle()
             path = self._path(name)
             self._keep(name, path)

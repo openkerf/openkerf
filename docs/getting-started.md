@@ -292,6 +292,7 @@ window.
 ![The Open window with a card per project: a picture of the drawing, the name and when it was saved. One card carries the badge Open now.](images/47-projects.png)
 
 **Save a copy…** (⇧⌘S) asks a name and goes on in the copy: "You continue in the copy. “{name}” stays as it is now."
+Undo keeps working in the copy, also for what you did before you made it.
 
 With OpenKerf open in two browsers you work on one bed. A change that was on its way while
 the other browser opened something else is not made, and you read that: "This change was not made, because the work on the bed changed in the meantime.

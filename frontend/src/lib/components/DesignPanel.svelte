@@ -898,7 +898,10 @@
 			{/if}
 
 			{#if selected.effect}
-				<p class="help">{t('panel.inEffect', { label: effectName(selected.effect) })}</p>
+				<p class="help">
+					{t('panel.inEffect', { label: effectName(selected.effect) })}
+					{#if selected.effect.path === null}<br />{t('panel.effect.tooMany')}{:else if !selected.effect.path}<br />{t('panel.effect.nothing')}{/if}
+				</p>
 			{/if}
 
 			{#if toSplit.shapes}

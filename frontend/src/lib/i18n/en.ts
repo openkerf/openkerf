@@ -1003,6 +1003,8 @@ export const en = {
 	'panel.anchor.back': 'Put back',
 	'panel.anchor.backTitle': 'Back to how it was when you selected it',
 	'panel.inEffect': 'Part of the effect {label}',
+	'panel.effect.nothing': 'There is no room for a line in this shape, so this effect burns nothing.',
+	'panel.effect.tooMany': 'These are too many lines to draw on the bed. They do burn.',
 	'panel.bridges': 'Bridges',
 	'panel.bridges.on': 'Leave bridges in the cut',
 	'panel.bridges.count': 'Number',
@@ -2741,6 +2743,7 @@ export const en = {
 	'api.draw.emptyText': 'There is no text yet. Type something first.',
 	'api.draw.noFonts': 'OpenKerf cannot draw text on this computer: the support for fonts is missing.',
 	'api.draw.noLayer': 'OpenKerf could not make a layer. Try again.',
+	'api.draw.switchLayers': 'Say which layers, and whether they burn.',
 	'api.draw.noOffset': 'No outline is left at this distance. Try a smaller one.',
 	'api.draw.groupSplitsEffect':
 		'One of these shapes shares a hatch or wobble with a shape that is not selected. Select that one too, then group them.',

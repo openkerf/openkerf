@@ -14,6 +14,7 @@ in a file and burned twice after opening it; see `effects.py`.
 
 import re
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from meerk40t.core.geomstr import Geomstr
@@ -963,3 +964,168 @@ def test_work_in_no_layer_comes_back_in_none(client):
     ok(client.post("/api/project/new"))
     ok(client.post("/api/projects/nothing/open"))
     assert (what_burns(client), len(design(client)["elements"])) == ([], 1)
+
+
+# ------------------------------------------------------------ the lines on the bed
+
+
+def drawn(client):
+    """The effect of the one shape on the bed, as the bed gets it."""
+    (element,) = design(client)["elements"]
+    return element["effect"]
+
+
+def pieces(path):
+    """The straight pieces of path data as `path_of` writes it: (x0, y0, x1, y1)."""
+    found, at = [], (0, 0)
+    for kind, x, y in re.findall(r"([Ml])(-?\d+) (-?\d+)", path):
+        to = (int(x), int(y)) if kind == "M" else (at[0] + int(x), at[1] + int(y))
+        if kind == "l":
+            found.append((*at, *to))
+        at = to
+    return found
+
+
+def in_mm(client, path):
+    per_mm = design(client)["units_per_mm"]
+    return [tuple(v / per_mm for v in piece) for piece in pieces(path)]
+
+
+def planned_pieces(server, layer):
+    """The straight pieces of this layer in the plan of a job, taken back to the bed, in mm."""
+    plan = server.cutpath.runner.preview_plan(server.cutpath.harvest, [])
+    return [
+        (step["x0"], step["y0"], step["x1"], step["y1"])
+        for step in plan["steps"]
+        if step["op"] == layer and "x1" in step
+    ]
+
+
+def furthest(some, others):
+    """How far a piece lies from the nearest among the others, whichever way it runs."""
+    some, others = np.array(some), np.array(others)
+    others = np.concatenate([others, others[:, [2, 3, 0, 1]]])
+    return max(np.abs(others - one).max(axis=1).min() for one in some)
+
+
+@pytest.mark.parametrize("effect, count", [("hatch", 20), ("wobble", 1199)])
+def test_the_bed_gets_the_lines_that_burn(server, client, effect, count):
+    """On 40 x 20 mm: a hatch of 20 lines, a wobble of 1,199 pieces."""
+    shape = rectangle(client)
+    own = in_a_layer(client, [shape], "cut", speed=10, power_percent=60)
+    add(client, [shape], effect)
+    layer = the_other(client, own)
+
+    lines = drawn(client)
+    assert lines["operation_ids"] == [layer]
+    assert lines["outline_ids"] == ([own] if effect == "hatch" else [])
+    on_the_bed, burned = in_mm(client, lines["path"]), planned_pieces(server, layer)
+    # A last piece of no length may fall either way.
+    assert len(on_the_bed) == pytest.approx(count, abs=1)
+    assert len(burned) == pytest.approx(count, abs=1)
+    assert furthest(on_the_bed, burned) < 0.02
+    assert furthest(burned, on_the_bed) < 0.02
+
+
+@pytest.mark.parametrize("effect", EFFECTS)
+def test_the_lines_follow_an_edit(client, effect):
+    shape = rectangle(client)
+    in_a_layer(client, [shape], "cut")
+    add(client, [shape], effect)
+    before = pieces(drawn(client)["path"])
+    body = {"ids": [shape], "dx_mm": 50, "dy_mm": 0}
+    ok(client.post("/api/design/move", json=body))
+    after = pieces(drawn(client)["path"])
+    per_mm = design(client)["units_per_mm"]
+    assert len(after) == len(before)
+    assert min(p[0] for p in after) - min(p[0] for p in before) == pytest.approx(
+        50 * per_mm, abs=2
+    )
+
+
+def test_looking_at_the_bed_does_not_change_what_burns(client, burn):
+    shape = rectangle(client)
+    in_a_layer(client, [shape], "cut")
+    add(client, [shape], "wobble")
+    first = burn()
+    for _ in range(3):
+        design(client)
+    assert burn() == first
+
+
+def test_more_lines_than_the_bed_can_draw_are_not_sent(kernel, client):
+    """Then the bed shows the outline and the panel says so; it burns all the same."""
+    shape = rectangle(client)
+    own = in_a_layer(client, [shape], "cut")
+    add(client, [shape], "hatch")
+    effect = kernel.elements.find_node(shape).parent
+    effect.hatch_distance = "0.0004mm"
+    effect.recalculate()
+    lines = drawn(client)
+    assert lines["path"] is None
+    assert lines["operation_ids"] and lines["outline_ids"] == [own]
+
+
+@pytest.mark.parametrize("flip", [(False, False), (False, True), (True, False)], ids=str)
+@pytest.mark.parametrize(
+    "effect, settings",
+    [
+        ("hatch", {}),
+        ("hatch", {"hatch_angle": "45deg"}),
+        ("wobble", {}),
+        ("wobble", {"wobble_type": "circle_left"}),
+        ("wobble", {"wobble_type": "sinewave"}),
+        ("wobble", {"wobble_type": "jigsaw"}),
+    ],
+    ids=str,
+)
+def test_on_a_mirrored_machine_the_bed_gets_the_lines_that_burn(
+    kernel, server, client, effect, settings, flip
+):
+    """
+    Against the plan, which has the machine in it; the cut objects of a layer do not.
+
+    On a GRBL, mirrored as it is made, a hatch from y = 10 was drawn at 11, 12, 13 and
+    burned at 10.4, 11.4, 12.4; one of 45 degrees was drawn across the one that burned.
+    """
+    kernel.console("service device start -i ruida\n")
+    device = kernel.device
+    device.flip_x, device.flip_y = flip
+    device.realize()
+    body = {"type": "rect", "x_mm": 10, "y_mm": 10, "width_mm": 40, "height_mm": 20.4}
+    shape = ok(client.post("/api/design/elements", json=body))["ids"][0]
+    own = in_a_layer(client, [shape], "cut")
+    add(client, [shape], effect)
+    node = kernel.elements.find_node(shape).parent
+    for name, value in settings.items():
+        setattr(node, name, value)
+    node.recalculate()
+    layer = the_other(client, own)
+
+    on_the_bed, burned = in_mm(client, drawn(client)["path"]), planned_pieces(server, layer)
+    assert len(on_the_bed) == pytest.approx(len(burned), abs=2) and burned
+    assert furthest(on_the_bed, burned) < 0.03
+    assert furthest(burned, on_the_bed) < 0.03
+
+
+def test_a_hatch_that_burns_nothing_says_so(server, client):
+    """Too low for a line: the plan holds no piece of it, and the bed gets an empty path."""
+    body = {"type": "rect", "x_mm": 10, "y_mm": 10, "width_mm": 60, "height_mm": 0.8}
+    shape = ok(client.post("/api/design/elements", json=body))["ids"][0]
+    own = in_a_layer(client, [shape], "cut")
+    add(client, [shape], "hatch")
+    assert drawn(client)["path"] == ""
+    assert planned_pieces(server, the_other(client, own)) == []
+
+
+def test_a_hatch_with_the_outline_of_a_circle_is_drawn(kernel, client):
+    """An outline with curves in it: that made it "too many lines to draw"."""
+    body = {"type": "circle", "cx_mm": 50, "cy_mm": 50, "r_mm": 10}
+    shape = ok(client.post("/api/design/elements", json=body))["ids"][0]
+    in_a_layer(client, [shape], "cut")
+    add(client, [shape], "hatch")
+    plain = drawn(client)["path"]
+    kernel.elements.find_node(shape).parent.include_outlines = True
+    path = drawn(client)["path"]
+    assert "c" in path and "c" not in plain
+    assert path.count("l") == plain.count("l")

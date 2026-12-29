@@ -292,8 +292,8 @@ import { SeriesStore } from '$lib/series.svelte';
 	gridRun.onRead = readGrid;
 	/** Layers on or off for the burn of a grid; gives back which ones are that way now. */
 	gridRun.onSwitch = async (layers, on) => {
-		for (const id of layers)
-			await edits.send(`/api/design/operations/${encodeURIComponent(id)}`, { output: on }, 'PATCH');
+		// In one go, so that one undo brings them all back.
+		await edits.send('/api/design/operations/output', { ids: layers, output: on });
 		await design.load();
 		return layers.filter((id) => design.operations.find((op) => op.id === id)?.output !== !on);
 	};

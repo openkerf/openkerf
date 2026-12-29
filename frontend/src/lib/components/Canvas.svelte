@@ -4,7 +4,7 @@
 	import type { Device } from '$lib/api';
 	import { headTrail } from '$lib/status.svelte';
 	import { origin } from '$lib/control.svelte';
-	import { elementName, type DesignStore } from '$lib/design.svelte';
+	import { burnedParts, elementName, type DesignStore } from '$lib/design.svelte';
 	import { i18n, t } from '$lib/i18n/index.svelte';
 	import { screen } from '$lib/screen.svelte';
 	import type { EditController } from '$lib/edits.svelte';
@@ -1194,12 +1194,34 @@
 		return ids;
 	}
 
+	/**
+	 * How a shape is drawn: its outline and the lines of its hatch or wobble, each in the
+	 * colour of the layer that burns it, and the path data to click on.
+	 */
+	function drawnAs(element: (typeof design.elements)[number]) {
+		const parts = burnedParts(element);
+		const outline = design.strokeFor({
+			fill: element.fill,
+			operation_ids: parts.outline ?? parts.lines
+		});
+		const lines = parts.path ? design.strokeFor({ operation_ids: parts.lines }) : null;
+		const seen = lines?.visible ? lines : null;
+		return {
+			outline,
+			/** A wobble burns *instead of* the outline, and then that is not drawn. */
+			contour: parts.outline !== null && outline.visible,
+			lines: seen,
+			path: seen ? parts.path : '',
+			hit: seen ? `${element.path} ${parts.path}` : element.path
+		};
+	}
+
 	/** An element as the selection rules in `selecting.ts` see it, in the design's units. */
 	function selectable(element: (typeof design.elements)[number]): Selectable {
 		return {
 			id: element.id,
 			bounds: element.bounds ?? null,
-			path: element.image ? null : element.path,
+			path: element.image ? null : drawnAs(element).hit,
 			face: Boolean(element.image) || design.strokeFor(element).filled,
 			hidden: element.hidden || !design.strokeFor(element).visible,
 			group_id: element.group_id ?? null
@@ -1453,8 +1475,10 @@
 			// time — outlining that in red is a false alarm, and false alarms teach a user
 			// to ignore them. That it does not burn is already there: grey dotted on the
 			// canvas.
-			const streek = design.strokeFor(element);
-			if (streek.dashed || streek.dimmed || !streek.visible) continue;
+			const { outline, contour, lines } = drawnAs(element);
+			const burns =
+				(contour && !outline.dashed && !outline.dimmed) || Boolean(lines && !lines.dimmed);
+			if (!burns) continue;
 			const [x0, y0, x1, y1] = element.bounds.map((v) => v / perMm);
 			const box = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 			if (outsideFrame(box, bed)) off.set(element.id, 'bed');
@@ -2184,6 +2208,25 @@
 				     stays untouched as the engine gave it. -->
 				{#if design.design}
 					<g transform="scale({1 / design.design.units_per_mm})">
+						<!-- The lines of a hatch or wobble, as they burn and in the colour of their own
+						     layer. Under every outline: a hatch covers its whole shape, so it hid
+						     what was drawn inside it. -->
+						{#each design.elements as element (element.id)}
+							{@const { lines, path, contour } = drawnAs(element)}
+							{#if lines && !element.hidden}
+								<path
+									class="effect-lines"
+									class:faded={!preview && replaced.has(element.id)}
+									transform={offset(element.id)}
+									d={path}
+									fill="none"
+									stroke={lines.color}
+									stroke-opacity={lines.dimmed ? 0.4 : 1}
+									stroke-width={design.isSelected(element.id) && !contour ? 1.4 : 0.9}
+									vector-effect="non-scaling-stroke"
+								/>
+							{/if}
+						{/each}
 						{#each design.elements as element (element.id)}
 							<!-- While moving, the shape follows the frame; without that the guide
 							     lines point at an edge that is not there yet. -->
@@ -2261,7 +2304,7 @@
 								     own — thinner and half transparent — so that you do see it lying
 								     there but never mistake it for work that is going into the
 								     machine. -->
-								{@const streek = design.strokeFor(element)}
+								{@const { outline: streek, contour, hit } = drawnAs(element)}
 								{@const outside = outsiders.get(element.id)}
 								{#if outside}
 									<!-- Gap C2: a glow in the colour of the objection, running under
@@ -2296,29 +2339,31 @@
 								     is not what happens. So the fill comes off the ideal contour and
 								     only the stroke off the carved one. -->
 								{@const gapped = element.bridges?.path ?? ''}
-								<path
-									class:area={streek.filled}
-									class:gedempt={streek.dimmed}
-									d={element.path}
-									fill={streek.filled ? streek.color : 'none'}
-									fill-rule="nonzero"
-									stroke={gapped ? 'none' : streek.color}
-									stroke-dasharray={streek.dashed ? '6 4' : undefined}
-									stroke-opacity={streek.dimmed ? 0.4 : 1}
-									stroke-width={design.isSelected(element.id) ? 2 : streek.dimmed ? 0.9 : 1.2}
-									vector-effect="non-scaling-stroke"
-								/>
-								{#if gapped}
+								{#if contour}
 									<path
+										class:area={streek.filled}
 										class:gedempt={streek.dimmed}
-										d={gapped}
-										fill="none"
-										stroke={streek.color}
+										d={element.path}
+										fill={streek.filled ? streek.color : 'none'}
+										fill-rule="nonzero"
+										stroke={gapped ? 'none' : streek.color}
 										stroke-dasharray={streek.dashed ? '6 4' : undefined}
 										stroke-opacity={streek.dimmed ? 0.4 : 1}
 										stroke-width={design.isSelected(element.id) ? 2 : streek.dimmed ? 0.9 : 1.2}
 										vector-effect="non-scaling-stroke"
 									/>
+									{#if gapped}
+										<path
+											class:gedempt={streek.dimmed}
+											d={gapped}
+											fill="none"
+											stroke={streek.color}
+											stroke-dasharray={streek.dashed ? '6 4' : undefined}
+											stroke-opacity={streek.dimmed ? 0.4 : 1}
+											stroke-width={design.isSelected(element.id) ? 2 : streek.dimmed ? 0.9 : 1.2}
+											vector-effect="non-scaling-stroke"
+										/>
+									{/if}
 								{/if}
 								<!-- An invisible hit zone: a 1 px contour cannot be clicked, certainly
 								     not on a touch screen. -->
@@ -2339,7 +2384,7 @@
 									class="hit"
 									class:passive={!selectTool}
 									data-el={element.id}
-									d={element.path}
+									d={hit}
 									fill={streek.filled ? 'transparent' : 'none'}
 									fill-rule="nonzero"
 									stroke="transparent"

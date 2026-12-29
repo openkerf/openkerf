@@ -963,6 +963,8 @@ export const nl: Catalogue = {
 	'panel.anchor.back': 'Terugzetten',
 	'panel.anchor.backTitle': 'Terug naar hoe het was toen je het selecteerde',
 	'panel.inEffect': 'Onderdeel van het effect {label}',
+	'panel.effect.nothing': 'In deze vorm past geen lijn, dus dit effect brandt niets.',
+	'panel.effect.tooMany': 'Dit zijn te veel lijnen om op het bed te tekenen. Ze branden wel.',
 	'panel.bridges': 'Bruggen',
 	'panel.bridges.on': 'Bruggen laten staan',
 	'panel.bridges.count': 'Aantal',
@@ -2608,6 +2610,7 @@ export const nl: Catalogue = {
 	'api.draw.emptyText': 'Er staat nog geen tekst. Typ eerst iets.',
 	'api.draw.noFonts': 'OpenKerf kan op deze computer geen tekst tekenen: de ondersteuning voor lettertypen ontbreekt.',
 	'api.draw.noLayer': 'OpenKerf kon geen laag maken. Probeer het opnieuw.',
+	'api.draw.switchLayers': 'Geef aan welke lagen, en of ze branden.',
 	'api.draw.noOffset': 'Op deze afstand blijft er geen omtrek over. Probeer een kleinere.',
 	'api.draw.groupSplitsEffect':
 		'Een van deze vormen deelt een arcering of wobble met een vorm die niet geselecteerd is. Selecteer die ook en groepeer ze dan.',

@@ -19,10 +19,23 @@ beside it: an effect is in a layer, or it is not there (`drop_idle`).
 """
 
 import re
+from copy import copy
 from pathlib import Path
 from xml.etree import ElementTree
 
 from meerk40t.core.elements.element_types import elem_nodes
+from meerk40t.core.geomstr import (
+    TYPE_CUBIC,
+    TYPE_END,
+    TYPE_LINE,
+    TYPE_NOP,
+    TYPE_POINT,
+    TYPE_QUAD,
+    Geomstr,
+)
+from meerk40t.svgelements import Matrix
+
+from .stretching import arcs_to_cubics
 
 WOBBLE = "effect wobble"
 
@@ -44,6 +57,107 @@ def effect_of(node):
 def shapes_of(effect) -> list:
     """The shapes this effect burns, by the engine's own rule."""
     return [node for node in effect.affected_children() if not is_effect(node)]
+
+
+#: How many pieces of line one shape may bring to the bed. A wobble makes ten per
+#: millimetre: 1,199 round a rectangle of 40 x 20 mm, 31,999 round one of 1000 x 600.
+LINES_LIMIT = 40_000
+
+
+class _Outline:
+    """An outline where the engine expects a shape."""
+
+    def __init__(self, geometry):
+        self.geometry = geometry
+
+    def as_geometry(self, **_):
+        return self.geometry
+
+
+def to_machine(kernel) -> Matrix:
+    """From the bed to the machine, as a plan takes every shape (`cutplan.preprocess`)."""
+    device = kernel.device
+    matrix = Matrix(device.view.matrix)
+    rotary = getattr(device, "rotary", None)
+    if rotary is not None and rotary.active:
+        matrix.post_scale(rotary.scale_x, rotary.scale_y)
+    return matrix
+
+
+def lines_of(effect, outline, matrix, length: float | None = None):
+    """
+    What this effect burns of this outline, as the engine makes it, or None.
+
+    None for an effect whose lines we do not know, and for more pieces than the bed can
+    draw. `length` is the length of the outline, to know that beforehand.
+
+    The engine puts the shape in the machine's own units first and makes the lines there, so
+    we do that as well and take them back to the bed. On a machine that is mirrored it
+    matters: a hatch of 1 mm in a rectangle from 10 to 30.4 mm burns at 10.4 on a GRBL, and
+    was drawn at 11.
+
+    A hatch is worked out per shape by the engine as well, so these are its lines. Several
+    shapes in one wobble the engine does in one go; then a next shape has the same curls, but
+    they begin elsewhere on the circle.
+    """
+    if effect.type not in ("effect hatch", WOBBLE):
+        return None
+    one = copy(effect)
+    # While something is dragged the engine leaves the lines out.
+    one._interim = False
+    one.recalculate()
+    if effect.type == WOBBLE:
+        if length and length > LINES_LIMIT * one._interval:
+            return None
+    else:
+        x0, y0, x1, y1 = outline.bbox()
+        # A line per distance at the least, whatever the angle.
+        if min(x1 - x0, y1 - y0) * int(one.loops) > LINES_LIMIT * one._distance:
+            return None
+    there = Geomstr(outline)
+    there.transform(matrix)
+    one.preprocess(None, matrix, None)
+    one.affected_children = lambda: [_Outline(there)]
+    if effect.type == WOBBLE:
+        lines = Geomstr(one.as_geometry())
+    else:
+        lines = Geomstr()
+        for part in one.as_geometries():
+            lines.append(part)
+    if lines.index > LINES_LIMIT:
+        return None
+    lines.transform(~matrix)
+    return lines
+
+
+def path_of(lines) -> str | None:
+    """
+    Lines as path data in whole units of the engine (1/2580 mm).
+
+    `as_path().d()` writes twelve digits per number: the wobble of a rectangle of
+    1000 x 600 mm was 960,879 characters and took 0.36 s. None for a kind of piece we do not
+    know.
+    """
+    arcs_to_cubics(lines)
+    out, at = [], None
+    for start, a, info, b, end in lines.segments[: lines.index].tolist():
+        kind = int(info.real) & 0xFF
+        if kind in (TYPE_NOP, TYPE_END, TYPE_POINT):
+            continue
+        if kind == TYPE_LINE:
+            letter, points = "l", (end,)
+        elif kind == TYPE_QUAD:
+            letter, points = "q", (a, end)
+        elif kind == TYPE_CUBIC:
+            letter, points = "c", (a, b, end)
+        else:
+            return None
+        x, y = round(start.real), round(start.imag)
+        if (x, y) != at:
+            out.append(f"M{x} {y}")
+        out.append(letter + " ".join(f"{round(p.real) - x} {round(p.imag) - y}" for p in points))
+        at = round(end.real), round(end.imag)
+    return "".join(out)
 
 
 def layers_of(node) -> list:
@@ -150,8 +264,6 @@ def take_the_place(effect) -> None:
 
 def alike(effect, nodes):
     """These shapes in an effect of their own with the same settings, in no layer yet."""
-    from copy import copy
-
     fresh = copy(effect)
     fresh.id = None
     fresh._emphasized = fresh._selected = False

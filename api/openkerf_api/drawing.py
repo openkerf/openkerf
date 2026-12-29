@@ -2691,6 +2691,26 @@ class Drawing:
         # The same question the console parser asks, so the same answer.
         return bool(self.kernel.find("command", "None", "z_move$"))
 
+    def switch_operations(self, operation_ids, on: bool) -> dict:
+        """
+        Several layers on or off as one step, so that one undo brings them all back.
+
+        `ids` are the ones that are that way now. A layer that is gone by then is not in it:
+        whoever puts back what was left out must not fail over one that was removed.
+        """
+        if not isinstance(operation_ids, list) or not isinstance(on, bool):
+            raise DesignError(
+                "Say which layers, and whether they burn.", code="draw.switchLayers"
+            )
+        wanted = {str(one) for one in operation_ids}
+        found = [op for op in self.elements.ops() if op.id in wanted]
+        if any(bool(op.output) != on for op in found):
+            with self.elements.undoscope("Switch layers on" if on else "Switch layers off"):
+                for operation in found:
+                    operation.output = on
+            self._refresh()
+        return {"ids": [op.id for op in found], "output": on}
+
     def update_operation(self, operation_id: str, **fields) -> dict:
         operation = self._operation(operation_id)
         if self._is_grid_cell(operation, operation_id):
