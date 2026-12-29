@@ -68,7 +68,6 @@ before(async () => {
 	if (!machines.some((m) => m.configured)) {
 		await post('/api/machines', { info: 'ruida-beta', label: 'Bridge test bench' });
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await fetch(`${BASE}/api/design/clear`, { method: 'POST' });
 	// A rectangle of 60 × 40 mm — a 200 mm perimeter, so a percentage is a round number of
 	// millimetres — a circle beside it, and a line, which carries no bridges at all.
@@ -137,7 +136,7 @@ test('a shape without bridges says so, in the panel', async (t) => {
 	await pickRectangle();
 
 	const text = await panel();
-	assert.match(text ?? '', /No bridges/, `the panel says "${text}"`);
+	assert.match(text ?? '', /Without bridges/, `the panel says "${text}"`);
 	assert.match(text ?? '', /comes loose/, 'it does not say what that means for the part');
 });
 
@@ -222,7 +221,7 @@ test('a refusal appears beside the field that caused it', async (t) => {
 	await page.waitForTimeout(1300);
 
 	const text = (await panel()) ?? '';
-	assert.match(text, /at most half of it may be bridge/, `the panel says "${text}"`);
+	assert.match(text, /at most half may be bridge/, `the panel says "${text}"`);
 	// The number in it is the one on the shape, not a default the user never typed.
 	assert.match(text, /6 bridges of 30 mm/);
 	const rect = (await snapshot()).elements.find((e) => e.id === shapes[0])!;
@@ -245,7 +244,7 @@ test('after a refusal the two fields show the shape again, not the refused numbe
 	await page.waitForTimeout(1400);
 
 	const text = (await panel()) ?? '';
-	assert.match(text, /More than 200 bridges/, `the panel says "${text}"`);
+	assert.match(text, /too many bridges for one outline\. Use at most 200/, `the panel says "${text}"`);
 	// Measured before this fix: the fields kept 999 and 9 while the sentence six pixels
 	// below still read "12 bridges of 2 mm", so the panel read back a state that was nowhere.
 	assert.deepEqual(await fields(), ['12', '2'], 'the refused number stayed in the field');
@@ -281,7 +280,7 @@ test('a shape whose type carries no bridges says that, and the menu row says why
 	await page.waitForTimeout(800);
 
 	const text = (await panel()) ?? '';
-	assert.match(text, /carries no bridges/, `the panel says "${text}"`);
+	assert.match(text, /Not on a line/, `the panel says "${text}"`);
 	// And the note from the previous shape is gone: a refusal belongs to the shapes it
 	// was about.
 	assert.doesNotMatch(text, /at most half/);
@@ -291,7 +290,7 @@ test('a shape whose type carries no bridges says that, and the menu row says why
 	const row = page.getByRole('menuitem', { name: /bridge/i }).first();
 	assert.equal(
 		await row.getAttribute('title'),
-		'A line, text or an image carries no bridges',
+		'A line, text or image cannot have bridges',
 		'a grey row without a reason is a riddle'
 	);
 	await page.keyboard.press('Escape');

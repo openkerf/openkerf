@@ -3,7 +3,7 @@
 A modern interface for a laser cutter, built on top of the
 [MeerK40t](https://github.com/meerk40t/meerk40t) engine.
 
-![OpenKerf with a job on the bed: across the top the six panels of a finger-jointed box, below them a circle filled with a staggered field of hinge slits, the word OpenKerf as outlined lettering, and a QR code. On the right the Layers panel lists four layers in burn order — Cut through at 12 mm/s and 70%, Score lines at 220 mm/s and 20%, Lettering at 300 mm/s and 25%, and Code at 180 mm/s and 35% — each with the number of shapes in it.](docs/images/00-openkerf.png)
+![OpenKerf with a job on the bed: across the top the six panels of a finger-jointed box, below them a circle filled with a staggered field of hinge slits, the word OpenKerf as outlined lettering, and a QR code. On the right the Layers panel lists four layers in burn order — Code at 180 mm/s and 35%, Lettering at 300 mm/s and 25%, Score lines at 220 mm/s and 20%, and last Cut through at 12 mm/s and 70% — each with a switch, and under them the settings of the first one.](docs/images/00-openkerf.png)
 
 MeerK40t drives the machine and does it well. OpenKerf is the part in front of it: a
 browser interface for drawing, laying out and burning, and a small API layer that talks
@@ -19,7 +19,7 @@ has been used in earnest.
 
 - **Draw and edit** on a bed that knows its own size: rectangles, circles, lines, points,
   a pen with curves, text as real geometry, node editing, measuring, snapping.
-- **Layers** that are laser operations — cut, engrave, raster, dots — with speed, power,
+- **Layers** that are laser operations — cut, engrave lines, engrave area, dots — with speed, power,
   passes and burn order, and one tap to put a material setting on one.
 - **A material library** on local SQLite: speed and power per material and thickness, with
   where each number came from and how far to trust it.

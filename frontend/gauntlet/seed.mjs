@@ -29,7 +29,6 @@ async function patch(path, body) {
 	if (!r.ok) console.error('patch failed', path, r.status);
 }
 
-await fetch(BASE + '/api/design/autosave', { method: 'DELETE' });
 await post('/api/project/new');
 
 // Four layers with names and values of their own: cut, engrave twice, raster.

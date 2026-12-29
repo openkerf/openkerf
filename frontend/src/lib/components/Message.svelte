@@ -20,7 +20,7 @@
 	 * `role="alert"` and not `status`: this is the answer to something you have just done,
 	 * and the thing you asked for did not happen. That is worth interrupting for.
 	 */
-	import { t } from '$lib/i18n/index.svelte';
+	import { again, t } from '$lib/i18n/index.svelte';
 	import type { Controller } from '$lib/control.svelte';
 	import Icon from './Icon.svelte';
 
@@ -63,11 +63,11 @@
 			     and its own cross. -->
 			<div class="notice danger" role="alert">
 				<span class="notice-icon"><Icon name="danger" /></span>
-				<p class="notice-body">{notice.text}</p>
+				<p class="notice-body">{again(notice.text)}</p>
 				<button
 					class="btn ghost icon"
-					aria-label={t('message.close')}
-					title={t('message.close')}
+					aria-label={t('common.dismiss')}
+					title={t('common.dismiss')}
 					onclick={notice.clear}><Icon name="close" /></button
 				>
 			</div>

@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { i18n, t, type MessageKey } from '$lib/i18n/index.svelte';
+	import { again, i18n, noAnswer, t, type MessageKey } from '$lib/i18n/index.svelte';
+	import { apiError } from '$lib/i18n/core.ts';
 	import { createStore } from '$lib/setup.svelte';
 	import Notice from '$components/Notice.svelte';
 	import EmptyState from '$components/EmptyState.svelte';
-	import type { Machine } from '$lib/machines.svelte';
+	import { modelName, type Machine } from '$lib/machines.svelte';
 
 	const store = createStore();
 
@@ -95,14 +96,15 @@
 			const data = await response.json().catch(() => null);
 			if (!response.ok) {
 				profielFout =
-					typeof data?.detail === 'string'
-						? data.detail
-						: t('setup.import.failed', { status: response.status });
+					apiError(
+						response,
+						data?.detail ?? (() => t('setup.import.failed', { status: response.status }))
+					);
 				return;
 			}
 			preview = data;
 		} catch (e) {
-			profielFout = t('error.network', { message: e instanceof Error ? e.message : e });
+			profielFout = noAnswer(e);
 		} finally {
 			profileBusy = false;
 		}
@@ -121,9 +123,10 @@
 			const data = await response.json().catch(() => null);
 			if (!response.ok) {
 				profielFout =
-					typeof data?.detail === 'string'
-						? data.detail
-						: t('setup.create.failed', { status: response.status });
+					apiError(
+						response,
+						data?.detail ?? (() => t('setup.create.failed', { status: response.status }))
+					);
 				return;
 			}
 			ingelezen = data.skipped?.length
@@ -143,7 +146,7 @@
 <svelte:head><title>{t('setup.head.machines')}</title></svelte:head>
 
 <section class="setup">
-	{#if store.error}<Notice tone="danger" live>{store.error}</Notice>{/if}
+	{#if store.error}<Notice tone="danger" live>{again(store.error)}</Notice>{/if}
 
 	<h1 class="title">{t('setup.yourMachines')}</h1>
 	{#if eigen.length === 0}
@@ -219,7 +222,7 @@
 			{#if preview.known}
 				<p class="help">
 					{t('setup.profile.known', {
-						name: `${preview.friendly_name}${preview.family ? ` · ${preview.family}` : ''}`,
+						name: `${modelName(preview)}${preview.family ? ` · ${preview.family}` : ''}`,
 						n: preview.settings
 					})}
 				</p>

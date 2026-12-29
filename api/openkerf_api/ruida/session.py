@@ -12,7 +12,10 @@ history), rewritten without the engine's kernel, channels or signals;
 - **Every write returns a `concurrent.futures.Future`.** Over UDP it completes on
   the controller's ACK; a memory read (exactly DA 00 <address>) completes only
   when the matching nine-byte answer has also come in, and the answer is its
-  result. Anything else completes with `None`.
+  result. Anything else completes with `None` — unless the writer says what answers
+  it (`write(..., expect=framing.ExpectedReply(...))`): then it too waits for that
+  datagram and returns it, under the same rules as a memory read. That is how the
+  controller's file names and its version string are read (`ruida/memory.py`).
 - **A NAK is answered by sending the same packet again**, a bounded number of
   times, and only that packet.
 - **A missing ACK is never answered by sending again.** No ACK does not mean the
@@ -216,13 +219,20 @@ class RuidaSession:
             worker.join(self.receive_seconds + 1)
 
     def write(self, data: bytes, *, generation: int | None = None,
-              priority: bool = False) -> Future:
+              priority: bool = False,
+              expect: framing.ExpectedReply | None = None) -> Future:
         """Queue one packet's payload and return its completion.
 
         Refused at once — `ConnectionError`, nothing queued — when the line is
         not up, when `generation` names an earlier connection, or when the lane
         is full. The payload goes out as one datagram; cut a file with
         `framing.split` first.
+
+        `expect` names the datagram that answers this packet; the Future then
+        completes with it, and an acknowledged packet whose answer does not come
+        fails with `TimeoutError` and nothing else (no reconnect). Without it, a
+        memory read expects its nine-byte answer (`framing.expected_reply`) and
+        everything else expects only the ACK.
         """
         with self._cond:
             if not self.connected:
@@ -235,7 +245,10 @@ class RuidaSession:
             if len(lane) >= room:
                 raise ConnectionError("The Ruida send queue is full.")
             future: Future = Future()
-            lane.append((bytes(data), future, self._generation))
+            data = bytes(data)
+            if expect is None:
+                expect = framing.expected_reply(data)
+            lane.append((data, future, self._generation, expect))
             self._pending.add(future)
             self._cond.notify_all()
             return future
@@ -297,7 +310,7 @@ class RuidaSession:
         self._transport.open()
         self._check(generation)
         self.probes += 1
-        self._exchange(PROBE, generation)
+        self._exchange(PROBE, generation, None)
         with self._cond:
             self._check(generation)
             self._responding = True
@@ -323,13 +336,13 @@ class RuidaSession:
             self._transport.send(packet)
             self.sends += 1
 
-    def _exchange(self, payload: bytes, generation: int) -> bytes | None:
+    def _exchange(self, payload: bytes, generation: int,
+                  expect: framing.ExpectedReply | None) -> bytes | None:
         packet = framing.frame(payload, self._swizzler)
-        address = framing.memory_address(payload)
         ack, nak = bytes([framing.ACK]), bytes([framing.NAK])
         self.drained += self._transport.drain()
         self._ack_pending = True
-        self._reply_pending = address is not None
+        self._reply_pending = expect is not None
         self._ack_seconds = None
         sent_at = time.monotonic()
         deadline = sent_at + self.reply_seconds
@@ -366,7 +379,7 @@ class RuidaSession:
                     if not self._ack_pending or naks > self.nak_resends:
                         raise ConnectionError("The Ruida rejected the packet.")
                     self._send(packet, generation)
-                elif address is not None and framing.is_reply_to(data, address):
+                elif expect is not None and expect.matches(data):
                     reply = data
                     self._reply_pending = False
                 else:
@@ -413,8 +426,8 @@ class RuidaSession:
                     item = self._next()
                     if item is None:
                         continue
-                    payload, future, queued = item
-                    reply = self._exchange(payload, queued)
+                    payload, future, queued, expect = item
+                    reply = self._exchange(payload, queued, expect)
                     with self._cond:
                         self._check(queued)
                         self._pending.discard(future)

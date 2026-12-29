@@ -15,7 +15,8 @@ import re
 import unicodedata
 
 from . import boardcode
-from .edits import DesignError
+from .edits import DesignError, interval_to_dpi
+from .refusals import fault, field_label
 
 MAX_CELLS = 400  # A 20x20 sweep is already more than anyone reads off a photo.
 
@@ -57,19 +58,33 @@ def _positive(value, name: str) -> float:
     try:
         number = float(value)
     except (TypeError, ValueError) as e:
-        raise DesignError(f"{name} has to be a number.") from e
+        raise DesignError(
+            f"“{field_label(name)}” has to be a number.",
+            code="value.notANumber",
+            values={"field": name},
+        ) from e
     if number <= 0:
-        raise DesignError(f"{name} has to be greater than zero.")
+        raise DesignError(
+            f"“{field_label(name)}” has to be greater than zero.",
+            code="value.notPositive",
+            values={"field": name},
+        )
     return number
 
 
-def _steps(value, name: str) -> int:
+def _steps(value) -> int:
     try:
         number = int(value)
     except (TypeError, ValueError) as e:
-        raise DesignError(f"{name} has to be a whole number.") from e
+        raise DesignError(
+            "The number of rows and columns has to be a whole number.",
+            code="library.grid.stepsNotWhole",
+        ) from e
     if number < 2:
-        raise DesignError(f"{name} has to be at least 2 — otherwise you vary nothing.")
+        raise DesignError(
+            "One step compares nothing. Use at least 2 rows and 2 columns.",
+            code="library.grid.tooFewSteps",
+        )
     return number
 
 
@@ -86,9 +101,15 @@ def _passes(value) -> int:
     try:
         number = float(value)
     except (TypeError, ValueError) as e:
-        raise DesignError("passes has to be a whole number of 1 or more.") from e
+        raise DesignError(
+            "The number of passes has to be a whole number, 1 or more.",
+            code="library.grid.passesNotWhole",
+        ) from e
     if number != int(number) or int(number) < 1:
-        raise DesignError("passes has to be a whole number of 1 or more.")
+        raise DesignError(
+            "The number of passes has to be a whole number, 1 or more.",
+            code="library.grid.passesNotWhole",
+        )
     return int(number)
 
 
@@ -281,21 +302,27 @@ def _spread(low: float, high: float, steps: int) -> list[float]:
 
 def _range(name: str, lo, hi, count) -> list[float]:
     """The values on one axis, checked and rounded to tidy numbers."""
-    # Since point 2 the reason is on screen *beside* the preview instead of below the
-    # fold, so it is now text for a human and not a field name from the API. "speed_max
-    # must be at least speed_min" is not a sentence.
-    label = AXES[name]["label"]
-    layer = _positive(lo, f"The {label} at 'from'")
-    high = _positive(hi, f"The {label} at 'to'")
+    layer = _positive(lo, f"{name}_from")
+    high = _positive(hi, f"{name}_to")
     if high < layer:
         raise DesignError(
-            f"The {label} at 'to' has to be at least the {label} at 'from'."
+            f"The range from {layer:g} to {high:g} runs backwards. Fill in the lowest "
+            "value first.",
+            code="library.grid.toBelowFrom",
+            values={"from": layer, "to": high},
         )
     if name == "power" and high > 100:
-        raise DesignError("Power cannot go above 100 per cent.")
+        raise DesignError(
+            "The power in a test grid cannot be higher than 100 percent.",
+            code="library.grid.powerRange",
+        )
     if name == "interval" and high > 5:
-        raise DesignError("An interval above 5 mm is no longer an engraving.")
-    return _spread(layer, high, _steps(count, f"The number of steps {label}"))
+        raise DesignError(
+            "With more than 5 mm between the lines nothing is engraved. Use a smaller "
+            "line spacing.",
+            code="library.grid.intervalRange",
+        )
+    return _spread(layer, high, _steps(count))
 
 
 def _fixed(name: str, value, fallback) -> float:
@@ -304,11 +331,17 @@ def _fixed(name: str, value, fallback) -> float:
         value = fallback
     if value in (None, ""):
         raise DesignError(
-            f"Set a fixed value for {AXES[name]['label']}; it is not on an axis."
+            f"Fill in one fixed value at “{field_label(AXES[name]['fixed_key'])}”: it "
+            "does not change over this test grid.",
+            code="library.grid.needsFixed",
+            values={"field": AXES[name]["fixed_key"]},
         )
     number = _positive(value, AXES[name]["fixed_key"])
     if name == "power" and number > 100:
-        raise DesignError("Power cannot go above 100 per cent.")
+        raise DesignError(
+            "The power in a test grid cannot be higher than 100 percent.",
+            code="library.grid.powerRange",
+        )
     return number
 
 
@@ -365,6 +398,10 @@ def plan_grid(
     caption=None,
     material_name=None,
     stamp=None,
+    # The language of the interface that asked for the board. The words on the plank are
+    # read by the person who burns it, and the interface is the only one that knows what
+    # they read; the numbers and the user's own words stay as they are.
+    language="en",
 ) -> tuple[dict, list[dict]]:
     """
     Work out the cells without touching the engine, so it can be previewed.
@@ -375,19 +412,23 @@ def plan_grid(
     """
     if row_axis not in AXES or column_axis not in AXES:
         raise DesignError(
-            f"Unknown axis: choose from {', '.join(AXES)}."
+            f"Unknown axis. Choose from {', '.join(AXES)}.",
+            code="library.grid.unknownAxis",
+            values={"known": ', '.join(AXES)},
         )
     if row_axis == column_axis:
         raise DesignError(
-            "The two axes have to be different quantities — otherwise you vary "
-            "one thing in two directions."
+            "The rows and the columns change the same thing. Choose something else for "
+            "one of the two.",
+            code="library.grid.sameAxes",
         )
     axes = (row_axis, column_axis)
     interval_telt = operation in INTERVAL_OPERATIONS
     if "interval" in axes and not interval_telt:
         raise DesignError(
-            "Interval is only an axis when rastering: with cutting and vector engraving "
-            "the head lays one line and there is no line spacing."
+            "Line spacing only changes something when engraving areas. Choose another "
+            "value for the rows or columns.",
+            code="library.grid.intervalNeedsRaster",
         )
 
     reeksen = {
@@ -417,18 +458,26 @@ def plan_grid(
     columns = len(values[column_axis])
     if rows * columns > MAX_CELLS:
         raise DesignError(
-            f"{rows}×{columns} cells is too many; keep it under {MAX_CELLS}."
+            f"{rows} × {columns} squares are too many. Use at most {MAX_CELLS}.",
+            code="library.grid.tooManyCells",
+            values={"rows": rows, "columns": columns, "max": MAX_CELLS},
         )
 
     pass_count = _passes(passes)
     cell = _positive(cell_mm, "cell_mm")
     gap = float(gap_mm)
     if gap < 0:
-        raise DesignError("gap_mm cannot be negative.")
+        raise DesignError(
+            "The gap between the squares cannot be below zero.",
+            code="library.grid.badGap",
+        )
     pitch = cell + gap
 
     if anchor not in ANCHORS:
-        raise DesignError("Choose 'corner' (from the corner) or 'center' (from the middle).")
+        raise DesignError(
+            "Choose 'corner' or 'center'.",
+            code="library.grid.unknownAnchor",
+        )
     text = bool(text)
     frame = bool(border)
     code = bool(code_enabled)
@@ -456,7 +505,10 @@ def plan_grid(
         "label_power_percent",
     )
     if label_power > 100:
-        raise DesignError("The power of the label layer cannot go above 100 per cent.")
+        raise DesignError(
+            "The power for the text of a test grid cannot be higher than 100 percent.",
+            code="library.grid.labelPowerRange",
+        )
 
     width = round(columns * pitch - gap, 3)
     height = round(rows * pitch - gap, 3)
@@ -490,6 +542,7 @@ def plan_grid(
                 "caption": caption,
                 "material_name": material_name,
                 "stamp": stamp,
+                "language": language,
                 "thickness_mm": thickness_mm,
                 "operation": operation,
                 "passes": pass_count,
@@ -562,10 +615,10 @@ def plan_grid(
     code_room = round((margin if text else 0.0) + width, 3)
     if code and code_size > code_room:
         raise DesignError(
-            f"A {code_size:g} mm code does not fit beside {code_room:g} mm of board; "
-            "use bigger or more squares, or a smaller code.",
+            f"A code of {code_size:g} mm does not fit beside {code_room:g} mm of test "
+            "grid. Use bigger or more squares, or a smaller code.",
             code="library.grid.codeNoRoom",
-            values={"code_mm": round(code_size, 2), "board_mm": code_room},
+            values={"code_mm": code_size, "board_mm": code_room},
         )
 
     if anchor == "center":
@@ -680,6 +733,7 @@ def plan_grid(
         "caption": str(caption or "").strip(),
         "material_name": material_name,
         "stamp": stamp,
+        "language": language,
         "caption_lines": caption_rows,
         "caption_text": " · ".join(caption_rows),
         # The size at which the caption fits; then the drawer does not have to guess it
@@ -887,7 +941,11 @@ def markeer_foto(grid: dict, path, row: int, column: int) -> bytes:
         (c for c in grid["cells"] if c["row"] == row and c["column"] == column), None
     )
     if cell is None:
-        raise DesignError(f"Cell row {row}, column {column} does not belong to this grid.")
+        raise DesignError(
+            f"Cell row {row}, column {column} does not belong to this grid.",
+            code="library.grid.markOutside",
+            values={"row": row, "column": column},
+        )
 
     photo = Image.open(path).convert("RGB")
     width, height = photo.size
@@ -908,14 +966,16 @@ def axis_value(cell: dict, name: str):
     return cell.get(AXES[name]["cell_key"])
 
 
-def show(name: str, value) -> str:
-    """An axis value with its unit, as it ends up on the wood."""
+def show(name: str, value, mark: str = ".") -> str:
+    """
+    An axis value with its unit. `mark` is the decimal mark: on the wood that of the
+    reader's language, as on the screen beside it; in a layer's name always a point.
+    """
     if value is None:
         return ""
     unit = AXES[name]["unit"]
-    if name == "interval":
-        return f"{value:g}{unit}"
-    return f"{value:g}{'' if unit == '%' else ' '}{unit}"
+    said = f"{value:g}".replace(".", mark)
+    return f"{said}{'' if unit == '%' or name == 'interval' else ' '}{unit}"
 
 
 def _words(text) -> list[str]:
@@ -947,6 +1007,40 @@ OPERATION_LABELS = {
     "markeren": "mark",
 }
 
+# The words a board carries, per language of the interface, English first. The operations
+# are called what `nl.ts` calls them (`operation.*`), in the lower case the caption is set
+# in: a plank that says "vlak graveren" beside a screen that says "Vlak graveren" needs no
+# translation in two weeks' time.
+BOARD_WORDS = {
+    "en": {
+        "mark": ".",
+        "operations": OPERATION_LABELS,
+        "axes": {name: axis["label"] for name, axis in AXES.items()},
+        "passes": "{n} passes",
+    },
+    "nl": {
+        "mark": ",",
+        "operations": {
+            "snijden": "snijden",
+            "graveren-vector": "lijn graveren",
+            "graveren-raster": "vlak graveren",
+            "markeren": "markeren",
+        },
+        "axes": {"speed": "snelheid", "power": "vermogen", "interval": "lijnafstand"},
+        "passes": "{n} herhalingen",
+    },
+}
+
+
+def board_words(language) -> dict:
+    """
+    The words for this language, English for one we do not have.
+
+    `nl-NL` is Dutch too: a browser sends its language that way. An unknown language is no
+    refusal, because the board is right whatever it is captioned in.
+    """
+    return BOARD_WORDS.get(str(language or "en").lower().split("-")[0], BOARD_WORDS["en"])
+
 
 def caption_lines(plan: dict) -> list[str]:
     """
@@ -965,6 +1059,7 @@ def caption_lines(plan: dict) -> list[str]:
     Here and not in the drawer, because `plan_grid` has to reserve room for it — and what
     we report as a measure has to cover what burns.
     """
+    words = board_words(plan.get("language"))
     own = str(plan.get("caption") or "").strip()
     said = _words(own)
 
@@ -976,10 +1071,10 @@ def caption_lines(plan: dict) -> list[str]:
             head.append(material)
     thickness = plan.get("thickness_mm")
     if thickness and not re.search(rf"(?<![0-9]){thickness:g}\s*mm", " ".join(said)):
-        head.append(f"{thickness:g} mm")
+        head.append(f"{thickness:g} mm".replace(".", words["mark"]))
 
     operation = plan.get("operation") or ""
-    name = OPERATION_LABELS.get(operation, str(operation))
+    name = words["operations"].get(operation, str(operation))
     # Only the part that has not been said yet: anybody who typed "Engrave" does not need
     # a second "engrave" on their plank, but "raster" against "vector" *is* the difference
     # between two entirely different trials.
@@ -991,19 +1086,22 @@ def caption_lines(plan: dict) -> list[str]:
     # names beside the values; we need them more badly, because with us what is on the axis
     # is not fixed.
     axes = (plan.get("row_axis", "speed"), plan.get("column_axis", "power"))
-    foot.append(f"{AXES[axes[0]]['label']} v / {AXES[axes[1]]['label']} >")
+    foot.append(f"{words['axes'][axes[0]]} v / {words['axes'][axes[1]]} >")
     # The quantity that is *not* on an axis belongs on it too: without it a board cannot be
     # converted back into a setting in two weeks' time.
     for axis_name in AXES:
         if axis_name in axes or plan.get(f"{axis_name}_min") is None:
             continue
-        foot.append(f"{AXES[axis_name]['label']} {show(axis_name, plan[f'{axis_name}_min'])}")
+        foot.append(
+            f"{words['axes'][axis_name]} "
+            f"{show(axis_name, plan[f'{axis_name}_min'], words['mark'])}"
+        )
     # The number of passes belongs with the outcome: the same square at 8 mm/s is a
     # different trial in one pass than in two. With one pass it is not there — that is the
     # normal state of affairs, and the caption decides the board width.
     passes = int(plan.get("passes") or 1)
     if passes > 1:
-        foot.append(f"{passes} passes")
+        foot.append(words["passes"].format(n=passes))
     if plan.get("stamp"):
         foot.append(str(plan["stamp"]))
     # The board's own name in letters, last, and only when the code is really burned beside
@@ -1084,7 +1182,8 @@ def cutout_setting(library, fields: dict) -> dict:
     material_id = fields.get("material_id")
     if not material_id:
         raise DesignError(
-            "Cutting the tile loose needs a material, so its cut preset can be looked up.",
+            "Cutting the test grid loose needs a material, so OpenKerf can look up how "
+            "to cut it. Choose a material first.",
             code="library.grid.cutoutNeedsMaterial",
         )
     presets = [
@@ -1116,16 +1215,16 @@ def cutout_setting(library, fields: dict) -> dict:
                 if preset.get("thickness_mm") is not None
             }
         )
-        known = (
-            " There are cut settings for " + ", ".join(f"{t:g} mm" for t in thicknesses) + "."
-            if thicknesses
-            else ""
-        )
+        if wanted is None or not thicknesses:
+            raise DesignError(
+                "There is no cut setting for this material. Add one in the library, or switch "
+                "off cutting loose.",
+                code="library.grid.cutoutNoPreset",
+            )
+        known = ", ".join(f"{t:g}" for t in thicknesses)
         raise DesignError(
-            "There is no cut setting for this material"
-            + (f" at {wanted:g} mm" if wanted is not None else "")
-            + "; burn a cutting board first, or add the setting by hand."
-            + known,
+            f"For {wanted:g} mm of this material there is no cut setting, only for "
+            f"{known} mm. Add one in the library, or switch off cutting loose.",
             code="library.grid.cutoutNeedsPreset",
             values={"thickness_mm": wanted, "known_mm": thicknesses},
         )
@@ -1221,7 +1320,11 @@ class TestGridGenerator:
         """
         op_type = OPERATION_TYPES.get(plan["operation"])
         if op_type is None:
-            raise DesignError(f"Unknown operation: {plan['operation']}")
+            raise DesignError(
+                f"Unknown operation: {plan['operation']}",
+                code="library.grid.unknownOperation",
+                values={"operation": plan['operation']},
+            )
 
         # The whole board, not only the squares: captions and border frame get burned just
         # the same, and those are exactly what stuck out on the left and top (T11). And
@@ -1244,9 +1347,16 @@ class TestGridGenerator:
         # `label_room` and `board_room` say so in the preview.
         if bed and (outer_x + outer_w > bed[0] or outer_y + outer_h > bed[1]):
             raise DesignError(
-                f"The board ({outer_w:.0f}×{outer_h:.0f} mm from "
-                f"{outer_x:.0f},{outer_y:.0f}) falls outside the bed "
-                f"of {bed[0]:.0f}×{bed[1]:.0f} mm."
+                f"The test grid is {outer_w:.0f} × {outer_h:.0f} mm and does not fit on "
+                f"the bed of {bed[0]:.0f} × {bed[1]:.0f} mm from this place. Move it or "
+                "make it smaller.",
+                code="library.grid.offBed",
+                values={
+                    "width": round(outer_w),
+                    "height": round(outer_h),
+                    "bed_width": round(bed[0]),
+                    "bed_height": round(bed[1]),
+                },
             )
 
         # Without this every cell *also* lands in every existing operation whose colour
@@ -1319,7 +1429,7 @@ class TestGridGenerator:
                 # The engine calls the line spacing dpi. Only a raster operation knows it;
                 # on the others it would be an ignored key.
                 if op_type == "op raster" and cell.get("interval_mm"):
-                    settings["dpi"] = int(round(25.4 / cell["interval_mm"]))
+                    settings["dpi"] = interval_to_dpi(cell["interval_mm"])
                 operation = self.elements.op_branch.add(**settings)
                 operation.add_reference(node)
                 drawn.append({**cell, "element_id": None, "operation_id": None,
@@ -1374,9 +1484,10 @@ class TestGridGenerator:
         # Only create it when text is really drawn: without a vector font an empty layer
         # would otherwise be left behind.
         labels = None
+        mark = board_words(plan.get("language"))["mark"]
 
         for row, speed in sorted(speeds.items()):
-            node = self._text(show(rij_as, speed), text_height)
+            node = self._text(show(rij_as, speed, mark), text_height)
             if node is None:
                 return  # Geen vectorfont available; het raster blijft bruikbaar.
             labels = labels or self._label_op(plan)
@@ -1389,7 +1500,7 @@ class TestGridGenerator:
             extras.append(node)
 
         for column, power in sorted(powers.items()):
-            node = self._text(show(kolom_as, power), text_height)
+            node = self._text(show(kolom_as, power, mark), text_height)
             if node is None or labels is None:
                 return
             self._place(
@@ -1526,8 +1637,8 @@ class TestGridGenerator:
             # comes out with no code on it at all. A board that silently cannot say who it
             # is, is the exact thing this feature exists to prevent.
             raise DesignError(
-                "This engine cannot burn a raster layer, so it cannot burn a board code "
-                "either. Leave the code off, or install a rasteriser.",
+                "This computer misses the software to burn a code (Pillow). Switch the "
+                "code off, or install it.",
                 code="library.grid.codeNeedsRasteriser",
             )
         code = boardcode.plan(
@@ -1665,8 +1776,8 @@ class TestGridGenerator:
             # asking. Both are reachable — the second by anything that posts a board of its
             # own making rather than going through `cutout_setting` first.
             raise DesignError(
-                "This board was planned without a cut setting, so there is nothing to cut "
-                "the tile loose with.",
+                "There is no cut setting for cutting this test grid loose. Open the "
+                "test grid again and choose the material.",
                 code="library.grid.cutoutNoSetting",
             )
 
@@ -1678,10 +1789,10 @@ class TestGridGenerator:
             # make the perimeter is 40 mm against 8 mm of tab, so this fires for nobody —
             # and it fires loudly rather than cutting a rim that is all tab.
             raise DesignError(
-                f"{CUTOUT_TABS} tabs of {CUTOUT_TAB_MM:g} mm leave too little cut in a "
-                f"{perimeter:.0f} mm outline; the board is too small to cut loose.",
+                f"This test grid is too small to cut loose with {CUTOUT_TABS} bridges "
+                f"of {CUTOUT_TAB_MM:g} mm. Make it bigger, or switch off cutting loose.",
                 code="library.grid.cutoutTabsTooBig",
-                values={"tabs": CUTOUT_TABS, "perimeter_mm": round(perimeter, 1)},
+                values={"tabs": CUTOUT_TABS, "size": CUTOUT_TAB_MM},
             )
 
         before = {id(n) for n in self.elements.elems()}
@@ -1691,7 +1802,7 @@ class TestGridGenerator:
         )
         node = next((n for n in self.elements.elems() if id(n) not in before), None)
         if node is None:
-            raise DesignError("The engine created no cut-out.")
+            raise fault("The engine created no cut-out.")
         node.mktablength = CUTOUT_TAB_MM * UNITS_PER_MM
         # One tab in the middle of each side, and not the engine's `*4` shorthand.
         #
@@ -1887,7 +1998,7 @@ class TestGridGenerator:
 
                     node.fill = Color("black")
                 return node
-        raise DesignError("The engine created no square.")
+        raise fault("The engine created no square.")
 
     def _bed_mm(self):
         device = getattr(self.kernel, "device", None)

@@ -57,7 +57,6 @@ before(async () => {
 	if (!machines.some((m) => m.configured)) {
 		await post('/api/machines', { info: 'ruida-beta', label: 'Cut path test bench' });
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	browser = await chromium.launch();
 	page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
@@ -69,7 +68,6 @@ after(async () => {
 
 test('on an empty bed the key obeys the row that says why not', async (t) => {
 	if (!reachable) return noServer(t, BASE);
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' });
 	await post('/api/project/new');
 	await page.goto(`${BASE}/?tab=design`, { waitUntil: 'domcontentloaded' });
 	await page.waitForTimeout(2500);
@@ -122,7 +120,9 @@ test('the way in never claims the server is away', async (t) => {
 		}, 5);
 	});
 	await pressAltP();
-	await page.waitForSelector('[role="dialog"] svg', { timeout: 30000 });
+	// The drawing itself: the cross in the title is an `svg` too, and that one is there
+	// before anything has been worked out.
+	await page.waitForSelector('[role="dialog"] svg[role="img"]', { timeout: 30000 });
 	const seen: string[] = await page.evaluate(() => {
 		clearInterval((window as unknown as { __timer: number }).__timer);
 		return (window as unknown as { __seen: string[] }).__seen;

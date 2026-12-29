@@ -1,23 +1,22 @@
 /**
- * In the compact fold the unit stays beside its number.
+ * In the edit area of a layer the unit stays beside its number.
  *
  * Running against a live server:
  *   OK_BASE=http://127.0.0.1:8121 node --test frontend/tests/fold-units.test.ts
  *
  * Skips itself without a reachable server (`OK_REQUIRE_SERVER=1` turns that into a
- * failure). Compact mode is switched on through the same localStorage key the toggle
- * writes, and the fold is opened by the one button that opens it; nothing else is
- * pressed.
+ * failure). A row is chosen and nothing else is pressed.
  *
- * Why it exists. The three fields of a layer move into the fold in compact mode, and the
- * comment above them promises "same fields, same behaviour — just one line lower". They
- * did not behave the same: `.layer-edit label { display: grid }` (0,1,1) outranks
+ * Why it exists. Speed, power and passes once stood twice: in the row, and in a fold
+ * under the compact row. The two did not behave the same: `.layer-edit label { display: grid }` (0,1,1) outranks
  * `.val { display: inline-flex }` (0,1,0), and the fold is the only place a `.val` is
  * also a `label` inside `.layer-edit`. So speed, power and passes each broke in two,
  * number over unit. Measured before the fix, on a cut layer with three passes: the unit
  * sat 2 px under its number on all three fields at 1440 x 900 and at 1024 x 768, and the
  * value block was 43.9 px tall on the desktop and 65.7 px on the tablet, against 25.9 and
- * 44.8 px for the same three fields in the roomy row.
+ * 44.8 px for the same three fields in the roomy row. The compact view is gone and the
+ * fields stand in one place, the edit area; three units in three wells is still what can
+ * break there.
  *
  * Since the unit moved into the field's well (the global field, with room kept behind the
  * right-aligned number), "the number's right edge" is where the input's end padding
@@ -52,7 +51,6 @@ const post = (path: string, body?: unknown) =>
 
 /** Two layers, the first with passes, so all three fields carry a value. */
 async function aDesign() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	const layers: [Record<string, unknown>, Record<string, unknown>][] = [
 		[{ type: 'cut', label: 'Outline', speed: 12, power_percent: 65 }, { passes: 3 }],
@@ -68,7 +66,6 @@ async function aDesign() {
 				body: JSON.stringify(rest)
 			});
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 }
 
 before(async () => {
@@ -85,30 +82,28 @@ after(async () => {
 });
 
 for (const [width, height] of SIZES) {
-	test(`the fold keeps every unit beside its number at ${width} x ${height}`, async (t) => {
+	test(`the edit area keeps every unit beside its number at ${width} x ${height}`, async (t) => {
 		if (!reachable || !browser) return noServer(t, BASE);
 		const context = await browser.newContext({ viewport: { width, height } });
-		await context.addInitScript(() => localStorage.setItem('openkerf.lagen-compact', 'aan'));
 		const page = await context.newPage();
 		try {
 			await page.goto(`${BASE}/?tab=layers`, { waitUntil: 'domcontentloaded' });
-			await page.waitForSelector('.layer.compact .vals .short', { timeout: 20000 });
+			await page.waitForSelector('[data-layer] [data-col="name"]', { timeout: 20000 });
 			await page.waitForFunction(() => document.fonts?.status === 'loaded', null, {
 				timeout: 20000
 			});
 			await page.waitForTimeout(400);
-			// The one button that opens the fold — the same one the reader presses.
-			await page.locator('.layer.compact .vals .short').first().click();
-			await page.waitForSelector('.layer-edit .vals .val', { timeout: 20000 });
+			// The layer with three passes, so the widest of the three has something to say.
+			await page.locator('[data-layer]', { hasText: 'Outline' }).locator('[data-col="name"]').click();
+			await page.waitForSelector('.layer-editor .values .val', { timeout: 20000 });
 			await page.waitForTimeout(400);
 			const measured = await page.evaluate(() => {
-				const edit = document.querySelector('.layer-edit')!;
-				const fields = [...edit.querySelectorAll('.vals .val')].map((field) => {
+				const edit = document.querySelector('.layer-editor')!;
+				const fields = [...edit.querySelectorAll('.values .val')].map((field) => {
 					const input = field.querySelector('input')!;
 					const number = input.getBoundingClientRect();
-					// The number is right-aligned in the input and the unit stands in the
-					// same well behind it, so the number ends where the input's padding
-					// begins, not at the input's border.
+					// The unit stands in the same well behind the number, so the room for the
+					// number ends where the input's padding begins, not at its border.
 					const numberEnd =
 						number.right -
 						parseFloat(getComputedStyle(input).paddingRight) -
@@ -126,10 +121,10 @@ for (const [width, height] of SIZES) {
 							Math.round(field.firstElementChild!.getBoundingClientRect().height * 10) / 10
 					};
 				});
-				const block = edit.querySelector('.vals')!.getBoundingClientRect();
+				const block = edit.querySelector('.values')!.getBoundingClientRect();
 				return { fields, blockHeight: Math.round(block.height * 10) / 10 };
 			});
-			assert.equal(measured.fields.length, 3, 'expected speed, power and passes in the fold');
+			assert.equal(measured.fields.length, 3, 'expected speed, power and passes in the edit area');
 			for (const field of measured.fields) {
 				assert.ok(
 					field.gapLeft >= -1,

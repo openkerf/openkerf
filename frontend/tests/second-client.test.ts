@@ -49,8 +49,8 @@ test('a second client is said in English, numbers through Intl', () => {
 	const said = api.connectionWarning(
 		device({ state: 'connected', detail: null, held_ms: 0, warning: WARNING }), true);
 	assert.ok(said);
-	assert.equal(said.title, 'Another program seems to be talking to this laser');
-	assert.match(said.body, /^8 of the last 20 status questions were acknowledged/);
+	assert.equal(said.title, 'Another program seems to use this laser');
+	assert.match(said.body, /^8 of the last 20 status questions got no answer/);
 	assert.match(said.ack ?? '', /1,250 ms/);
 });
 
@@ -60,7 +60,7 @@ test('and in Dutch', () => {
 		const said = api.connectionWarning(
 			device({ state: 'connected', detail: null, warning: WARNING }), true);
 		assert.ok(said);
-		assert.match(said.body, /^Van de laatste 20 statusvragen zijn er 8 bevestigd/);
+		assert.match(said.body, /^8 van de laatste 20 statusvragen bleven zonder antwoord/);
 		assert.match(said.ack ?? '', /1\.250 ms/);
 	} finally {
 		bindLanguage(() => 'en');

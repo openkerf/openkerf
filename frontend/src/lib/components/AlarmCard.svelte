@@ -10,7 +10,7 @@
 	 * engine and says beside it what you have to check yourself — we cannot see the
 	 * machine (decision B3).
 	 */
-	import { t } from '$lib/i18n/index.svelte';
+	import { again, t } from '$lib/i18n/index.svelte';
 	import Icon from './Icon.svelte';
 	import type { Watchdog } from '$lib/notifications.svelte';
 
@@ -21,15 +21,16 @@
 	<div class="alarm" role="alert" aria-live="assertive">
 		<span class="sign"><Icon name="warn" size={20} /></span>
 		<div class="words">
-			<strong>{watchdog.alarm.title}</strong>
-			<p>{watchdog.alarm.body}</p>
-			<p>{watchdog.alarm.advice}</p>
+			<strong>{again(watchdog.alarm.title)}</strong>
+			<p>{again(watchdog.alarm.body)}</p>
+			{#if watchdog.alarm.urgent}<p class="urgent">{again(watchdog.alarm.urgent)}</p>{/if}
+			<p>{again(watchdog.alarm.advice)}</p>
 			{#if watchdog.alarm.source}
 				<!-- Verbatim what the engine said. We translate, but we do not hide
 				     where it came from — that is the difference between a report and
 				     an assertion. -->
 				<details class="fold technical"><summary>{t('alarm.details')}</summary>
-					<p class="source mono">{watchdog.alarm.source.trim()}</p>
+					<p class="source mono">{again(watchdog.alarm.source).trim()}</p>
 				</details>
 			{/if}
 		</div>
@@ -122,6 +123,10 @@
 		font-size: var(--text-sm);
 		/* White on red must not fade: this is the text that carries the fact. */
 		color: var(--on-color);
+	}
+	.urgent {
+		font-size: var(--text-md);
+		font-weight: 600;
 	}
 	/*
 	 * No transparency as hierarchy on this surface.

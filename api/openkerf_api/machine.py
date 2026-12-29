@@ -8,9 +8,14 @@ bed, the rotary, nothing while a job burns or a file goes out — so both links 
 same guards, asked before the link is.
 """
 
+import ipaddress
 import json
 
-from .busy import a_job_is_running, refuse_while_a_file_is_being_sent
+from .busy import (
+    a_job_is_running,
+    refuse_before_the_first_status,
+    refuse_while_a_file_is_being_sent,
+)
 from .commands import CommandRunner
 from .edits import DesignError, _finite
 
@@ -70,18 +75,25 @@ from .link import (  # noqa: E402
 # here, and that stopped being defensible the moment `machine.motorsWhileBurning`
 # stood beside it: the same situation, one arm answering in Dutch and the other in
 # English, decided by which button you pressed.
+def _is_ipv4(address: str) -> bool:
+    try:
+        ipaddress.IPv4Address(address)
+    except ValueError:
+        return False
+    return True
+
+
 def _moving_while_burning() -> DesignError:
     return DesignError(
-        "A job is running. Stop it first; moving while burning ruins the job.",
+        "A job is running, and moving the head now would ruin it. Stop the job first.",
         code="machine.movingWhileBurning",
     )
 
 
 def _motors_while_burning() -> DesignError:
     return DesignError(
-        "A job is running. Stop it first: releasing the motors during a burn takes "
-        "the drive out from under a head that is following a path, and the job is "
-        "lost.",
+        "A job is running, and releasing the motors now would ruin it. Stop the job "
+        "first.",
         code="machine.motorsWhileBurning",
     )
 
@@ -157,8 +169,9 @@ class MachineControl:
         command = link.command(names)
         if command is None:
             raise DesignError(
-                f"This device has no command to {verb}. Grbl, for instance, "
-                "opens its connection itself as soon as work goes to it."
+                "This machine has no separate connection to open or close: that "
+                "happens by itself when work goes to it.",
+                code="machine.connectsItself",
             )
         # `EngineLink` runs the console command and, after a connect, waits for a
         # session that confirms asynchronously; the state is then read the way the
@@ -174,11 +187,10 @@ class MachineControl:
         if state.get("state") not in (wanted, "unknown"):
             klacht = _zonder_echo(output, command)
             raise DesignError(
-                f"{verb.capitalize()}ing did not work. The engine reports: {klacht}"
-                if klacht
-                else f"{verb.capitalize()}ing did not work, and the engine does not say why. "
-                "Is the machine on, and is the address in the machine settings right? "
-                "The connection is not confirmed; check the machine before trying again."
+                "The connection to the machine did not change as asked. Is the machine "
+                "on, and is the address in the machine settings right?",
+                code="machine.connectFailed",
+                technical=klacht or None,
             )
         return {"connection": state, "output": output}
 
@@ -202,21 +214,31 @@ class MachineControl:
             return {"connection": state, "output": []}
         if verb == "disconnect":
             raise DesignError(
-                "Disconnecting from the Ruida did not take: the line still reads as "
-                "open. Check the machine before trying again.",
+                "Disconnecting from the Ruida failed: the connection is still open. "
+                "Look at the machine before you try again.",
                 code="machine.ruidaStillOpen",
             )
-        # The link's own sentence: which address stayed silent, or why it was refused.
-        detail = (reading or {}).get("detail") or state.get("detail")
-        if detail:
+        address = str(getattr(device, "address", "") or "").strip()
+        if address and not _is_ipv4(address):
             raise DesignError(
-                f"Connecting to the Ruida did not work: {detail}",
+                f"“{address}” is not an address of a Ruida. Fill in four numbers with dots "
+                "in the machine settings, such as 192.168.1.100.",
+                code="machine.ruidaAddress",
+                values={"address": address},
+            )
+        # The link's own text says how long it waited; that goes with the messages.
+        detail = (reading or {}).get("detail") or state.get("detail")
+        if detail and address:
+            raise DesignError(
+                f"The Ruida at {address} does not answer. Is the machine on, and is the "
+                "address in the machine settings right?",
                 code="machine.ruidaConnectFailed",
-                values={"detail": detail},
+                values={"address": address},
+                technical=detail,
             )
         raise DesignError(
-            "Connecting to the Ruida did not work. Is the machine on, and is the "
-            "address in the machine settings right?",
+            "The connection to the Ruida failed. Is the machine on, and is the address "
+            "in the machine settings right?",
             code="machine.ruidaSilent",
         )
 
@@ -243,6 +265,7 @@ class MachineControl:
         which. The questions are shared; only the wording is not.
         """
         refuse_while_a_file_is_being_sent(self.kernel)
+        refuse_before_the_first_status(self.kernel)
         if a_job_is_running(self.kernel):
             raise burning()
 
@@ -255,8 +278,10 @@ class MachineControl:
         caps = self._link_for_the_machine().motion_capabilities()
         if not caps.get(capability or command):
             raise DesignError(
-                f"This device does not know '{command}'; movement is handled by the "
-                "device service itself."
+                "This machine cannot do this from OpenKerf. Use the buttons on the "
+                "machine itself.",
+                code="machine.cannotDoThis",
+                technical=f"This device does not know '{command}'.",
             )
 
     def home(self, physical: bool = False, force: bool = False) -> dict:
@@ -309,13 +334,25 @@ class MachineControl:
         width = _finite(width_mm, "width_mm")
         height = _finite(height_mm, "height_mm")
         if width <= 0 or height <= 0:
-            raise DesignError("There is nothing to draw a frame around.")
+            raise DesignError(
+                "There is nothing on the bed to show the outline of. Draw or load "
+                "something first.",
+                code="machine.nothingToOutline",
+            )
 
         bed = self._bed_mm()
         if bed and (x < 0 or y < 0 or x + width > bed[0] or y + height > bed[1]):
             raise DesignError(
-                f"The frame ({width:.0f}x{height:.0f} mm from {x:.0f},{y:.0f}) "
-                f"falls outside the bed of {bed[0]:.0f}x{bed[1]:.0f} mm."
+                f"The outline is {width:.0f} × {height:.0f} mm and falls outside the "
+                f"bed of {bed[0]:.0f} × {bed[1]:.0f} mm. The head was not moved. Move "
+                "the work first.",
+                code="machine.outlineOffBed",
+                values={
+                    "width": round(width),
+                    "height": round(height),
+                    "bed_width": round(bed[0]),
+                    "bed_height": round(bed[1]),
+                },
             )
 
         # Back to the first corner, so that you really see the round close.
@@ -352,7 +389,10 @@ class MachineControl:
         dx = _finite(dx_mm, "dx_mm")
         dy = _finite(dy_mm, "dy_mm")
         if dx == 0 and dy == 0:
-            raise DesignError("A jog of zero does nothing.")
+            raise DesignError(
+                "A distance of zero moves nothing. Choose a distance.",
+                code="machine.moveNothing",
+            )
         return {"output": on_the_line(self._link_for_the_machine().move_by, dx, dy)}
 
     def focus(self, distance_mm) -> dict:
@@ -364,9 +404,15 @@ class MachineControl:
         self._idle()
         distance = _finite(distance_mm, "distance_mm")
         if distance == 0:
-            raise DesignError("A movement of zero does nothing.")
+            raise DesignError(
+                "A distance of zero moves nothing. Choose a distance.",
+                code="machine.moveNothing",
+            )
         if abs(distance) > 100:
-            raise DesignError("More than 100 mm at once is not focusing.")
+            raise DesignError(
+                "More than 100 mm at once is too far for the focus. Use smaller steps.",
+                code="machine.focusTooFar",
+            )
         return {"output": on_the_line(self._link_for_the_machine().focus, distance)}
 
     # ------------------------------------------------- bewaarde positions (J6)
@@ -374,7 +420,10 @@ class MachineControl:
     def _device(self):
         device = getattr(self.kernel, "device", None)
         if device is None:
-            raise DesignError("There is no active machine.")
+            raise DesignError(
+                "There is no active machine. Choose one in the machine settings.",
+                code="machine.noneActive",
+            )
         return device
 
     def positions(self) -> list[dict]:
@@ -425,14 +474,18 @@ class MachineControl:
         """
         name = str(name or "").strip()[:MAX_NAAM]
         if not name:
-            raise DesignError("A saved position needs a name.")
+            raise DesignError(
+                "A saved position needs a name.",
+                code="machine.positionNeedsName",
+            )
 
         if x_mm is None or y_mm is None:
             current = self._current_mm()
             if current is None:
                 raise DesignError(
-                    "This machine reports no position, so there is nothing to "
-                    "keep. Fill in the coordinates by hand."
+                    "This machine does not report where its head is, so there is no "
+                    "position to save.",
+                    code="machine.noPositionToSave",
                 )
             x_mm, y_mm = current
         x = _finite(x_mm, "x_mm")
@@ -442,8 +495,9 @@ class MachineControl:
         positions.append({"name": name, "x_mm": round(x, 2), "y_mm": round(y, 2)})
         if len(positions) > MAX_POSITIES:
             raise DesignError(
-                f"More than {MAX_POSITIES} saved positions becomes a list you have "
-                "to search through. Throw one away first."
+                f"There are already {MAX_POSITIES} saved positions. Remove one first.",
+                code="machine.tooManyPositions",
+                values={"max": MAX_POSITIES},
             )
         self._write_positions(positions)
         return {"name": name, "x_mm": round(x, 2), "y_mm": round(y, 2)}
@@ -509,8 +563,9 @@ class MachineControl:
             current = self._current_mm()
             if current is None:
                 raise DesignError(
-                    "This machine reports no position, so no zero point can be "
-                    "set. Fill in the coordinates by hand."
+                    "This machine does not report where its head is, so no zero point "
+                    "can be set here.",
+                    code="machine.noPositionForOrigin",
                 )
             x_mm, y_mm = current
         x = round(_finite(x_mm, "x_mm"), 2)
@@ -519,8 +574,15 @@ class MachineControl:
         bed = self._bed_mm()
         if bed and not (0 <= x <= bed[0] and 0 <= y <= bed[1]):
             raise DesignError(
-                f"That point ({x:.0f},{y:.0f} mm) lies outside the bed of "
-                f"{bed[0]:.0f}x{bed[1]:.0f} mm. The head does not go there."
+                f"The point {x:.0f}, {y:.0f} mm lies outside the bed of {bed[0]:.0f} × "
+                f"{bed[1]:.0f} mm. Choose a zero point on the bed.",
+                code="machine.originOffBed",
+                values={
+                    "x": round(x),
+                    "y": round(y),
+                    "bed_width": round(bed[0]),
+                    "bed_height": round(bed[1]),
+                },
             )
 
         device = self._device()
@@ -600,27 +662,39 @@ class MachineControl:
         """
         driver = self._driver()
         if driver is None:
-            raise DesignError("There is no active machine.")
+            raise DesignError(
+                "There is no active machine. Choose one in the machine settings.",
+                code="machine.noneActive",
+            )
         applied = {}
         for name, value in (("power", power), ("speed", speed)):
             if value is None:
                 continue
             if not self._can(name):
                 raise DesignError(
-                    "This machine cannot adjust speed and power during a job. "
-                    "The driver has no realtime channel for it; "
-                    "stop the job, change the layer and start again."
+                    "The speed and power of this machine cannot be changed during a "
+                    "job. Stop the job, change the layer and start again.",
+                    code="machine.noAdjusting",
                 )
             factor = _finite(value, name)
             if not self.ADJUST_MIN <= factor <= self.ADJUST_MAX:
                 raise DesignError(
-                    f"A factor of {factor:.2f} falls outside what the machine "
-                    f"accepts ({self.ADJUST_MIN:g}–{self.ADJUST_MAX:g})."
+                    f"{factor * 100:.0f}% is not possible during a job. Choose between "
+                    f"{self.ADJUST_MIN * 100:.0f}% and {self.ADJUST_MAX * 100:.0f}%.",
+                    code="machine.adjustRange",
+                    values={
+                        "factor": round(factor * 100),
+                        "min": round(self.ADJUST_MIN * 100),
+                        "max": round(self.ADJUST_MAX * 100),
+                    },
                 )
             getattr(driver, f"set_{name}_scale")(factor)
             applied[name] = factor
         if not applied:
-            raise DesignError("Give a factor for speed or power.")
+            raise DesignError(
+                "Give a factor for speed or power.",
+                code="machine.adjustNothing",
+            )
         return {**self.adjustment(), "applied": applied}
 
     def unlock(self) -> dict:

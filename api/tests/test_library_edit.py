@@ -450,8 +450,7 @@ def test_no_refusal_code_answers_to_two_different_sentences():
     "Material 'x' already exists." (adding) and "There is already a material called 'x'.
     Merge the two instead…" (renaming), and `library.starter.noMachine` carried both
     "nothing to put away" (dismissing) and "nothing to fetch settings for" (staging).
-    Both are split now. The allow-list below is the debt this check found in code that
-    predates the rule; it is a list of names, not an approval, and it must not grow.
+    Both are split now, and so are the six this check found in older code.
     """
     import ast
 
@@ -481,11 +480,8 @@ def test_no_refusal_code_answers_to_two_different_sentences():
                     )
 
     doubled = {code for code, said in wordings.items() if len(said) > 1}
-    older_debt = {
-        "bridges.needsCount", "draw.needsTwo", "focus.notANumber",
-        "focus.powerTooHigh", "nodes.needsNumber", "plate.noSize",
-    }
-    assert doubled == older_debt
+    # The allow-list that stood here is empty: every code has one sentence now.
+    assert doubled == set()
     # And the codes this round introduced are on the right side of it.
     assert "library.material.nameTaken" in wordings
     assert "library.material.exists" in wordings
@@ -973,12 +969,14 @@ def test_removing_a_board_lets_go_of_its_photo_and_its_presets(library):
     ever removed left its picture on disk.
     """
     material = library.add_material("Berkentriplex")
-    board = library.add_test_grid(plan_for(material["id"]), [])
+    square = {"row": 0, "column": 0, "speed_mm_s": 12, "power_percent": 65}
+    board = library.add_test_grid(plan_for(material["id"]), [square])
     library.set_grid_photo(board["id"], ".png", PHOTO)
     photo = Path(library.test_grid(board["id"])["photo_path"])
     preset = library.add_preset(
         material_id=material["id"], operation="snijden", speed_mm_s=12,
-        power_percent=65, source="testraster", origin_id=f"testgrid:{board['id']}",
+        power_percent=65, thickness_mm=3, source="testraster",
+        origin_id=f"testgrid:{board['id']}",
     )
 
     result = library.remove_test_grid(board["id"])
@@ -988,7 +986,8 @@ def test_removing_a_board_lets_go_of_its_photo_and_its_presets(library):
     survivor = library.preset(preset["id"])
     assert survivor["origin_id"] is None
     # The source stays: it *was* measured, and rewriting that is a bigger lie than a
-    # missing photograph.
+    # missing photograph. (Edited since the board is the other case:
+    # `test_layer_repairs.test_an_edited_setting_whose_board_is_removed_…`.)
     assert survivor["source"] == "testraster"
 
 

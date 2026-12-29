@@ -109,6 +109,7 @@ import secrets
 
 from .edits import DesignError, _finite, _positive
 from .generators import qr_squares
+from .refusals import note
 
 #: Which scheme this is, so a second one can exist later without a reader having to
 #: guess. `MK1` is a machine (`machines.UID_PREFIX`), `OK1` is a board.
@@ -235,8 +236,9 @@ def _valid(uid: str) -> str:
     parsed = parse(uid)
     if parsed is None:
         raise DesignError(
-            f"'{uid}' is not a board code.",
+            f"'{uid}' is not the code of a test grid.",
             code="library.grid.codeUnreadable",
+            values={"uid": uid},
         )
     return parsed
 
@@ -278,13 +280,16 @@ def plan(
     size = _positive(size_mm, "size_mm")
     quiet = int(_finite(quiet, "quiet"))
     if not 0 <= quiet <= 8:
-        raise DesignError("The quiet zone has to be between 0 and 8 modules.")
+        raise DesignError(
+            "The quiet zone has to be between 0 and 8 modules.",
+            code="gen.quietZone",
+        )
     if size < MIN_SIZE_MM:
         raise DesignError(
-            f"A board code smaller than {MIN_SIZE_MM:g} mm cannot be read back; "
-            f"{size:g} mm was asked for.",
+            f"A code of {size:g} mm cannot be read back from a photo. Make it at least "
+            f"{MIN_SIZE_MM:g} mm.",
             code="library.grid.codeTooSmall",
-            values={"min_mm": MIN_SIZE_MM, "asked_mm": round(size, 2)},
+            values={"min_mm": MIN_SIZE_MM, "asked_mm": size},
         )
 
     squares, modules = qr_squares(
@@ -295,14 +300,13 @@ def plan(
     warnings = []
     if size < SMALL_SIZE_MM:
         warnings.append(
-            {
-                "code": "boardcode.smallCode",
-                "text": (
-                    f"A {size:g} mm code has {module_mm:.2f} mm modules; photograph the "
-                    "board from close by, or make the code bigger."
-                ),
-                "values": {"size_mm": round(size, 2), "module_mm": round(module_mm, 3)},
-            }
+            note(
+                "boardcode.smallCode",
+                "The dots of this code are only {module_mm} mm. Take the photo from close by, "
+                "or make the code bigger.",
+                module_mm=round(module_mm, 3),
+                size_mm=round(size, 2),
+            )
         )
 
     return {

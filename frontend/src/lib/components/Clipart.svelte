@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { t } from '$lib/i18n/index.svelte';
+	import { again, noAnswer, t } from '$lib/i18n/index.svelte';
+	import { apiError, noteText, type Note } from '$lib/i18n/core.ts';
 	import Dialog from './Dialog.svelte';
 	import NumberField from './NumberField.svelte';
 	import Notice from './Notice.svelte';
@@ -28,7 +29,7 @@
 	// Iconify first: for a laser, icons are the most usable material — closed paths, no
 	// gradients, no text.
 	const SOURCES = [
-		{ id: 'iconify', label: 'Iconify (iconen)' },
+		{ id: 'iconify', label: 'Iconify' },
 		{ id: 'wikimedia', label: 'Wikimedia Commons' },
 		{ id: 'openclipart', label: 'Openclipart' }
 	];
@@ -36,7 +37,7 @@
 	let query = $state('');
 	let chosen = $state<string[]>(['iconify', 'wikimedia', 'openclipart']);
 	let results = $state<Result[]>([]);
-	let unavailable = $state<Record<string, string>>({});
+	let unavailable = $state<Record<string, Note>>({});
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 	let searched = $state(false);
@@ -45,7 +46,7 @@
 	let loadingMore = $state(false);
 	let width = $state('60');
 	let placing = $state<string | null>(null);
-	let notes = $state<string[]>([]);
+	let notes = $state<Note[]>([]);
 
 	async function search(next = false) {
 		if (query.trim().length < 2) return;
@@ -62,7 +63,10 @@
 			});
 			const response = await fetch(`/api/clipart/search?${params}`);
 			if (!response.ok) {
-				error = (await response.json().catch(() => null))?.detail ?? t('error.searchFailed');
+				error = apiError(
+					response,
+					(await response.json().catch(() => null))?.detail ?? (() => t('error.searchFailed'))
+				);
 				return;
 			}
 			const data = await response.json();
@@ -77,7 +81,7 @@
 			page = wanted;
 			searched = true;
 		} catch (e) {
-			error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			error = noAnswer(e);
 		} finally {
 			busy = false;
 			loadingMore = false;
@@ -99,7 +103,10 @@
 				body: JSON.stringify({ url: item.svg_url, width_mm: Number(width) || 60 })
 			});
 			if (!response.ok) {
-				error = (await response.json().catch(() => null))?.detail ?? t('error.insertFailed');
+				error = apiError(
+					response,
+					(await response.json().catch(() => null))?.detail ?? (() => t('error.insertFailed'))
+				);
 				return;
 			}
 			notes = (await response.json()).notes ?? [];
@@ -111,9 +118,6 @@
 		}
 	}
 
-	function label(source: string) {
-		return SOURCES.find((s) => s.id === source)?.label ?? source;
-	}
 </script>
 
 <Dialog title={t('clipart.title')} bind:open size="l">
@@ -123,6 +127,7 @@
 		<input
 			type="search"
 			placeholder={t('clipart.placeholder')}
+			aria-label={t('clipart.title')}
 			bind:value={query}
 			onkeydown={(e) => {
 				if (e.key === 'Enter') search();
@@ -134,8 +139,9 @@
 		<div class="w">
 			<NumberField label={t('clipart.width')} bind:value={width} step={5} min={1} max={2000} />
 		</div>
+		<!-- An ordinary button: what this window is for is choosing a picture, below. -->
 		<button
-			class="btn primary"
+			class="btn"
 			disabled={busy || query.trim().length < 2}
 			title={busy ? t('reason.busy') : t('reason.needsQuery')}
 			onclick={() => search()}
@@ -162,13 +168,13 @@
 	</div>
 
 	{#if error}
-		<div class="said"><Notice tone="danger" live>{error}</Notice></div>
+		<div class="said"><Notice tone="danger" live>{again(error)}</Notice></div>
 	{/if}
 	{#each Object.entries(unavailable) as [source, reason] (source)}
-		<p class="help warn said">{t('clipart.unavailable', { source: label(source), reason })}</p>
+		<p class="help warn said">{t('clipart.unavailable', { reason: noteText(reason) })}</p>
 	{/each}
-	{#each notes as note (note)}
-		<p class="help warn said">{note}</p>
+	{#each notes as note (note.code)}
+		<p class="help warn said">{noteText(note)}</p>
 	{/each}
 
 	<div class="grid">

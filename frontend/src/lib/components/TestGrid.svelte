@@ -1,23 +1,31 @@
 <script lang="ts">
-	import { axisLabel, AXIS_UNIT, machineDisconnected, type Device, type GridAxis } from '$lib/api';
-	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { axisLabel, AXIS_UNIT, type GridAxis } from '$lib/api';
+	import { again as inLanguage, i18n, keep, noAnswer, t } from '$lib/i18n/index.svelte';
 	// Numbers in the reader's own notation, and a refusal in the reader's own language
 	// when the engine sent a code for it.
-	import { apiError, mm, number } from '$lib/i18n/core.ts';
+	import { apiError, mm, noteText, number, withMark, type Note } from '$lib/i18n/core.ts';
+	import { untrack } from 'svelte';
+	import { freeSpot, overlaps, type Box } from '$lib/free-spot';
+	import { gridName } from '$lib/gridrun.svelte';
+	import { windowForms } from '$lib/window-forms.svelte';
+	import { shown } from '$lib/shown.svelte';
 	import { operations, type LibraryStore } from '$lib/library.svelte';
 	import NumberField from './NumberField.svelte';
 	import Notice from './Notice.svelte';
 	import Why from './Why.svelte';
+	import type { Foot } from './TestGridWindow.svelte';
 
 	let {
-		device = null,
 		materialId = null,
 		thicknessMm = null,
 		library,
 		canEdit = false,
-		onGenerated
+		others = [],
+		room = null,
+		boxOf,
+		onGenerated,
+		onCheck
 	}: {
-		device?: Device | null;
 		/** Pre-chosen material: from the sheet you are working on, or from the card
 		 *  you came from. */
 		materialId?: number | null;
@@ -26,13 +34,26 @@
 		thicknessMm?: number | null;
 		library: LibraryStore;
 		canEdit?: boolean;
+		/** What lies on the bed already, in mm: a grid does not go on top of it. */
+		others?: Box[];
+		/** The sheet, as far as the bed reaches. */
+		room?: { width: number; height: number } | null;
+		/** Where a drawn grid lies, in mm, everything that burns with it included. */
+		boxOf?: (gridId: number) => Box | null;
 		onGenerated?: (gridId: number) => void;
+		/**
+		 * On to the check on the Burn tab. This window used to start the job itself, past
+		 * the lid, the extraction and the warnings; there is one way to start a job now.
+		 */
+		onCheck?: (gridId: number, name: string) => void;
 	} = $props();
 
-	// Coming in from a material, that material is already filled in.
+	// Coming in from a material, that material is already filled in. Once: what was chosen
+	// here since then stays, also when the window has been closed in between.
 	$effect(() => {
-		if (materialId === null) return;
-		form.material_id = materialId;
+		if (materialId === null || windowForms.gridFrom.material === materialId) return;
+		windowForms.gridFrom.material = materialId;
+		untrack(() => (form.material_id = materialId));
 	});
 	// A sheet can carry a material id that no longer exists, for instance because the
 	// material has been removed from the library. Without this fallback there is an
@@ -46,8 +67,9 @@
 	// And the sheet's thickness with it: the grid is about the board that is in the
 	// machine, so those two fields do not have to be filled in again.
 	$effect(() => {
-		if (thicknessMm === null) return;
-		form.thickness_mm = String(thicknessMm);
+		if (thicknessMm === null || windowForms.gridFrom.thickness === thicknessMm) return;
+		windowForms.gridFrom.thickness = thicknessMm;
+		untrack(() => (form.thickness_mm = String(thicknessMm)));
 	});
 
 	type Cell = {
@@ -107,9 +129,9 @@
 	 * go wrong — a user who has to look for the reason reads it after the board is drawn.
 	 */
 	let previewErrorCode = $state<string | null>(null);
-	let done = $state<{ id: number; cellen: number } | null>(null);
+	let done = $state<{ id: number; name: string; cellen: number } | null>(null);
 	/** One thing the engine says about the board that is nobody's refusal. */
-	type Warning = { code: string; text: string };
+	type Warning = Note;
 	// The measures in the plan are numbers, row_axis/column_axis are words.
 	type Plan = Record<string, number> & {
 		row_axis?: As;
@@ -140,55 +162,8 @@
 		engine?: { raster?: boolean };
 	} | null>(null);
 
-	let form = $state({
-		material_id: null as number | null,
-		caption: '',
-		thickness_mm: '3',
-		operation: 'snijden',
-		row_axis: 'speed' as As,
-		column_axis: 'power' as As,
-		speed_min: '5',
-		speed_max: '25',
-		speed_steps: '4',
-		power_min: '40',
-		power_max: '80',
-		power_steps: '4',
-		interval_min: '0.05',
-		interval_max: '0.3',
-		interval_steps: '4',
-		// The values of the quantity that is not on an axis.
-		speed_mm_s: '15',
-		power_percent: '60',
-		interval_mm: '0.1',
-		cell_mm: '8',
-		gap_mm: '2',
-		// The same for the whole board. The case: a material that almost cuts through
-		// at 5 mm/s and that you want to try at 8 mm/s in two passes.
-		passes: '1',
-		// 20 and not 10: the row labels are engraved to the left of the grid and at
-		// three-digit speeds are a good 17 mm wide. From 10 on, the board therefore
-		// started off the bed, and then the wizard opens with a warning about its own
-		// default values.
-		origin_x_mm: '20',
-		origin_y_mm: '20',
-		// Gap T9: from the corner or from the centre. You put a test board on an
-		// offcut, and then you know where the *centre* of that piece is.
-		anchor: 'corner' as 'corner' | 'center',
-		// Gap T10: LightBurn has Enable Text and Enable Border. Text is on — the board
-		// is a piece of evidence — and the border is there for anybody who wants to
-		// align the photo more easily.
-		text: true,
-		border: false,
-		// The board's own name burned on the plank, and the tile cut loose from the sheet.
-		// Both off, the same way the library's columns default (`code_enabled INTEGER NOT
-		// NULL DEFAULT 0`, library.py:183) — a board that has always been a rectangle of
-		// squares must not start costing burn time because the form learned two new tricks.
-		code: false,
-		code_size_mm: '18',
-		cutout: false,
-		label_speed_mm_s: '80',
-		label_power_percent: '30'
-	});
+	windowForms.openGrid();
+	const form = $derived(windowForms.grid);
 
 	/**
 	 * The name of the board being previewed, sent back with every next preview.
@@ -280,7 +255,9 @@
 			uid: boardUid,
 			cutout_enabled: form.cutout,
 			label_speed_mm_s: Number(form.label_speed_mm_s),
-			label_power_percent: Number(form.label_power_percent)
+			label_power_percent: Number(form.label_power_percent),
+			// The words burned on the wood are for the reader of this screen.
+			language: i18n.language
 		};
 		for (const as of AS_ORDE) {
 			if (assen.includes(as)) {
@@ -325,7 +302,7 @@
 					response,
 					typeof data?.detail === 'string'
 						? data.detail
-						: t('grid.error.refused', { status: response.status })
+						: () => t('grid.error.refused', { status: response.status })
 				);
 				if (quiet) {
 					previewError = notice;
@@ -335,7 +312,7 @@
 			}
 			return data;
 		} catch (e) {
-			const notice = t('error.network', { message: e instanceof Error ? e.message : e });
+			const notice = noAnswer(e);
 			if (quiet) previewError = notice;
 			else error = notice;
 			return null;
@@ -355,13 +332,12 @@
 		const thickness = form.thickness_mm === '' ? null : Number(form.thickness_mm);
 		const range = await library.suggest(form.material_id, form.operation, thickness);
 		if (!range) return;
-		form = {
-			...form,
+		Object.assign(form, {
 			speed_min: String(range.speed_min),
 			speed_max: String(range.speed_max),
 			power_min: String(range.power_min),
 			power_max: String(range.power_max)
-		};
+		});
 		suggestedFrom = range.based_on;
 	}
 
@@ -389,16 +365,25 @@
 			// switches above them: they change the size of the board, where the bed check
 			// lands and what the burn costs. A field missing here is a preview that lies.
 			form.code, form.code_size_mm, form.cutout,
-			form.label_speed_mm_s, form.label_power_percent
+			form.label_speed_mm_s, form.label_power_percent,
+			i18n.language
 		];
 		if (timer) clearTimeout(timer);
+		// The field says what is wrong with it; the server would say it is no number.
+		if (Object.values(form).includes('NaN')) {
+			previewError = keep(() => t('field.first'));
+			previewErrorCode = null;
+			return;
+		}
 		timer = setTimeout(async () => {
+			const at = { x: form.origin_x_mm, y: form.origin_y_mm, anchor: form.anchor };
 			const verse = await send('/api/library/testgrids/preview', false, true);
 			// Only replace it when a valid board came out. Leaving the last valid image
 			// up is calmer than dropping a hole — and it is more honest too: *that* is
 			// still what you would burn if you stopped typing now.
 			if (verse) {
 				preview = verse;
+				previewAt = at;
 				// The name the board keeps for as long as this form is about this board.
 				if (typeof verse.plan?.uid === 'string') boardUid = verse.plan.uid;
 			}
@@ -506,11 +491,11 @@
 	}
 	let brandtijd = $derived(duur(preview?.plan.seconds));
 
-	/** "0.05 mm", "60%", "12 mm/s" — the axis value as it ends up on the wood. */
+	/** "0.05 mm", "60%", "12 mm/s", with the reader's decimal mark. */
 	function show(as: As, value: number | null | undefined) {
 		if (value === null || value === undefined) return '';
 		const eenheid = AXIS_UNIT[as];
-		return eenheid === '%' ? `${value}%` : `${value} ${eenheid}`;
+		return eenheid === '%' ? `${number(value)}%` : `${number(value)} ${eenheid}`;
 	}
 
 	// The preview is drawn in real pixels rather than in millimetres: an SVG with a
@@ -538,7 +523,46 @@
 			(library.materials.length > 0 &&
 				!library.materials.some((m) => m.id === form.material_id))
 	);
-	let step = $derived(done ? 2 : 1);
+
+	/** Where this is in the four steps; the window shows them. */
+	export function step(): number {
+		return done ? 2 : 1;
+	}
+
+	/** The buttons at the foot of the window. */
+	export function foot(): Foot {
+		if (!canEdit) return {};
+		if (done) {
+			const { id, name } = done;
+			return {
+				side: { label: t('grid.another'), run: again },
+				main: { label: t('grid.toCheck'), run: () => onCheck?.(id, name) }
+			};
+		}
+		return {
+			side: { label: t('grid.suggestRange'), off: busy ? t('reason.busy') : undefined, run: suggest },
+			main: {
+				label: drawLabel,
+				off: busy
+					? t('reason.busy')
+					: (inLanguage(previewError) ?? (preview ? undefined : t('reason.noneYet'))),
+				run: generate
+			}
+		};
+	}
+	// E4: without a material the button says so in its own words, under the warning that
+	// closes the gap. With one it says what it costs: how many squares, and how big.
+	let drawLabel = $derived.by(() => {
+		if (busy) return t('common.busy');
+		if (previewError || !preview) return t('grid.draw');
+		if (noMaterial) return t('grid.drawAnyway');
+		return t('grid.drawWith', {
+			cells: preview.cells.length,
+			size: `${number(preview.plan.outer_width_mm ?? preview.plan.width_mm)} × ${number(
+				preview.plan.outer_height_mm ?? preview.plan.height_mm
+			)} mm`
+		});
+	});
 
 	// ------------------------------------------ the code and the cut-out
 	//
@@ -566,13 +590,13 @@
 		'library.grid.cutoutNoSetting'
 	];
 	let codeRefusal = $derived(
-		previewErrorCode && CODE_REFUSALS.includes(previewErrorCode) ? previewError : null
+		previewErrorCode && CODE_REFUSALS.includes(previewErrorCode) ? inLanguage(previewError) : null
 	);
 	let cutoutRefusal = $derived(
-		previewErrorCode && CUTOUT_REFUSALS.includes(previewErrorCode) ? previewError : null
+		previewErrorCode && CUTOUT_REFUSALS.includes(previewErrorCode) ? inLanguage(previewError) : null
 	);
 	/** What is left for the notice above the picture: everything that is nobody's switch. */
-	let looseRefusal = $derived(codeRefusal || cutoutRefusal ? null : previewError);
+	let looseRefusal = $derived(codeRefusal || cutoutRefusal ? null : inLanguage(previewError));
 
 	/** What the engine says about this board that is nobody's refusal — a code only just
 	 *  big enough to read, for instance. Its own sentence, because it names the numbers. */
@@ -610,36 +634,73 @@
 	});
 
 	/**
-	 * Where the previous board came to lie.
+	 * A place of its own.
 	 *
-	 * Needed because by default a second grid lands in exactly the same place: Start X
-	 * and Start Y are still what they were. Measured: two boards, both at 20, 20 mm,
-	 * exactly on top of each other — invisible on the canvas and a double burn in the
-	 * machine.
+	 * The grid used to land on 20, 20 mm whatever was there: over a drawing, or exactly on
+	 * the board before it, invisible on the bed and a double burn in the machine. As long as
+	 * nobody typed a place it goes to a free spot by itself; a typed place is left alone and
+	 * then the form says what it lies on.
 	 */
-	let vorigBord = $state<{
-		id: number;
-		x: number;
-		y: number;
-		width: number;
-		height: number;
-	} | null>(null);
+	let previewAt = $state<{ x: string; y: string; anchor: string } | null>(null);
+	/** What burns and is cut, as the picture on the right has it. */
+	const tile = $derived.by((): Box | null => {
+		const plan = preview?.plan;
+		// Not while the picture is about another place than the form.
+		if (
+			!plan ||
+			previewAt?.x !== form.origin_x_mm ||
+			previewAt?.y !== form.origin_y_mm ||
+			previewAt?.anchor !== form.anchor
+		)
+			return null;
+		return {
+			x: plan.cut_x_mm ?? plan.outer_x_mm ?? plan.origin_x_mm,
+			y: plan.cut_y_mm ?? plan.outer_y_mm ?? plan.origin_y_mm,
+			width: plan.cut_width_mm ?? plan.outer_width_mm ?? plan.width_mm,
+			height: plan.cut_height_mm ?? plan.outer_height_mm ?? plan.height_mm
+		};
+	});
+	const over = $derived(Boolean(tile && !done && others.some((one) => overlaps(tile, one))));
+	const spot = $derived(over && tile && room ? freeSpot(tile, others, room) : null);
+	const byHand = $derived(
+		form.origin_x_mm !== windowForms.gridPlace.x || form.origin_y_mm !== windowForms.gridPlace.y
+	);
+	let moved = $state(false);
+
+	/** From the place in the form, which is a corner or the centre, over the same distance. */
+	function toSpot() {
+		if (!spot || !tile) return;
+		const by = (now: string, distance: number) =>
+			String(Math.round((Number(now) + distance) * 10) / 10);
+		// Both first: `spot` and `tile` are gone as soon as one of the fields has changed.
+		const to = {
+			x: by(form.origin_x_mm, spot.x - tile.x),
+			y: by(form.origin_y_mm, spot.y - tile.y)
+		};
+		windowForms.gridPlace = to;
+		form.origin_x_mm = to.x;
+		form.origin_y_mm = to.y;
+		moved = true;
+	}
+	$effect(() => {
+		if (spot && !byHand) untrack(toSpot);
+	});
+
+	/** The bed with this board on it: what *Show outline* below is about. */
+	let boardWork = $state<string | null>(null);
 
 	async function generate() {
 		done = null;
 		const grid = await send('/api/library/testgrids', true);
 		if (grid) {
-			done = { id: grid.id, cellen: grid.cells?.length ?? 0 };
-			const plan = preview?.plan;
-			vorigBord = plan
-				? {
-						id: grid.id,
-						x: plan.outer_x_mm ?? plan.origin_x_mm,
-						y: plan.outer_y_mm ?? plan.origin_y_mm,
-						width: plan.outer_width_mm ?? plan.width_mm,
-						height: plan.outer_height_mm ?? plan.height_mm
-					}
-				: null;
+			const response = await fetch('/api/job/layers').catch(() => null);
+			boardWork = response?.ok ? (await response.json()).work : null;
+			done = {
+				id: grid.id,
+				name: gridName(grid.id, grid.uid),
+				cellen: grid.cells?.length ?? 0
+			};
+			windowForms.gridUsed = true;
 			onGenerated?.(grid.id);
 		}
 	}
@@ -650,36 +711,19 @@
 	 * This was one button with `generate()`: "Draw another grid" *drew* straight
 	 * away, without giving you the chance to change anything — and left the previous
 	 * board's message up ("The job is in the queue") under the new one's number. Now
-	 * the button does what it says: it puts you back at the settings, with the place
-	 * of the previous board on screen so you lay the new one beside it instead of on
-	 * top of it.
+	 * the button does what it says: it puts you back at the settings, and the next board
+	 * finds a place beside this one.
 	 */
 	function again() {
 		done = null;
+		windowForms.gridUsed = false;
 		// A next board is a next plank, so it gets a name of its own; holding on to this one
 		// would burn the same code twice and send two photographs to one row.
 		boardUid = null;
 		naarMachine = null;
 		machineError = null;
-		machineLet = null;
 		error = null;
 	}
-
-	/** Would the new board land on top of the previous one? */
-	let botsing = $derived.by(() => {
-		if (!vorigBord || done || !preview) return false;
-		const plan = preview.plan;
-		const x = plan.outer_x_mm ?? plan.origin_x_mm;
-		const y = plan.outer_y_mm ?? plan.origin_y_mm;
-		const b = plan.outer_width_mm ?? plan.width_mm;
-		const h = plan.outer_height_mm ?? plan.height_mm;
-		return (
-			x < vorigBord.x + vorigBord.width &&
-			vorigBord.x < x + b &&
-			y < vorigBord.y + vorigBord.height &&
-			vorigBord.y < y + h
-		);
-	});
 
 	// ------------------------------------------------- vorige keer (gat T3)
 	//
@@ -688,7 +732,6 @@
 	// is needed for it.
 
 	let overgenomen = $state<{ dateOf: string; grid: number } | null>(null);
-	let loadedFor = $state<number | null | undefined>(undefined);
 
 	const TO_CARRY_OVER = [
 		'operation', 'row_axis', 'column_axis',
@@ -735,13 +778,15 @@
 		const y = vorige.anchor_y_mm ?? vorige.origin_y_mm;
 		if (x != null) form.origin_x_mm = String(x);
 		if (y != null) form.origin_y_mm = String(y);
+		// Where the last one lay is not a place somebody typed for this one.
+		windowForms.gridPlace = { x: form.origin_x_mm, y: form.origin_y_mm };
 		if (vorige.thickness_mm != null) form.thickness_mm = String(vorige.thickness_mm);
 	}
 
 	$effect(() => {
 		const id = form.material_id;
-		if (id === loadedFor) return;
-		loadedFor = id;
+		if (id === windowForms.gridLoadedFor) return;
+		windowForms.gridLoadedFor = id;
 		overgenomen = null;
 		if (id === null) return;
 		(async () => {
@@ -823,6 +868,8 @@
 			// board and not to the recipe.
 			const settings = { ...body(false) };
 			delete (settings as Record<string, unknown>).material_id;
+			// Nor does the language: that is the screen's, on the day it is burned.
+			delete (settings as Record<string, unknown>).language;
 			const response = await fetch('/api/library/testgrids/recipes', {
 				method: 'POST',
 				headers,
@@ -835,9 +882,10 @@
 			const data = await response.json().catch(() => null);
 			if (!response.ok) {
 				recipeError =
-					typeof data?.detail === 'string'
-						? data.detail
-						: t('grid.recipe.saveFailed', { status: response.status });
+					apiError(
+						response,
+						data?.detail ?? (() => t('grid.recipe.saveFailed', { status: response.status }))
+					);
 				return;
 			}
 			await fetchRecipes();
@@ -862,7 +910,7 @@
 				headers
 			});
 			if (!response.ok) {
-				recipeError = t('grid.recipe.deleteFailed', { status: response.status });
+				recipeError = keep(() => t('grid.recipe.deleteFailed', { status: response.status }));
 				return;
 			}
 			pickedRecipe = null;
@@ -875,87 +923,64 @@
 
 	/** "11 Aug" — the date of the grid the setting comes from. */
 	function kortedatum(ruw: string) {
-		const d = new Date(String(ruw).replace(' ', 'T'));
-		if (Number.isNaN(d.getTime())) return ruw;
+		const d = i18n.date(ruw);
+		if (!d) return ruw;
 		return new Intl.DateTimeFormat(i18n.locale, { day: 'numeric', month: 'short' }).format(d);
 	}
 
 	// ------------------------------------------------ to the machine (gap T1)
 	//
-	// The wizard used to end on the canvas: the grid was there, and nothing pointed
-	// you at Show frame or Start job. Those two are in the success message itself
-	// now. They call the same APIs as the control panel.
+	// The wizard used to end on the canvas: the grid was there, and nothing pointed you at
+	// what comes next. Tracing the outline is here, because it burns nothing; burning goes
+	// over the check on the Burn tab (`onCheck`), with the same objections as any job.
 
 	let naarMachine = $state<string | null>(null);
 	let machineError = $state<string | null>(null);
-	let machineLet = $state<string | null>(null);
 
-	/**
-	 * The hard check the control panel does before starting.
-	 *
-	 * That panel opens a preflight and only starts after a confirmation; this button
-	 * starts directly, and then the most important check must not fall away. Outside
-	 * the bed is a block — the head cannot get there, so the machine skips the
-	 * movement or runs into its end stop. Outside the sheet is a warning: the head
-	 * can get there, there is simply no material. Exactly the distinction
-	 * `bounds_report` makes.
-	 */
-	async function tegenhouder(): Promise<string | null> {
-		machineLet = null;
-		try {
-			const response = await fetch('/api/job/estimate');
-			if (!response.ok) return null; // No verdict is not a block.
-			const bounds = (await response.json())?.bounds;
-			if (!bounds) return null;
-			if (bounds.outside_bed > 0) {
-				return t('grid.block.outsideBed', { n: bounds.outside_bed });
-			}
-			if (bounds.outside_sheet > 0) {
-				machineLet = t('grid.watch.outsideSheet', { n: bounds.outside_sheet });
-			}
-			return null;
-		} catch {
-			return null;
-		}
-	}
+	/** The outline of the grid and not of everything on the bed, which may be more. */
+	const drawnBox = $derived(done ? (boxOf?.(done.id) ?? null) : null);
 
 	async function machineActie(pad: string, busy: string, ready: string) {
+		const box = drawnBox;
+		if (!box) return;
 		naarMachine = busy;
 		machineError = null;
 		try {
-			// Only before burning. Running a frame is precisely the way to see that
-			// something falls off the bed; blocking that would block the very check you
-			// wanted to make.
-			if (pad.includes('/job/start')) {
-				const bezwaar = await tegenhouder();
-				if (bezwaar) {
-					machineError = bezwaar;
-					return;
-				}
+			// With measures of our own the zero point is ours to add: the work burns from there.
+			const zero = await fetch('/api/machine/origin');
+			if (!zero.ok) {
+				machineError = apiError(zero, () => t('error.engineRefused', { status: zero.status }));
+				return;
 			}
+			const from = (await zero.json()).origin ?? { x_mm: 0, y_mm: 0 };
 			const headers: Record<string, string> = { 'Content-Type': 'application/json' };
 			const token =
 				typeof localStorage === 'undefined' ? '' : (localStorage.getItem('openkerf.token') ?? '');
 			if (token) headers.Authorization = `Bearer ${token}`;
-			if (pad === '/api/job/start' && machineDisconnected(device)) {
-				machineError = t('job.notResponding');
-				return;
-			}
-			const response = await fetch(pad, { method: 'POST', headers, body: '{}' });
+			const response = await fetch(pad, {
+				method: 'POST',
+				headers,
+				body: JSON.stringify({
+					work: boardWork ?? shown.meant,
+					x_mm: box.x + Number(from.x_mm ?? 0),
+					y_mm: box.y + Number(from.y_mm ?? 0),
+					width_mm: box.width,
+					height_mm: box.height
+				})
+			});
 			if (!response.ok) {
+				// The sentence says to look first; the next press is about what stands there.
+				if (shown.refused(response)) boardWork = null;
 				const data = await response.json().catch(() => null);
-				const notice = data?.detail;
-				machineError =
-					typeof notice === 'string'
-						? notice
-						: Array.isArray(notice?.output)
-							? notice.output.join(' ')
-							: `De machine weigerde dit (${response.status}).`;
+				machineError = apiError(
+					response,
+					data?.detail ?? (() => t('error.engineRefused', { status: response.status }))
+				);
 				return;
 			}
 			naarMachine = ready;
 		} catch (e) {
-			machineError = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			machineError = noAnswer(e);
 		} finally {
 			if (naarMachine === busy) naarMachine = null;
 		}
@@ -972,7 +997,7 @@
 		materialError = null;
 		const made = await library.addMaterial(name);
 		if (!made) {
-			materialError = library.error ?? t('error.materialFailed');
+			materialError = library.error ?? keep(() => t('error.materialFailed'));
 			return;
 		}
 		newMaterial = '';
@@ -981,17 +1006,40 @@
 </script>
 
 <div class="wizard">
-	<!-- The wizard is the didactic core of the app: it says where you are and what
-	     is still to come, even though step 3 only happens beside the machine. -->
-	<ol class="steps" aria-label={t('grid.steps')}>
-		<li class:now={step === 1}><span class="nr">1</span>{t('grid.step.setUp')}</li>
-		<li class:now={step === 2}><span class="nr">2</span>{t('grid.step.burn')}</li>
-		<li><span class="nr">3</span>{t('grid.step.photograph')}</li>
-		<li><span class="nr">4</span>{t('grid.step.bestCell')}</li>
-	</ol>
-
 	{#if !canEdit}
 		<p class="help">{t('grid.needsToken')}</p>
+	{:else if done}
+		<!-- Drawn. The form has done its work, so what stands here is what to do next. -->
+		<section class="next">
+			<h3 class="title">{t('grid.done.title', { name: done.name })}</h3>
+			<p class="flat" role="status">{t('grid.done.body', { cells: done.cellen })}</p>
+			<ol>
+				<li>{t('grid.next.material')}</li>
+				<li>
+					{t('grid.next.outline')}
+					<div class="outline">
+						<button
+							class="btn"
+							disabled={naarMachine === 'frame' || !drawnBox}
+							title={naarMachine === 'frame'
+								? t('reason.busy')
+								: drawnBox
+									? undefined
+									: t('reason.notLoaded')}
+							onclick={() => machineActie('/api/machine/frame', 'frame', 'frame-ready')}
+						>
+							{naarMachine === 'frame' ? t('grid.frameRunning') : t('job.frame')}
+						</button>
+						{#if naarMachine === 'frame-ready'}
+							<span class="help" role="status">{t('grid.frameDone')}</span>
+						{/if}
+					</div>
+					{#if machineError}<Notice tone="danger" live>{inLanguage(machineError)}</Notice>{/if}
+				</li>
+				<li>{t('grid.next.check')}</li>
+				<li>{t('grid.next.photo')}</li>
+			</ol>
+		</section>
 	{:else}
 		<p class="lead">{t('ux.grid.purpose')}</p>
 
@@ -1061,7 +1109,7 @@
 						: t('grid.recipe.hint.material')}
 				</p>
 			{/if}
-			{#if recipeError}<div class="failure"><Notice tone="danger" live>{recipeError}</Notice></div>{/if}
+			{#if recipeError}<div class="failure"><Notice tone="danger" live>{inLanguage(recipeError)}</Notice></div>{/if}
 		</div>
 
 		</details>
@@ -1116,7 +1164,7 @@
 								onclick={makeMaterial}>{t('grid.newMaterial.create')}</button
 							>
 						</div>
-						{#if materialError}<p class="help failure">{materialError}</p>{/if}
+						{#if materialError}<p class="help failure">{inLanguage(materialError)}</p>{/if}
 						</details>
 					</Notice>
 				{/if}
@@ -1166,6 +1214,7 @@
 						<div class="paar">
 							<NumberField
 								label={t('grid.from')}
+								ariaLabel={t('grid.fromAria', { axis: axisLabel(as) })}
 								step={INVOER[as].step}
 								min={0}
 								max={INVOER[as].max ?? null}
@@ -1173,6 +1222,7 @@
 							/>
 							<NumberField
 								label={t('grid.to')}
+								ariaLabel={t('grid.toAria', { axis: axisLabel(as) })}
 								step={INVOER[as].step}
 								min={0}
 								max={INVOER[as].max ?? null}
@@ -1182,8 +1232,10 @@
 						<div class="paar">
 							<NumberField
 								label={t('grid.stepsLabel')}
+								ariaLabel={t('grid.stepsAria', { axis: axisLabel(as) })}
 								unit={as === assen[0] ? t('grid.stepsUnit.rows') : t('grid.stepsUnit.columns')}
 								step={1}
+								whole
 								min={2}
 								bind:value={form[`${as}_steps`]}
 							/>
@@ -1215,6 +1267,7 @@
 						label={t('library.passes')}
 						unit={t('grid.passes.unit')}
 						step={1}
+						whole
 						min={1}
 						bind:value={form.passes}
 					/>
@@ -1360,10 +1413,7 @@
 									</p>
 								{/if}
 								{#each boardWarnings as warning (warning.code)}
-									<!-- The engine's own sentence: it carries the numbers this side
-									     cannot know, and it reaches curl and the logs in the same
-									     words. -->
-									<Notice tone="warn" live>{warning.text}</Notice>
+									<Notice tone="warn" live>{noteText(warning)}</Notice>
 								{/each}
 							{/if}
 						</div>
@@ -1475,16 +1525,17 @@
 						     where it can be acted on. What still belongs here is that the picture
 						     below is one board behind. -->
 						<div class="unfinished"><Notice tone="warn" live>{t('grid.preview.lastValid')}</Notice></div>
-					{:else if botsing}
-						<!-- The previous board is still there, and Start X/Y is still in the same
-						     place. Two boards over each other you do not see on the canvas and do
-						     see in the machine. -->
+					{:else if over && (byHand || !spot)}
 						<div class="unfinished"><Notice tone="warn" live>
-							{t('grid.preview.overlap', {
-								id: vorigBord?.id,
-								anchor: t(form.anchor === 'center' ? 'grid.anchor.centreWord' : 'grid.anchor.startWord')
-							})}
+							<span>{t('grid.over')}</span>
+							{#if spot}
+								<button class="btn mini" onclick={toSpot}>{t('grid.over.move')}</button>
+							{:else}
+								<span>{t('grid.over.full')}</span>
+							{/if}
 						</Notice></div>
+					{:else if moved && !byHand && others.length}
+						<p class="help kosten">{t('grid.over.moved')}</p>
 					{/if}
 					<div class="figures">
 						<span class="mono">{t('grid.cells', { n: preview.cells.length })}</span>
@@ -1580,8 +1631,8 @@
 								<span class="as mono"
 									>{labelbaar(columnValues, i)
 										? form.column_axis === 'power'
-											? `${v}%`
-											: v
+											? `${withMark(String(v))}%`
+											: withMark(String(v))
 										: ''}</span
 								>
 							{/each}
@@ -1591,8 +1642,8 @@
 								<span class="as mono"
 									>{labelbaar(rowValues, i)
 										? form.row_axis === 'power'
-											? `${v}%`
-											: v
+											? `${withMark(String(v))}%`
+											: withMark(String(v))
 										: ''}</span
 								>
 							{/each}
@@ -1690,133 +1741,13 @@
 			</p>
 		{/if}
 
-		{#if error}<Notice tone="danger" live>{error}</Notice>{/if}
+		{#if error}<Notice tone="danger" live>{inLanguage(error)}</Notice>{/if}
 
-		{#if done}
-			<!-- Gap T1: this is where the wizard used to stop, leaving you with a drawn
-			     grid on the canvas and no hint how to burn it. Frame first, then start —
-			     the same order as in the control panel, and the same APIs. -->
-			<Notice tone="ok" live>
-				<p class="done-title">{t('grid.done.title', { id: done.id })}</p>
-				<p class="flat">{t('grid.done.body', { cells: done.cellen })}</p>
-				<div class="branden">
-					<button
-						class="btn"
-						disabled={naarMachine === 'frame'}
-						title={naarMachine === 'frame' ? t('reason.busy') : undefined}
-						onclick={() => machineActie('/api/machine/frame', 'frame', 'frame-ready')}
-					>
-						{naarMachine === 'frame' ? t('grid.frameRunning') : t('job.frame')}
-					</button>
-					<button
-						class="btn primary"
-						disabled={naarMachine === 'start' || machineDisconnected(device)}
-						title={machineDisconnected(device) ? t('job.notResponding') : naarMachine === 'start' ? t('reason.busy') : undefined}
-						onclick={() => machineActie('/api/job/start', 'start', 'start-ready')}
-					>
-						{naarMachine === 'start' ? t('grid.starting') : t('job.startJob')}
-					</button>
-				</div>
-				{#if naarMachine === 'frame-ready'}
-					<p class="help">{t('grid.frameDone')}</p>
-				{:else if naarMachine === 'start-ready'}
-					<p class="help">{t('grid.startDone')}</p>
-				{/if}
-				{#if machineLet}<p class="help warn">{t('grid.watchOut', { what: machineLet })}</p>{/if}
-				{#if machineError}<p class="help failure" role="alert">{machineError}</p>{/if}
-			</Notice>
-		{/if}
-
-		<div class="actions ask-actions">
-			<button class="btn ghost" disabled={busy} title={busy ? t('reason.busy') : undefined} onclick={suggest}>{t('grid.suggestRange')}</button>
-			<!-- Form rule v4: the primary button is on the right, the helper on the left.
-			     They used to sit next to each other on the left, and then the button that
-			     goes into the wood is as prominent as the one that suggests a number. -->
-			<span class="stretch"></span>
-			<!-- E4: without a material the button says so in its own words ("Draw it
-			     anyway, without a material"), under the warning that closes the gap. It
-			     stays the primary: it is the one step this row exists for, and a row of
-			     two equal grey buttons left the step without a clear way forward. -->
-			<!-- Once a grid is there, starting is the next step and not yet another grid.
-			     Two equally bright buttons side by side make you choose between two things
-			     of which only one is at issue. The button on a burned board does not draw,
-			     it puts you back at the settings: a second board would otherwise fall on
-			     the first. -->
-			{#if done}
-				<!-- The step's primary is Start in the notice above; this is the way back. -->
-				<button class="btn ghost" onclick={again}>{t('grid.another')}</button>
-			{:else}
-				<button
-					class="btn primary"
-					disabled={busy || !preview || previewError !== null}
-				title={busy ? t('reason.busy') : (previewError ?? t('reason.noneYet'))}
-					onclick={generate}
-				>
-					{#if busy}
-						{t('common.busy')}
-					{:else if previewError}
-						{t('grid.draw')}
-					{:else if noMaterial}
-						{t('grid.drawAnyway')}
-					{:else if preview}
-						{t('grid.drawWith', {
-							cells: preview.cells.length,
-							size: `${number(preview.plan.outer_width_mm ?? preview.plan.width_mm)} × ${number(
-								preview.plan.outer_height_mm ?? preview.plan.height_mm
-							)} mm`
-						})}
-					{:else}
-						{t('grid.draw')}
-					{/if}
-				</button>
-			{/if}
-		</div>
 	{/if}
 </div>
 
 <style>
 	.wizard { display: grid; gap: var(--space-3); }
-
-	.steps {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	.steps li {
-		display: flex;
-		align-items: center;
-		gap: var(--space-1h);
-		font-size: var(--text-xs);
-		color: var(--text-2);
-	}
-	.steps li + li::before {
-		content: '';
-		width: 12px;
-		height: 1px;
-		background: var(--line);
-		margin-right: var(--space-1h);
-	}
-	.steps .nr {
-		display: grid;
-		place-items: center;
-		width: 18px;
-		height: 18px;
-		border-radius: var(--radius-dot);
-		border: 1px solid var(--line);
-		font-family: var(--font-mono);
-		font-size: var(--text-xs);
-	}
-	/* Where you are is a state, not an action: ink, so the step's one teal thing is
-	   its primary button. */
-	.steps li.now { color: var(--text-1); font-weight: 600; }
-	.steps li.now .nr {
-		background: var(--text-1);
-		border-color: var(--text-1);
-		color: var(--surface-1);
-	}
 
 	.layout-options { margin-top: var(--space-2); }
 	.lead { margin: 0; font-size: var(--text-sm); color: var(--text-1); max-width: var(--measure); }
@@ -2040,31 +1971,15 @@
 	/* The button from step 1 has to stay on screen. In an 80vh dialog with twelve
 	   fields above it, it disappeared below the fold, and then the wizard looks like a
 	   dead end. */
-	.actions .stretch { flex: 1; }
-	/* The layout is the shared ask row (`.ask-actions` in tokens.css). This wizard sits
-	   inside somebody else's dialog and cannot use the window's footer slot: the
-	   read-back half (steps 3 and 4) is a second component under this one in the same
-	   body, so this row is the end of step 2 and not the window's foot. What it says
-	   here is only where it stays while the form above it scrolls.
-
-	   The offset is the body's own padding, as the series' row has it. With `bottom: 0`
-	   the row stopped one `--space-4` short: measured at 1440 x 900 with the form at
-	   1,647 px in a body of 665, row bottom 793 against body bottom 809, and the form
-	   went on scrolling through that 16 px slit under an opaque row. */
-	.actions {
-		position: sticky;
-		bottom: calc(-1 * var(--space-4));
-		z-index: 1;
-		margin: 0 calc(-1 * var(--space-4));
-		padding: var(--space-3) var(--space-4);
-		background: var(--surface-1);
-		border-top: 1px solid var(--line);
-	}
-	.done-title { font-weight: 600; }
-	.done-title,
+	.next { display: grid; gap: var(--space-3); max-width: var(--measure); }
+	.next .title,
 	.flat { margin: 0; }
-	.branden { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-block: var(--space-1); }
-	/* The start button should be the largest in this block, but not so large that it
-	   starts imitating the sticky main button below it. */
-	.branden .btn { flex: 1; min-width: 10rem; }
+	.next ol {
+		display: grid;
+		gap: var(--space-3);
+		margin: 0;
+		padding-inline-start: var(--space-6);
+	}
+	.next li::marker { color: var(--text-2); font-family: var(--font-mono); }
+	.outline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-block: var(--space-2); }
 </style>

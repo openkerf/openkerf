@@ -753,7 +753,7 @@ def test_interval_is_refused_where_it_means_nothing():
     with pytest.raises(DesignError) as error:
         plan_grid(**{**RASTER, "operation": "snijden"})
 
-    assert "rastering" in str(error.value)
+    assert "engraving areas" in str(error.value)
 
 
 def test_two_axes_cannot_be_the_same_quantity():
@@ -1289,7 +1289,7 @@ def _label_fonts(kernel) -> set[str]:
 
 def test_the_board_uses_its_own_font_whatever_the_user_last_picked(kernel, client):
     """
-    Jelle's finding: choose a typeface in the text dialog, then make a test grid, and the
+    The owner's finding: choose a typeface in the text dialog, then make a test grid, and the
     captions are in *that* typeface.
 
     The cause is in the engine: without `-f`, `linetext` falls back on
@@ -1697,7 +1697,7 @@ def test_bringing_everything_back_onto_the_bed_keeps_the_cells_in_place(client):
     na = _cel_rooster(client.get("/api/design").json(), cellen)
 
     assert na == voor
-    # And specifically the square Jelle pointed at: row 2, column 1 (zero-counted).
+    # And specifically the square the owner pointed at: row 2, column 1 (zero-counted).
     assert na[(2, 1)] == voor[(2, 1)]
 
 
@@ -2516,7 +2516,7 @@ def test_a_tile_that_would_be_cut_off_the_bed_says_so(cutting):
 
     refused = client.post("/api/library/testgrids", json=off_the_right)
     assert refused.status_code == 409
-    assert "outside the bed" in refused.json()["detail"]
+    assert "does not fit on the bed" in refused.json()["detail"]
 
 
 def test_the_tile_hangs_on_four_tabs(kernel, cutting):
@@ -2861,3 +2861,27 @@ def test_a_board_read_back_from_the_database_can_be_previewed_again(client):
     assert typo.status_code == 409
     assert typo.headers["X-OpenKerf-Error"] == "library.grid.unknownField"
     assert "cutout" in typo.json()["detail"]
+
+
+def test_a_dutch_board_has_the_decimal_mark_the_screen_has():
+    """
+    The form beside it says 12,5 mm/s in Dutch, and somebody compares the two by eye. The
+    layer's name is data and keeps the point.
+    """
+    from openkerf_api.testgrid import board_words, caption_lines, show
+
+    assert show("speed", 12.5, board_words("nl")["mark"]) == "12,5 mm/s"
+    assert show("speed", 12.5, board_words("en")["mark"]) == "12.5 mm/s"
+    assert show("speed", 12.5) == "12.5 mm/s"
+    assert show("interval", 0.05, ",") == "0,05mm"
+    fields = {
+        "thickness_mm": 2.5,
+        "operation": "snijden",
+        "row_axis": "speed",
+        "column_axis": "interval",
+        "power_min": 37.5,
+    }
+    dutch = " ".join(caption_lines({**fields, "language": "nl"}))
+    assert "2,5 mm" in dutch and "37,5%" in dutch
+    english = " ".join(caption_lines({**fields, "language": "en"}))
+    assert "2.5 mm" in english and "37.5%" in english

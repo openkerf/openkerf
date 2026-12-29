@@ -73,7 +73,6 @@ before(async () => {
 			body: JSON.stringify({ info: 'ruida-beta', label: 'Curves test bench' })
 		});
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await fetch(`${BASE}/api/design/clear`, { method: 'POST' });
 
 	browser = await chromium.launch();
@@ -333,12 +332,12 @@ test('the menu on a node offers the verbs, and says why one cannot run', async (
 		}))
 	);
 	const find = (pattern: RegExp) => rows.find((r) => pattern.test(r.text));
-	assert.ok(find(/Add a node here/), `no add row in the menu: ${JSON.stringify(rows)}`);
-	assert.ok(find(/Remove this node/), 'no remove row in the menu');
-	assert.equal(find(/Add a node here/)!.off, true, 'the last node has no piece after it');
-	assert.match(find(/Add a node here/)!.why, /no piece after it/);
+	assert.ok(find(/Add node/), `no add row in the menu: ${JSON.stringify(rows)}`);
+	assert.ok(find(/Remove node/), 'no remove row in the menu');
+	assert.equal(find(/Add node/)!.off, true, 'the last node has no piece after it');
+	assert.match(find(/Add node/)!.why, /nothing comes after it/);
 	// Removing it is exactly what you do want with a node like that.
-	assert.equal(find(/Remove this node/)!.off, false);
+	assert.equal(find(/Remove node/)!.off, false);
 	await page.screenshot({ path: `${SHOTS}P1-node-menu.png` });
 	await page.keyboard.press('Escape');
 });

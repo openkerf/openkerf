@@ -53,7 +53,7 @@ async function open(path = '/') {
 	await page.goto(BASE + path, { waitUntil: 'domcontentloaded', timeout: 30000 });
 	await page.waitForSelector('.statusbar, .setup', { timeout: 20000 }).catch(() => {});
 	await page.waitForTimeout(900);
-	// Not the offer's own "Not now": that one writes `starter_state = 'dismissed'` on
+	// Not the offer's own "Stop asking": that one writes `starter_state = 'dismissed'` on
 	// the active machine, so a photograph session would take the offer away from the
 	// reader's library — and photograph the place where it used to be. `.away` is the
 	// class that button alone carries.

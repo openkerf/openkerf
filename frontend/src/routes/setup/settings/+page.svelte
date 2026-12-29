@@ -19,12 +19,15 @@
 	import NumberField from '$components/NumberField.svelte';
 	import Notice from '$components/Notice.svelte';
 	import Why from '$components/Why.svelte';
-	import { t, type MessageKey } from '$lib/i18n/index.svelte';
+	import ControllerSettings from '$components/ControllerSettings.svelte';
+	import { again, noAnswer, t, type MessageKey } from '$lib/i18n/index.svelte';
+	import { apiError } from '$lib/i18n/core.ts';
 	import { createStore } from '$lib/setup.svelte';
 	import {
 		LASER_KINDS,
 		laserKindLabel,
 		laserKindOfMachine,
+		needsAddress,
 		type LaserKind,
 		type SettingField
 	} from '$lib/machines.svelte';
@@ -87,7 +90,12 @@
 		}
 	}
 
-	onMount(reload);
+	onMount(() => {
+		reload();
+		store.loadMachines();
+	});
+	let machine = $derived(store.machines.find((m) => m.path === machinePath) ?? null);
+	let ruida = $derived(/ruida$/i.test(machine?.provider ?? ''));
 
 	/**
 	 * The engine registers bedwidth as a Length and hands back a string with a unit.
@@ -191,7 +199,7 @@
 		if (Object.keys(values).length) {
 			if (!(await store.updateSettings(machinePath, values))) return;
 		}
-		await saveProfile();
+		if (!(await saveProfile())) return;
 		// `/setup/ready` never existed. The layout registers `/setup/done` as the fifth
 		// step, so finishing the wizard landed on SvelteKit's 404 — and with it on
 		// nothing: no first-cut route, no sheet question, and no offer of settings for
@@ -266,8 +274,9 @@
 		laserKind = laserKindOfMachine(store.catalog, { info, provider: device?.provider ?? null });
 	}
 
-	async function saveProfile() {
-		if (profileId === null) return;
+	/** False when it was refused; the page then says so and stays where it is. */
+	async function saveProfile(): Promise<boolean> {
+		if (profileId === null) return true;
 		const token = localStorage.getItem('openkerf.token') ?? '';
 		const fields: Record<string, unknown> = {
 			has_z: hasZ,
@@ -283,21 +292,29 @@
 		// another screen, and that is the one thing an offer must not do.
 		if (wattUnknown) fields.starter_state = 'power_unknown';
 		else if (starterState === 'power_unknown') fields.starter_state = '';
-		await fetch(`/api/library/machines/${profileId}`, {
-			method: 'PATCH',
-			headers: {
-				'Content-Type': 'application/json',
-				...(token ? { Authorization: `Bearer ${token}` } : {})
-			},
-			body: JSON.stringify(fields)
-		});
+		store.error = null;
+		try {
+			const response = await fetch(`/api/library/machines/${profileId}`, {
+				method: 'PATCH',
+				headers: {
+					'Content-Type': 'application/json',
+					...(token ? { Authorization: `Bearer ${token}` } : {})
+				},
+				body: JSON.stringify(fields)
+			});
+			if (response.ok) return true;
+			store.error = apiError(response, (await response.json().catch(() => null))?.detail);
+		} catch (e) {
+			store.error = noAnswer(e);
+		}
+		return false;
 	}
 </script>
 
 <svelte:head><title>{t('setup.head.workarea')}</title></svelte:head>
 
 <section class="setup">
-	{#if store.error}<Notice tone="danger" live>{store.error}</Notice>{/if}
+	{#if store.error}<Notice tone="danger" live>{again(store.error)}</Notice>{/if}
 
 	{#if !machinePath}
 		<h1 class="title">{t('setup.noMachine')}</h1>
@@ -422,7 +439,7 @@
 				{#if wattUnknown}
 					<p class="help">{t('setup.laser.wattUnknown.then')}</p>
 				{:else}
-					<Why>{t('setup.laser.watt.why')}</Why>
+					<Why label={t('setup.laser.watt.where')}>{t('setup.laser.watt.why')}</Why>
 				{/if}
 				<NumberField
 					label={t('setup.laser.lens')}
@@ -450,10 +467,14 @@
 		</fieldset>
 
 		{#if otherFields.length}
+			{#if needsAddress(machine, values.address)}
+				<!-- The one field without which a Ruida never answers sits in this fold. -->
+				<div class="address"><Notice tone="warn">{t('setup.address.here')}</Notice></div>
+			{/if}
 			<details class="fold rest" bind:open={restOpen}>
 				<summary>
 					{t('setup.more')}
-					<span class="help">{t('setup.more.what')}</span>
+					<span class="help">{t(ruida ? 'setup.more.whatRuida' : 'setup.more.what')}</span>
 				</summary>
 				<div class="restbody">
 					<p class="help warn">{t('setup.more.warning')}</p>
@@ -476,6 +497,10 @@
 			</details>
 		{/if}
 
+		<!-- What the Ruida itself holds, read on request: the machine's own numbers beside
+		     the ones typed above. Only for the active machine, and only for a Ruida. -->
+		<ControllerSettings {machinePath} />
+
 		<div class="ask-actions">
 			<a class="btn" href="/setup">{t('setup.skip')}</a>
 			<button class="btn primary" onclick={save} disabled={store.busy} title={store.busy ? t('reason.busy') : undefined}>
@@ -486,6 +511,7 @@
 </section>
 
 <style>
+	.address { margin-top: var(--space-4); }
 	.connection {
 		margin-bottom: var(--space-4);
 	}

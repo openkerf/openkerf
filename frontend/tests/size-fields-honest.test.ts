@@ -74,7 +74,6 @@ async function dismissNotices() {
 /** One rectangle of 120 x 80 mm on an otherwise empty bed, selected. */
 async function aRectangle() {
 	await fetch(`${BASE}/api/design/clear`, { method: 'POST' });
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	const made = await (
 		await post('/api/design/elements', {
 			type: 'rect',

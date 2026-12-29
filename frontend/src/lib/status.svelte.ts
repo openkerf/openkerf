@@ -8,6 +8,7 @@
 import { currentJob } from './api';
 import type { ApiEvent, Device, SignalEvent, Snapshot } from './api';
 import { connection } from './connection.svelte';
+import { isDesignSignal } from './design.svelte';
 
 const RECONNECT_MIN = 500;
 const RECONNECT_MAX = 10_000;
@@ -208,11 +209,18 @@ export class StatusConnection {
 				// the previous job across the current work is a lie that looks exactly
 				// like progress.
 				headTrail.begin(this.#jobKey());
+			} else if (payload.type === 'project') {
+				if (this.snapshot) this.snapshot.project = payload.data;
 			} else {
 				if (payload.code === 'driver;position' && this.activeJob) {
 					headTrail.push(payload.args);
 				}
-				this.events = [payload, ...this.events].slice(0, MAX_EVENTS);
+				// A "the design changed" is only a sign to read it again, and dozens come while
+				// somebody draws: the newest is enough, or they push the real messages out.
+				this.events = [
+					payload,
+					...this.events.filter((event) => !isDesignSignal(event.code))
+				].slice(0, MAX_EVENTS);
 			}
 		};
 

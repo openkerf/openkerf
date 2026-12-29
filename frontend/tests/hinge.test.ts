@@ -64,7 +64,6 @@ before(async () => {
 	if (!machines.some((m) => m.configured)) {
 		await post('/api/machines', { info: 'ruida-beta', label: 'Hinge test bench' });
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await fetch(`${BASE}/api/design/clear`, { method: 'POST' });
 
 	browser = await chromium.launch();
@@ -98,8 +97,8 @@ test('the window says how many slits it will cut, and how wide the bridge is', a
 	const beside = await page.evaluate(
 		() => document.querySelector('.formulier details.fit-help')?.textContent ?? ''
 	);
-	assert.match(beside, /3\.0 mm of material stays behind, and between two rows 2\.0 mm/);
-	assert.match(beside, /twists, and what breaks/);
+	assert.match(beside, /3\.0 mm of material stays, and between two rows 2\.0 mm/);
+	assert.match(beside, /Too little breaks when it bends/);
 });
 
 test('the pattern changes the field, not just the label', async (t) => {
@@ -128,16 +127,16 @@ test('the pattern changes the field, not just the label', async (t) => {
 
 test('a bridge thinner than the cut itself is said out loud, under the drawing', async (t) => {
 	if (!reachable) return noServer(t, BASE);
-	await set('Gap in a row (mm)', '0.2');
+	await set('Space in a row (mm)', '0.2');
 
 	const lines = await caption();
 	assert.ok(
-		lines.some((line) => line.includes('burn away')),
+		lines.some((line) => line.includes('burns away')),
 		`no warning; the captions say ${JSON.stringify(lines)}`
 	);
-	await set('Gap in a row (mm)', '3');
+	await set('Space in a row (mm)', '3');
 	assert.ok(
-		!(await caption()).some((line) => line.includes('burn away')),
+		!(await caption()).some((line) => line.includes('burns away')),
 		'the warning stayed after the reason for it was gone'
 	);
 });
@@ -149,7 +148,7 @@ test('a slit as long as the area is wide is refused where you are looking', asyn
 	const said = await page.evaluate(
 		() => document.querySelector('.proef .unfinished')?.textContent ?? ''
 	);
-	assert.match(said, /cuts the piece in two/);
+	assert.match(said, /cuts an area of 60 mm wide in two/);
 	// And the last valid drawing stays: dropping a hole in the window teaches nothing.
 	assert.ok(await page.$('.proef svg path.shape'), 'the drawing jumped away');
 	await set('Slit length (mm)', '8');
@@ -161,8 +160,8 @@ test('every field is reachable with the keyboard', async (t) => {
 	// reachable is the seven fields and the checkbox.
 	const wanted = [
 		'Slit length (mm)',
-		'Gap in a row (mm)',
-		'Between rows (mm)',
+		'Space in a row (mm)',
+		'Space between rows (mm)',
 		'Left (mm)',
 		'Top (mm)',
 		'Width (mm)',
@@ -185,7 +184,7 @@ test('every field is reachable with the keyboard', async (t) => {
 
 test('the field lands on the bed as one shape in a cut layer', async (t) => {
 	if (!reachable) return noServer(t, BASE);
-	await page.getByRole('button', { name: /^Make the hinge/ }).click();
+	await page.getByRole('button', { name: /^Make living hinge/ }).click();
 	await page.waitForTimeout(1500);
 
 	const design = await (await fetch(`${BASE}/api/design`)).json();

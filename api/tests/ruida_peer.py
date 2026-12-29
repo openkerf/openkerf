@@ -39,6 +39,17 @@ without processing it, `drop_ack_next()` processes the next packet but loses its
 reads are acknowledged as ever, and for each read whose turn in the cycled `pattern` is
 `True` the answer after the ACK is lost (recorded with `sent=False`).
 
+**Files stay in the peer's own directory.** The emulator reaches the disk through its
+module's `get_safe_path` (`ruida/emulator.py:11`): `E7 01` after `E8 02` opens
+`<name>.rd` there (`:757`), `E8 00` removes one or *every* `.rd` there (`:769-777`),
+`E8 01` and the document count (0x205) list them (`:786`, `:1381`). Unredirected that is
+the user's own MeerK40t directory. So every peer has `files`, a directory of its own (a
+fresh temporary one unless one is given, removed at `close()` when the peer made it),
+and the module's `get_safe_path` is replaced, once per process, by `_peer_safe_path`: on
+a peer's thread it answers inside that peer's `files`, anywhere else it defers to the
+engine's own. A test that monkeypatches `get_safe_path` itself still wins for as long
+as its patch stands. Seed stored files by writing `<NAME>.rd` into `peer.files`.
+
 Nothing the emulator decodes reaches a machine: it is given a stand-in device whose
 driver records calls and whose spooler takes jobs and runs none. `status()` on that
 driver is what the emulator answers a status or position read from
@@ -52,14 +63,38 @@ driver is what the emulator answers a status or position read from
 from __future__ import annotations
 
 import contextlib
+import shutil
 import socket
+import tempfile
 import threading
 from dataclasses import dataclass, field
+from pathlib import Path
+
+import meerk40t.ruida.emulator as _emulator_module
 
 from meerk40t.core.units import UNITS_PER_uM
 from meerk40t.ruida.emulator import RuidaEmulator
 from meerk40t.ruida.rdjob import ACK, NAK, parse_commands, parse_mem
 from meerk40t.svgelements import Matrix
+
+#: Which peer's `files` a `get_safe_path` on this thread answers in; unset elsewhere.
+_HERE = threading.local()
+_ENGINE_SAFE_PATH = _emulator_module.get_safe_path
+
+
+def _peer_safe_path(name, *args, **kwargs):
+    """The emulator's `get_safe_path`: inside the calling peer's `files`, on its thread."""
+    root = getattr(_HERE, "files", None)
+    if root is None:
+        return _ENGINE_SAFE_PATH(name, *args, **kwargs)
+    return str(Path(root) / name)
+
+
+def _install_safe_path():
+    # Only over the engine's own: a test's monkeypatch in force is left alone.
+    if _emulator_module.get_safe_path is _ENGINE_SAFE_PATH:
+        _emulator_module.get_safe_path = _peer_safe_path
+
 
 #: The ports a real controller uses (`ruida/udp_transport.py:18-19`). Tests use
 #: ephemeral ones; a transport under test defaults to these.
@@ -134,8 +169,15 @@ class _StandInDevice:
 class RuidaPeer:
     """The emulator behind a UDP socket. Use `ruida_peer()` rather than this directly."""
 
-    def __init__(self, host="127.0.0.1", send_port=0, reply_port=None, magic=0x88):
+    def __init__(self, host="127.0.0.1", send_port=0, reply_port=None, magic=0x88,
+                 files=None):
         self.host = host
+        #: Where the emulator keeps stored files (`.rd`); see the module docstring.
+        self._own_files = files is None
+        self.files = Path(tempfile.mkdtemp(prefix="ruida-peer-")) if files is None \
+            else Path(files)
+        self.files.mkdir(parents=True, exist_ok=True)
+        _install_safe_path()
         self.reply_port = reply_port
         #: What the stand-in driver reports: "idle" (22), "busy" (21) or "hold" (23)
         #: in the emulator's own mapping (`ruida/emulator.py:1361-1369`).
@@ -226,10 +268,17 @@ class RuidaPeer:
         if self._thread.is_alive():
             self._thread.join(2.0)
         self._socket.close()
+        stream = getattr(self.emulator, "filestream", None)
+        if stream is not None:
+            # Opened by `E7 01` and never written or closed by the engine (`:757`).
+            stream.close()
+        if self._own_files:
+            shutil.rmtree(self.files, ignore_errors=True)
 
     # ------------------------------------------------------------------ the wire
 
     def _serve(self):
+        _HERE.files = self.files
         while not self._stop.is_set():
             try:
                 packet, source = self._socket.recvfrom(65535)
@@ -307,7 +356,7 @@ class RuidaPeer:
 
 
 @contextlib.contextmanager
-def ruida_peer(host="127.0.0.1", send_port=0, reply_port=None, magic=0x88):
+def ruida_peer(host="127.0.0.1", send_port=0, reply_port=None, magic=0x88, files=None):
     """
     A running `RuidaPeer`; closed, thread joined and socket shut, on the way out.
 
@@ -315,7 +364,8 @@ def ruida_peer(host="127.0.0.1", send_port=0, reply_port=None, magic=0x88):
     stand where a real controller stands. `reply_port=None` answers to the sender's own
     address and port; a number answers to that port on the sender's host.
     """
-    peer = RuidaPeer(host=host, send_port=send_port, reply_port=reply_port, magic=magic)
+    peer = RuidaPeer(host=host, send_port=send_port, reply_port=reply_port, magic=magic,
+                     files=files)
     peer.start()
     try:
         yield peer

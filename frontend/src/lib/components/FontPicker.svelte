@@ -2,14 +2,15 @@
 	/**
 	 * Choosing a typeface, with a preview in the typeface itself.
 	 *
-	 * This lived in `TextDialog`. The arc text generator makes the same text with the same
+	 * The page *Text* uses it. The arc text generator makes the same text with the same
 	 * engine and could *not* choose a typeface for it — it always got the default.
 	 * Building a second choice mechanism would mean the same list can drift apart in two
 	 * places (and the import button only sits on one of them), so this is one component
-	 * both dialogs use.
+	 * both use.
 	 */
 
-	import { t } from '$lib/i18n/index.svelte';
+	import { again, t } from '$lib/i18n/index.svelte';
+	import { apiError } from '$lib/i18n/core.ts';
 	import Notice from './Notice.svelte';
 
 	type Font = { file: string; name: string };
@@ -25,17 +26,44 @@
 		/** What the sample line is filled with: preferably your own text. */
 		sample = '',
 		/** When editing: the typeface it currently carries. */
-		current = null
+		current = null,
+		/** Behind one line that names the typeface, where the list would push out the rest. */
+		folded = false
 	}: {
 		font?: string;
 		fontName?: string;
 		sample?: string;
 		current?: string | null;
+		folded?: boolean;
 	} = $props();
+
+	const lastPart = (file: string) => file.split('/').pop() ?? file;
+	/** The row that is on: what was picked, else what the text has now. */
+	const isOn = (item: Font) =>
+		font
+			? font === item.file
+			: current !== null && lastPart(item.file) === lastPart(current);
+
+	/** The typeface in words. The engine gives a file, for a system font a whole path. */
+	const nameOf = (file: string) =>
+		fonts.find((one) => one.file === file)?.name ?? lastPart(file).replace(/\.\w+$/, '');
+	const now = $derived(
+		font ? fontName || nameOf(font) : current ? nameOf(current) : t('font.default')
+	);
 
 	function pick(item: { file: string; name: string } | null) {
 		font = item?.file ?? '';
 		fontName = item?.name ?? '';
+	}
+
+	let fold = $state<HTMLDetailsElement | null>(null);
+
+	/** Out of the list and not out of the page it is on. */
+	function closeFold(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || !fold?.open) return;
+		event.stopPropagation();
+		fold.open = false;
+		fold.querySelector('summary')?.focus();
 	}
 
 	let fonts = $state<Font[]>([]);
@@ -77,7 +105,10 @@
 			});
 			if (!response.ok) {
 				importError =
-					(await response.json().catch(() => null))?.detail ?? t('error.importFailed');
+					apiError(
+						response,
+						(await response.json().catch(() => null))?.detail ?? (() => t('error.importFailed'))
+					);
 				return;
 			}
 			const added = await response.json();
@@ -98,10 +129,11 @@
 			: importable.slice(0, 60)
 	);
 
+	// The one that is on comes first, or it would be somewhere down a list of two hundred.
 	let shown = $derived(
 		filter.trim()
 			? fonts.filter((f) => f.name.toLowerCase().includes(filter.trim().toLowerCase()))
-			: fonts
+			: [...fonts.filter(isOn), ...fonts.filter((f) => !isOn(f))]
 	);
 
 	// Only what is on screen gets a preview: loading 200 web fonts to show a list is
@@ -125,10 +157,27 @@
 	);
 </script>
 
+{#if folded}
+	<!-- Opened, it is taller than what was left under it: the top of it comes into sight. -->
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+	<details
+		class="fold"
+		bind:this={fold}
+		onkeydown={closeFold}
+		ontoggle={() => fold?.open && fold.scrollIntoView({ block: 'start' })}
+	>
+		<summary>{t('font.now', { name: now })}</summary>
+		<div>{@render list()}</div>
+	</details>
+{:else}
+	{@render list()}
+{/if}
+
+{#snippet list()}
 <label class="field field-label">
 	<span>
 		{current
-			? t('font.label.current', { n: fonts.length, current })
+			? t('font.label.current', { n: fonts.length, current: nameOf(current) })
 			: t('font.label', { n: fonts.length })}
 	</span>
 	<input type="search" bind:value={filter} placeholder={t('font.search')} />
@@ -136,19 +185,22 @@
 <!-- svelte-ignore -->
 {@html `<style>${faces}</style>`}
 <div class="fonts" role="listbox" aria-label={t('font.listAria')}>
-	<button
-		class="listrow font"
-		role="option"
-		aria-selected={font === ''}
-		onclick={() => pick(null)}
-	>
-		<span class="name">{t('font.default')}</span>
-	</button>
+	<!-- A text on the bed has a typeface already; "default" would change nothing there. -->
+	{#if current === null}
+		<button
+			class="listrow font"
+			role="option"
+			aria-selected={font === ''}
+			onclick={() => pick(null)}
+		>
+			<span class="name">{t('font.default')}</span>
+		</button>
+	{/if}
 	{#each shown.slice(0, 60) as item (item.file)}
 		<button
 			class="listrow font"
 			role="option"
-			aria-selected={font === item.file}
+			aria-selected={isOn(item)}
 			onclick={() => pick(item)}
 		>
 			<!--
@@ -180,7 +232,7 @@
 			bind:value={importFilter}
 			placeholder={t('font.import.search', { n: importable.length })}
 		/>
-		{#if importError}<Notice tone="danger" live>{importError}</Notice>{/if}
+		{#if importError}<Notice tone="danger" live>{again(importError)}</Notice>{/if}
 		<div class="fonts">
 			{#each shownImportable as item (item.file)}
 				<button
@@ -197,6 +249,7 @@
 		</div>
 	{/if}
 </div>
+{/snippet}
 
 <style>
 	.field {

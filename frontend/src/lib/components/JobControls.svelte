@@ -1,10 +1,13 @@
 <script lang="ts">
+	import { tick, untrack } from 'svelte';
 	import {
 		phaseBody,
 		phaseTitle,
 		formatDuration,
 		jobBusy,
 		jobPhase,
+		headIsHeld,
+		panelJob,
 		isStalled,
 		pastEstimate,
 		progressFromEstimate,
@@ -18,10 +21,14 @@
 		type Job
 	} from '$lib/api';
 	import { screen } from '$lib/screen.svelte';
-	import { i18n, t, type MessageKey } from '$lib/i18n/index.svelte';
+	import { again, i18n, keep, t, type MessageKey } from '$lib/i18n/index.svelte';
+	import { noteText, type Note } from '$lib/i18n/core.ts';
+	import { isGridLayer, layerLabel } from '$lib/layers';
 	import type { Controller, Position } from '$lib/control.svelte';
 	import type { SeriesStore } from '$lib/series.svelte';
 	import { connection } from '$lib/connection.svelte';
+	import { gridRun } from '$lib/gridrun.svelte';
+	import { shown } from '$lib/shown.svelte';
 	import { inkOn, layerNumber, type Design } from '$lib/design.svelte';
 	import JobPreview from './JobPreview.svelte';
 	import Dialog from './Dialog.svelte';
@@ -130,17 +137,36 @@
 	// to `drawn: null`, and offering "drive to mark 2" for a shape that is gone would be
 	// a button that can only fail.
 	let cutMarks = $derived((cut?.marks ?? []).filter((mark) => mark.drawn !== null));
+	// These two groups open by themselves when there is something in them. Bound, so that
+	// the next status of the machine (every two seconds) does not close what somebody
+	// opened; it did.
+	let originSet = $derived(control.origin !== null);
+	let cutBusy = $derived(Boolean(cut?.aligned || cut?.lapsed || cutMarks.length));
+	let originOpen = $state(false);
+	let cutOpen = $state(false);
+	$effect(() => {
+		originOpen = originSet;
+	});
+	$effect(() => {
+		cutOpen = cutBusy;
+	});
 	let tokenDraft = $state('');
 	let step = $state(10);
-	type Warning = { code: string; text: string; weight?: number };
+	/** `code` is the kind of objection, `note` which sentence says it. */
+	type Warning = Note & { note: string; ernst?: number };
 	type Layer = {
 		id: string | null;
 		label: string;
+		type?: string;
 		speed_mm_s: number | null;
 		power_percent: number | null;
 		passes: number;
 		elements: number;
+		/** Where the numbers came from. Not whether they were burned: that is `tested`. */
 		source: string | null;
+		tested: boolean;
+		/** Why a setting from a test grid does not count as tested on this layer. */
+		untested?: 'changed' | 'kind' | 'machine' | 'unknown' | null;
 		/** The material this setting was made for — known as soon as it comes from a
 		 *  preset (decision B1). */
 		material_name?: string | null;
@@ -195,6 +221,8 @@
 	 * before starting; it should not be queued behind a time estimate.
 	 */
 	let overview = $state<{
+		/** Which work this is about; the start sends it along. See `$lib/shown.svelte`. */
+		work?: string;
 		sheet?: SheetInfo | null;
 		layers?: Layer[];
 		bounds?: Bounds | null;
@@ -235,11 +263,13 @@
 			rows.push({
 				id: op.id,
 				label: op.label,
+				type: op.type,
 				speed_mm_s: op.speed,
 				power_percent: op.power === null ? null : Math.round(op.power) / 10,
 				passes: op.passes ?? 1,
 				elements: op.element_ids.length,
 				source: null,
+				tested: false,
 				burns: false,
 				output: false
 			});
@@ -257,6 +287,34 @@
 	 * was there when the canvas last refreshed.
 	 */
 	let design = $state<Design | null>(null);
+	/**
+	 * The work this preparation was read from: what "Start now" is about.
+	 *
+	 * The table and the drawing are two answers. When something changed between them they
+	 * are about two different things, and then this names neither, so the server refuses.
+	 */
+	let preparedWork = $derived(
+		overview?.work && overview.work === design?.work ? overview.work : 'nothing read yet'
+	);
+	/** Being read again, after a change: until it is here there is nothing to agree to. */
+	let reading = $state(false);
+	let catchingUp = $derived(reading && preparedWork !== shown.work);
+	/** Why the second tap did not come or did not count: the work is no longer the same. */
+	let changedSince = $state<string | null>(null);
+	function arm() {
+		changedSince = null;
+		preflight = true;
+	}
+	function disarm() {
+		if (!preflight) return;
+		preflight = false;
+		changedSince = keep(() => t('job.changedSince'));
+	}
+	$effect(() => {
+		void shown.work;
+		// Whoever armed it, armed it for what stood here then.
+		untrack(disarm);
+	});
 
 	// What the layer carries against what is being burned. This is the last moment at
 	// which that difference still costs something you can undo.
@@ -269,9 +327,9 @@
 		layers
 			.filter((l) => l.burns !== false && l.warnings?.length)
 			.map((l) => ({
-				layer: l.label,
-				weight: Math.max(...(l.warnings ?? []).map((w) => w.weight ?? 1)),
-				text: (l.warnings ?? []).map((w) => w.text).join(' ')
+				layer: layerLabel(l),
+				weight: Math.max(...(l.warnings ?? []).map((w) => w.ernst ?? 1)),
+				text: (l.warnings ?? []).map((w) => noteText({ ...w, code: w.note })).join(' ')
 			}))
 			.sort((a, b) => b.weight - a.weight)
 	);
@@ -286,7 +344,7 @@
 		const thickness = sheet.thickness_mm;
 		return thickness === null || thickness === undefined
 			? sheet.material_name
-			: `${sheet.material_name} · ${String(thickness).replace('.', ',')} mm`;
+			: `${sheet.material_name} · ${i18n.number(thickness)} mm`;
 	});
 
 	/**
@@ -371,6 +429,9 @@
 		return i18n.number(Math.round(value * 10) / 10);
 	}
 
+	/** A speed or a power, as the Layers tab writes it. */
+	const figure = (value: number | null) => (value === null ? '—' : i18n.plain(value));
+
 	// Settings that were not measured deserve a warning before the material is in
 	// the machine — not after.
 	const UNMEASURED: Record<string, MessageKey> = {
@@ -378,10 +439,23 @@
 		handmatig: 'preset.source.manual',
 		geimporteerd: 'preset.source.someoneElse'
 	};
+	const UNTESTED: Record<NonNullable<Layer['untested']>, MessageKey> = {
+		changed: 'preset.source.changed',
+		kind: 'preset.source.otherKind',
+		machine: 'preset.source.otherMachine',
+		unknown: 'preset.source.unmeasured'
+	};
 	// A layer that does not burn need not have trustworthy settings: nothing is
 	// done with them. Counting it turns "3 layers were not measured" into a number
 	// that does not match what is about to happen.
-	let risky = $derived(layers.filter((l) => l.burns !== false && l.source !== 'testraster'));
+	// Nor does the test grid: its squares are there to be tested, and "17 layers have
+	// settings that are not tested" over a grid warned about what it is for.
+	let ofAGrid = $derived(
+		new Set((design?.operations ?? []).filter((op) => op.grid || isGridLayer(op)).map((op) => op.id))
+	);
+	let risky = $derived(
+		layers.filter((l) => l.burns !== false && !l.tested && !(l.id && ofAGrid.has(l.id)))
+	);
 
 	/**
 	 * Where the numbers of this layer come from, in two words.
@@ -394,7 +468,9 @@
 		const codes = (layer.warnings ?? []).map((w) => w.code);
 		if (codes.includes('ander-materiaal')) return t('preset.source.otherMaterial');
 		if (codes.includes('andere-dikte')) return t('preset.source.otherThickness');
-		if (layer.source === 'testraster') return t('preset.source.measured');
+		if (layer.tested) return t('preset.source.measured');
+		// From a test grid, and not what that grid burned.
+		if (layer.source === 'testraster') return t(UNTESTED[layer.untested ?? 'unknown']);
 		return t(UNMEASURED[layer.source ?? ''] ?? 'preset.source.unmeasured');
 	}
 	let estimating = $state(false);
@@ -414,7 +490,9 @@
 	// arrives at once, the clock may come afterwards. The other way round the
 	// warning about the wrong material waiting minutes behind a time estimate on a
 	// heavy design.
+	let round = 0;
 	async function loadEstimate() {
+		const mine = ++round;
 		estimating = true;
 		estimateSlow = false;
 		try {
@@ -424,20 +502,30 @@
 				fetch('/api/job/layers'),
 				fetch('/api/design')
 			]);
-			overview = layers.ok ? await layers.json() : null;
-			design = snapshot.ok ? await snapshot.json() : null;
+			const [read, drawn] = [
+				layers.ok ? await layers.json() : null,
+				snapshot.ok ? await snapshot.json() : null
+			];
+			// A slower answer to an earlier question is about work that has gone.
+			if (mine !== round) return;
+			overview = read;
+			design = drawn;
 		} catch {
+			if (mine !== round) return;
 			overview = null;
 			design = null;
 		}
+		reading = false;
 		const slow = setTimeout(() => (estimateSlow = true), ESTIMATE_PATIENCE);
 		try {
 			const response = await fetch('/api/job/estimate');
-			estimate = response.ok ? await response.json() : null;
+			const read = response.ok ? await response.json() : null;
+			if (mine === round) estimate = read;
 		} catch {
-			estimate = null;
+			if (mine === round) estimate = null;
 		} finally {
 			clearTimeout(slow);
+			if (mine !== round) return;
 			estimating = false;
 			estimateSlow = false;
 		}
@@ -480,6 +568,7 @@
 			if (schatKlok) clearTimeout(schatKlok);
 			return;
 		}
+		reading = true;
 		if (schatKlok) clearTimeout(schatKlok);
 		schatKlok = setTimeout(loadEstimate, 400);
 		return () => {
@@ -502,15 +591,17 @@
 				: undefined
 	);
 
-	// Moving the head while burning ruins the job at best.
+	// Moving the head while burning ruins the job at best, and a paused job goes on where
+	// the head stopped: `headIsHeld` counts both.
+	let held = $derived(headIsHeld(device, job));
 	let movingBlocked = $derived(
 		!connection.online
 			? t('job.blocked.noServerMove')
-			: running
+			: held
 				? t('job.blocked.duringJob')
 				: undefined
 	);
-	let movingOff = $derived(running || !connection.online);
+	let movingOff = $derived(held || !connection.online);
 
 	// ------------------------------------------- bewaarde posities (gat J6)
 
@@ -560,8 +651,14 @@
 	}
 
 	async function confirmStart() {
-		if (!actions?.start || blocked || seriesRunning || device?.connection?.state === 'disconnected') return;
-		if (await control.start()) preflight = false;
+		if (!actions?.start || blocked || seriesRunning || gridOff || device?.connection?.state === 'disconnected') return;
+		if (await control.start(preparedWork)) preflight = false;
+		else if (control.changed) {
+			// Said here, where the next press is, and not in the message that lies over it.
+			preflight = false;
+			changedSince = control.error;
+			control.error = null;
+		}
 	}
 
 	/**
@@ -609,6 +706,34 @@
 	let empty = $derived(nothingBurns);
 
 	/**
+	 * A test grid on its way (`$lib/gridrun.svelte`): the window that drew it leads here,
+	 * because this is the one place a job starts. The check opens by itself, as soon as it
+	 * is about what is on the bed now; that press was the first of the two.
+	 */
+	$effect(() => {
+		if (!gridRun.asked || !designLoaded || empty || busyWithWork) return;
+		if (reading || !overview || preparedWork !== shown.work) return;
+		untrack(() => {
+			gridRun.asked = false;
+			arm();
+			toGrid();
+		});
+	});
+	/**
+	 * The focus goes to the check and not to *Start now*: Enter would burn. The window it
+	 * came from, or the button that left the other shapes out, is gone by then.
+	 */
+	let gridPlace = $state<HTMLElement | null>(null);
+	async function toGrid() {
+		await tick();
+		gridPlace?.focus();
+	}
+	/** A grid that runs off the bed misses squares, and then the whole board says nothing. */
+	let gridOff = $derived(
+		gridRun.id !== null && gridRun.phase === 'check' && (bounds?.outside_bed ?? 0) > 0
+	);
+
+	/**
 	 * The phase, from one source (`jobPhase` in `$lib/api.ts`).
 	 *
 	 * Before this, this panel read `job.running` and the top bar read the machine
@@ -619,6 +744,8 @@
 	 */
 	let phase = $derived(jobPhase(device, job, empty));
 	let busyWithWork = $derived(jobBusy(phase));
+	/** Burning or paused, and not ours: the panel of the machine started it. */
+	let fromPanel = $derived(panelJob(device, job) !== null);
 	let machineOpen = $state(false);
 	$effect(() => {
 		if (busyWithWork) machineOpen = false;
@@ -820,14 +947,31 @@
 		uploaded = null;
 		uploadOpen = true;
 	}
+	let sendOff = $derived(
+		uploadOff ??
+			(control.busy !== null
+				? t('reason.busy')
+				: uploadName === ''
+					? t('reason.needsName')
+					: undefined)
+	);
 	async function sendToMachine() {
 		// The name that comes back, not the one that went in: the machine's copy of the
 		// rule is the one that counts, and reporting our own would be a screen agreeing
 		// with itself.
-		const result = await control.upload(uploadName);
+		const result = await control.upload(uploadName, preparedWork);
 		uploaded = result?.name ?? null;
 	}
 </script>
+
+{#snippet putBack()}
+	{#if gridRun.leftOut.length}
+		<p class="flat">
+			{t('job.grid.leftOut')}
+			<button class="link" onclick={() => gridRun.putBack()}>{t('job.grid.putBack')}</button>
+		</p>
+	{/if}
+{/snippet}
 
 <div class="section">
 	<!-- The heading said "Controls", and that is true: these are controls. But it
@@ -872,6 +1016,15 @@
 		</div>
 	{/if}
 
+	{#if gridRun.id !== null && gridRun.phase === 'burned'}
+		<!-- It is through: back to where the grid came from, for the photo. -->
+		<Notice tone="ok" live>
+			<p class="grid-line">{t('job.grid.burned', { name: gridRun.name })}</p>
+			{@render putBack()}
+			<button class="btn primary" onclick={() => gridRun.read()}>{t('job.grid.read')}</button>
+		</Notice>
+	{/if}
+
 	{#if !busyWithWork && phase !== 'done'}
 		<!--
 			The preparation is always there, not only after a click.
@@ -885,6 +1038,25 @@
 			"Start now" fires — and nothing disappears from view on that first tap.
 		-->
 		<div class="preflight" class:none={empty}>
+			{#if !empty && gridRun.id !== null && gridRun.phase === 'check'}
+				<div class="grid-check" tabindex="-1" bind:this={gridPlace}>
+					<Notice tone="info">
+						<p class="flat">{t('job.grid.check', { name: gridRun.name })}</p>
+						{@render putBack()}
+					</Notice>
+					{#if gridRun.others.shapes}
+						<Notice tone="warn" live>
+							<p class="grid-line">{t('job.grid.others', { n: gridRun.others.shapes })}</p>
+							{#if gridRun.others.layers.length}
+								<button class="btn" onclick={() => gridRun.leaveOut()}>{t('job.grid.only')}</button>
+							{/if}
+						</Notice>
+					{/if}
+				</div>
+				{#if gridOff}
+					<Notice tone="danger" live>{t('grid.block.outsideBed', { n: bounds?.outside_bed ?? 0 })}</Notice>
+				{/if}
+			{/if}
 			{#if !empty}
 				<!-- *What* is being burned, first. Always a line, even without material:
 				     saying nothing reads as "not needed", and then you run a birch preset on
@@ -919,7 +1091,7 @@
 						<strong>{t('job.noRaster.title')}</strong>
 						<span>
 							{blindLayers.length === 1
-								? t('job.noRaster.one', { label: blindLayers[0].label })
+								? t('job.noRaster.one', { label: layerLabel(blindLayers[0]) })
 								: t('job.noRaster.many', { n: blindLayers.length })}
 						</span>
 					</Notice>
@@ -993,6 +1165,9 @@
 							</ul>
 						</div>
 					{/if}
+					{#if changedSince && !preflight}
+						<Notice tone="warn" live>{again(changedSince)}</Notice>
+					{/if}
 					<div class="pf-actions">
 					{#if preflight}
 						<!-- Two deliberate taps, in the same place. The first arms, the second
@@ -1001,11 +1176,13 @@
 						<button
 							class="btn primary big"
 							onclick={confirmStart}
-							disabled={!actions?.start || blocked || seriesRunning || device?.connection?.state === 'disconnected'}
+							disabled={!actions?.start || blocked || catchingUp || seriesRunning || gridOff || device?.connection?.state === 'disconnected'}
 							title={device?.connection?.state === 'disconnected' ? t('job.notResponding') : seriesRunning
 								? t('api.series.runGoing')
 								: connection.online
-									? undefined
+									? gridOff
+										? t('job.grid.off')
+										: undefined
 									: blockedReason}
 						>
 							{control.busy === 'start' ? t('job.starting') : t('job.startNow')}
@@ -1015,12 +1192,14 @@
 						     primary on this tab — and beside it, quiet, the arrow with the other
 						     thing you can do with a ready job: send it to the machine's memory. -->
 						<div class="pf-split">
+							<!-- With a burned grid waiting, reading it is the one thing to do here. -->
 							<button
-								class="btn primary big"
+								class="btn big"
+								class:primary={gridRun.phase !== 'burned'}
 								disabled={!actions?.start || blocked || seriesRunning}
 								aria-busy={estimating}
 								title={seriesRunning ? t('api.series.runGoing') : blockedReason}
-								onclick={() => (preflight = true)}
+								onclick={arm}
 							>
 								<!-- The last known time stays while a new one is worked out; the
 								     ellipsis after it only turns visible, so the button does not
@@ -1046,6 +1225,7 @@
 						{#if moreOpen}
 							<Menu
 								menu={moreMenu}
+								label={t('job.more')}
 								x={morePos.x}
 								y={morePos.y}
 								upward={morePos.upward}
@@ -1080,14 +1260,22 @@
 					{/if}
 					<table class="pf-layers">
 						<thead>
-							<tr><th>{t('job.layer')}</th><th>mm/s</th><th>%</th><th>{t('queue.passes')}</th><th>{t('job.source')}</th></tr>
+							<!-- The headings of the Layers tab: beside "Passages" there was no room
+							     left for where the numbers came from. -->
+							<tr>
+								<th>{t('job.layer')}</th>
+								<th class="mono">mm/s</th>
+								<th class="mono">%</th>
+								<th class="mono" title={t('queue.passes')} aria-label={t('queue.passes')}>{'×'}</th>
+								<th>{t('job.source')}</th>
+							</tr>
 						</thead>
 						<tbody>
 							<!-- Keyed on the index, not on the label: two operations of the same
 							     type are both called "Engrave". -->
 							{#each pfLayers as layer, i (i)}
 								<tr>
-									<td class="pf-name" title={layer.label}>
+									<td class="pf-name" title={layerLabel(layer)}>
 										<!-- Gap J7: the swatch carries the layer number from
 										     `layerNumber()`, the same source as the layer panel and
 										     the canvas, so colour is never the only signal. -->
@@ -1105,17 +1293,17 @@
 													aria-label={t('job.layerAria', { n: number })}
 												>{number}</span>
 											{/if}
-										{/if}{layer.label}
+										{/if}<span class="pf-label">{layerLabel(layer)}</span>
 									</td>
 									<!-- A layer this engine does not carry out shows no speed and
 									     power as if something is going to happen. -->
 									{#if layer.burns === false}
-										<td class="pf-blind" colspan="4">{t('panel.tag.doesNotBurn')}</td>
+										<td class="pf-blind" colspan="4">{t(layer.output === false ? 'panel.tag.off' : 'panel.tag.doesNotBurn')}</td>
 									{:else}
-										<td class="mono">{layer.speed_mm_s ?? '—'}</td>
-										<td class="mono">{layer.power_percent ?? '—'}</td>
-										<td class="mono">{layer.passes}</td>
-										<td class:unsure={layer.source !== 'testraster' || (layer.warnings?.length ?? 0) > 0}>
+										<td class="mono">{figure(layer.speed_mm_s)}</td>
+										<td class="mono">{figure(layer.power_percent)}</td>
+										<td class="mono">{i18n.plain(layer.passes)}</td>
+										<td class:unsure={!layer.tested || (layer.warnings?.length ?? 0) > 0}>
 											{source(layer)}
 										</td>
 									{/if}
@@ -1153,6 +1341,8 @@
 				{/if}
 				{#if job}
 					<span class="current-job mono" title={job.label}>{job.label}</span>
+				{:else if fromPanel}
+					<span class="current-job whole">{t('job.fromPanel')}</span>
 				{/if}
 			</div>
 
@@ -1195,7 +1385,10 @@
 					title={!connection.online
 						? `${t('transport.noServer')} ${t('transport.noServer.stop')}`
 						: `${blockedReason ?? t('job.stop.now')} · ${STOP_KEY}\n${t('job.keysHere')}`}
-					onclick={() => control.stop()}
+					onclick={() => {
+						gridRun.stopped();
+						control.stop();
+					}}
 				>
 					<!-- One key, not two glued together. -->
 					{connection.online ? t('transport.stop') : t('transport.stop.onMachine')}
@@ -1226,6 +1419,7 @@
 				<p class="help">{t('job.lastKnown.ago', { ago: i18n.ago(heardAt) })}</p>
 			{/if}
 			<p class="help">{phaseBody(phase)}</p>
+			{#if fromPanel}<p class="help">{t('job.fromPanel.body')}</p>{/if}
 			<!-- Where there is no pointer the tooltips cannot be read, and the part only
 			     they carry — the keys stop working outside this window — is the part you
 			     discover at the wrong moment. -->
@@ -1272,7 +1466,7 @@
 				<button class="btn jog left" aria-label={t('job.jog.left')} disabled={movingOff} title={movingBlocked} onclick={() => onJog?.(-step, 0)}><span class="turn-left"><Icon name="arrow-up" /></span></button>
 				<button class="btn jog down" aria-label={t('job.jog.down')} disabled={movingOff} title={movingBlocked} onclick={() => onJog?.(0, step)}><Icon name="arrow-down" /></button>
 				<button class="btn jog right" aria-label={t('job.jog.right')} disabled={movingOff} title={movingBlocked} onclick={() => onJog?.(step, 0)}><span class="turn-right"><Icon name="arrow-up" /></span></button>
-				<button class="btn jog home" disabled={movingOff} title={movingBlocked ?? (rotary.active ? t('rotary.safety.home') : undefined)} onclick={home}>{t('job.home')}</button>
+				<button class="btn jog home" disabled={movingOff} title={movingBlocked ?? (rotary.active ? t('rotary.safety.home') : t('job.home.title'))} onclick={home}>{t('job.home')}</button>
 				{#if control.capabilities?.motion?.focus}
 					<!-- The Z axis is in the same pad: the same operation with a third
 					     direction, and the same step size. -->
@@ -1297,7 +1491,7 @@
 					label={t('job.stepSize')}
 					mono
 					bind:value={step}
-					options={[0.1, 1, 10, 50].map((size) => ({ value: size, label: `${size} mm` }))}
+					options={[0.1, 1, 10, 50].map((size) => ({ value: size, label: `${i18n.number(size)} mm` }))}
 				/>
 				<!-- The pair, not half of it: unlocking lets you push the head aside, and
 				     holding it again is the other half. -->
@@ -1319,19 +1513,45 @@
 				</button>
 			</div>
 
-			<!-- To a point instead of in a direction (gap J6). -->
+			<!-- To a point instead of in a direction (gap J6). The two fixed places stand
+			     side by side under one heading, each with its own numbers: they move the
+			     head to two different spots, and read as one word they were mixed up. -->
 			{#if control.capabilities?.motion?.move}
+				<p class="label-section">{t('job.headTo')}</p>
+				<div class="places">
+					<div>
+						<button
+							class="btn mini"
+							aria-describedby="place-corner"
+							disabled={movingOff}
+							title={movingBlocked ?? t('job.toOrigin.title')}
+							onclick={() => control.moveTo(0, 0)}>{t('job.toOrigin')}</button
+						>
+						<span class="help mono" id="place-corner">{size(0)},&#8239;{size(0)} mm</span>
+					</div>
+					<div>
+						<button
+							class="btn mini"
+							aria-describedby="place-zero"
+							disabled={movingOff || !control.origin}
+							title={movingBlocked ??
+								(control.origin ? t('job.origin.goTitle') : t('job.toZero.none'))}
+							onclick={() =>
+								control.origin && control.moveTo(control.origin.x_mm, control.origin.y_mm)}
+							>{t('job.toZero')}</button
+						>
+						{#if control.origin}
+							<span class="help mono" id="place-zero"
+								>{size(control.origin.x_mm)},&#8239;{size(control.origin.y_mm)} mm</span
+							>
+						{:else}
+							<span class="help" id="place-zero">{t('job.toZero.off')}</span>
+						{/if}
+					</div>
+				</div>
 				<details class="fold machine-group points">
 					<summary>{t('job.toPoint')}<span class="group-value mono">{posities.length}</span></summary>
 					<div class="puntrij">
-						<button
-							class="btn mini"
-							disabled={movingOff}
-							title={movingBlocked ?? t('job.toOrigin.title')}
-							onclick={() => control.moveTo(0, 0)}
-						>
-							{t('job.toOrigin')}
-						</button>
 						{#each posities as place (place.name)}
 							<span class="place">
 								<button
@@ -1378,9 +1598,9 @@
 						<button
 							class="btn mini"
 							disabled={movingOff || currentMm === null}
-							title={currentMm === null
+							title={movingBlocked ?? (currentMm === null
 								? t('job.noPosition.keep')
-								: t('job.keepSpot.title', { x: size(currentMm[0]), y: size(currentMm[1]) })}
+								: t('job.keepSpot.title', { x: size(currentMm[0]), y: size(currentMm[1]) }))}
 							onclick={() => {
 								newName = '';
 								saving = true;
@@ -1395,7 +1615,7 @@
 			     say "go there". When it is set the group says so with a badge — a state
 			     you see at the edge of your eye without reading the numbers. -->
 			{#if control.capabilities?.motion?.move}
-				<details class="fold machine-group card inset origin" class:gezet={control.origin !== null} open={control.origin !== null}>
+				<details class="fold machine-group card inset origin" class:gezet={control.origin !== null} bind:open={originOpen}>
 					<summary>{t('job.workOrigin')}{#if control.origin}<span class="group-value"><span class="badge mono">{size(control.origin.x_mm)}, {size(control.origin.y_mm)} mm</span></span>{:else}<span class="group-value">{t('job.state.off')}</span>{/if}</summary>
 					{#if control.origin}
 						<!-- The number is always with it. -->
@@ -1403,35 +1623,24 @@
 							<span class="mono"
 								>{size(control.origin.x_mm)},&#8239;{size(control.origin.y_mm)} mm</span
 							>
-							— {t('job.origin.here')}
+							<br />{t('job.origin.here')}
 						</p>
 					{:else}
-						<!-- Not set: a value with the sentence behind it. Where a pointer can
-						     hover the dotted underline says a sentence is there; where one
-						     cannot, the sentence is the line. -->
-						<p class="help" class:off={!screen.noHover} title={t('job.origin.off')}>{screen.noHover ? t('job.origin.off') : t('job.state.off')}</p>
+						<!-- Not set. "Off" stands in the line above; here what that means. -->
+						<p class="help">{t('job.origin.off')}</p>
 					{/if}
 					<div class="puntrij">
 						<button
 							class="btn mini"
 							disabled={movingOff || currentMm === null}
-							title={currentMm === null
+							title={movingBlocked ?? (currentMm === null
 								? t('job.noPosition.origin')
-								: t('job.origin.setTitle', { x: size(currentMm[0]), y: size(currentMm[1]) })}
+								: t('job.origin.setTitle', { x: size(currentMm[0]), y: size(currentMm[1]) }))}
 							onclick={() => control.setOrigin()}
 						>
 							{control.origin ? t('job.origin.reset') : t('job.origin.set')}
 						</button>
 						{#if control.origin}
-							<button
-								class="btn mini"
-								disabled={movingOff}
-								title={movingBlocked ?? t('job.origin.goTitle')}
-								onclick={() =>
-									control.origin && control.moveTo(control.origin.x_mm, control.origin.y_mm)}
-							>
-								{t('job.toZero')}
-							</button>
 							<button
 								class="btn mini"
 								title={t('job.origin.clearTitle')}
@@ -1448,14 +1657,14 @@
 			     it: both answer "where does the work go". The marks come from the canvas
 			     selection. -->
 			{#if control.capabilities?.motion?.move}
-				<details class="fold machine-group card inset origin printcut" class:gezet={cut?.aligned === true} open={Boolean(cut?.aligned || cut?.lapsed || cutMarks.length)}>
+				<details class="fold machine-group card inset origin printcut" class:gezet={cut?.aligned === true} bind:open={cutOpen}>
 					<summary>{t('job.printcut')}{#if cut?.aligned}<span class="group-value"><span class="badge mono">{size(cut.offset_mm?.x_mm ?? 0)}, {size(cut.offset_mm?.y_mm ?? 0)} mm · {i18n.number(Math.round((cut.angle_deg ?? 0) * 100) / 100)}°</span></span>{:else}<span class="group-value">{cutMarks.length ? `${cut?.marks.filter((m) => m.measured).length ?? 0} / 2` : t('job.state.off')}</span>{/if}</summary>
 					{#if cut?.aligned}
 						<p class="originPoint">
 							<span class="mono"
 								>{size(cut.offset_mm?.x_mm ?? 0)},&#8239;{size(cut.offset_mm?.y_mm ?? 0)} mm</span
 							>
-							— {t('job.printcut.pose', {
+							<br />{t('job.printcut.pose', {
 								angle: i18n.number(Math.round((cut.angle_deg ?? 0) * 100) / 100)
 							})}
 						</p>
@@ -1472,7 +1681,7 @@
 							})}
 						</p>
 					{:else}
-						<p class="help" class:off={!screen.noHover} title={t('job.printcut.off')}>{screen.noHover ? t('job.printcut.off') : t('job.state.off')}</p>
+						<p class="help">{t('job.printcut.off')}</p>
 					{/if}
 					<div class="puntrij">
 						{#if cutMarks.length === 2}
@@ -1480,13 +1689,13 @@
 								<button
 									class="btn mini"
 									disabled={movingOff || currentMm === null}
-									title={currentMm === null
+									title={movingBlocked ?? (currentMm === null
 										? t('job.noPosition.printcut')
 										: t('job.printcut.captureTitle', {
 												n: index + 1,
 												x: size(currentMm[0]),
 												y: size(currentMm[1])
-											})}
+											}))}
 									onclick={() => control.measurePrintCut(index)}
 								>
 									{mark.measured
@@ -1582,7 +1791,7 @@
 	{/if}
 
 	{#if actions && !actions.pause}
-		<p class="help no-pause">{t('job.noPause')}</p>
+		<p class="help no-pause">{t('transport.pause.unsupported')}</p>
 	{/if}
 
 	<!-- The error message lives in the status bar, visible on every tab. -->
@@ -1609,7 +1818,7 @@
      This puts a file down and moves nothing, and a confirmation in front of something
      that sets nothing in motion only teaches people to click through confirmations. -->
 <Dialog title={t('job.upload')} bind:open={uploadOpen} size="s">
-	<Why><p>{t('job.upload.why')}</p></Why>
+	<p class="help">{t('job.upload.why')}</p>
 	<div class="pf-uploadrow">
 		<label class="field-label">
 			<span>{t('job.upload.name')}</span>
@@ -1623,28 +1832,33 @@
 				value={fieldText}
 				disabled={Boolean(uploadOff)}
 				title={uploadOff ?? t('job.upload.name')}
+				aria-describedby="upload-limit"
 				oninput={nameTyped}
 				oncompositionend={nameTyped}
+				onkeydown={(e) => {
+					if (e.key === 'Enter' && !e.isComposing && !sendOff) sendToMachine();
+				}}
 			/>
 		</label>
-		<button
-			class="btn primary"
-			disabled={Boolean(uploadOff) || control.busy !== null || uploadName === ''}
-			title={uploadOff ??
-				(control.busy !== null
-					? t('reason.busy')
-					: uploadName === ''
-						? t('reason.needsName')
-						: t('job.upload.why'))}
-			onclick={sendToMachine}
-		>
-			{control.busy === 'upload' ? t('job.upload.sending') : t('job.upload.send')}
-		</button>
+		<p class="help" id="upload-limit">{t('job.upload.limit')}</p>
 	</div>
 	{#if uploaded}
 		<!-- `role="status"`: the answer to something that went well. -->
 		<Notice tone="ok" live>{t('job.upload.done', { name: uploaded })}</Notice>
 	{/if}
+	{#snippet footer()}
+		<button class="btn" onclick={() => (uploadOpen = false)}
+			>{uploaded ? t('common.close') : t('common.cancel')}</button
+		>
+		<button
+			class="btn primary"
+			disabled={Boolean(sendOff)}
+			title={sendOff ?? t('job.upload.why')}
+			onclick={sendToMachine}
+		>
+			{control.busy === 'upload' ? t('job.upload.sending') : t('job.upload.send')}
+		</button>
+	{/snippet}
 </Dialog>
 
 <style>
@@ -1656,6 +1870,9 @@
 	.section > :global(.notice) {
 		margin-bottom: var(--space-3);
 	}
+	.grid-line { margin: 0 0 var(--space-2); }
+	.flat { margin: 0; }
+	.grid-check { display: grid; gap: var(--space-2); outline: none; }
 	.dialog-text {
 		margin: 0 0 var(--space-4);
 		font-size: var(--text-sm);
@@ -1726,16 +1943,26 @@
 	.pf-layers td {
 		padding: var(--space-1) var(--space-1) var(--space-1) 0;
 	}
-	.pf-layers td.mono {
+	.pf-layers :is(th, td).mono {
 		text-align: right;
 		padding-right: var(--space-2);
 		font-variant-numeric: tabular-nums;
 	}
-	.pf-name {
+	/* The number stays beside a name that needs a second line, and a longer one stops
+	   there: the source beside it is what this table is read for. */
+	.pf-layers .pf-name {
+		display: flex;
+		align-items: baseline;
 		max-width: 9em;
+	}
+	.pf-label {
+		display: -webkit-box;
+		min-width: 0;
 		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: break-word;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
 	}
 	/* The layer's colour, small; with its number in it a square block (gap J7). The ink
 	   on it comes from `inkOn`. */
@@ -1807,7 +2034,12 @@
 		flex: 1 1 auto;
 	}
 	.pf-split .btn.primary {
-		flex: 1 1 auto;
+		flex: 1 1 0;
+		/* The longest label we have, "Opdracht voorbereiden", with its time beside it is
+		   wider than the narrow panel: rather a second line than a tab that scrolls
+		   sideways. Under 1200 px the word is a size smaller, so it does not come to that. */
+		min-width: 0;
+		white-space: normal;
 		border-radius: var(--radius-field) 0 0 var(--radius-field);
 	}
 	.pf-split .btn.pf-more {
@@ -1818,6 +2050,12 @@
 		padding-right: 0;
 		border-left: none;
 		border-radius: 0 var(--radius-field) var(--radius-field) 0;
+	}
+	@media (max-width: 1199px) {
+		.pf-split .btn.primary {
+			padding-inline: var(--space-2);
+			font-size: var(--text-sm);
+		}
 	}
 	/* The time on the start button: what it is going to do, and for how long. */
 	.pf-start-time {
@@ -1919,6 +2157,8 @@
 		font-size: var(--text-xs);
 		color: var(--text-2);
 	}
+	/* Not a file name but a sentence of ours: on a second line rather than cut off. */
+	.current-job.whole { white-space: normal; }
 	.now-bar {
 		height: 8px;
 		border-radius: var(--radius-dot);
@@ -2084,6 +2324,17 @@
 		gap: var(--space-2);
 		margin: var(--space-2) 0;
 	}
+	/* The name on the button, where it is under it: two places, read apart before one is
+	   pressed. */
+	.places {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: var(--space-2);
+		margin: var(--space-2) 0;
+	}
+	.places > div { display: grid; gap: var(--space-1); justify-items: center; }
+	.places .btn { width: 100%; padding-inline: var(--space-2); }
+	.places .help { margin: 0; }
 	/* Name and cross are one thing with two targets, joined by a hairline. */
 	.place {
 		display: inline-flex;
@@ -2113,13 +2364,6 @@
 	.naamveld {
 		flex: 1;
 		min-width: 10ch;
-	}
-	/* The state of a feature nobody switched on: a word with a sentence behind it. The
-	   dotted underline says the sentence can be read, so only where a pointer hovers. */
-	.help.off {
-		text-decoration: underline dotted;
-		text-underline-offset: 3px;
-		cursor: help;
 	}
 	.reason {
 		flex-basis: 100%;
@@ -2175,15 +2419,15 @@
 
 	/* ── Sending it to the machine ─────────────────────────────────────────── */
 	.pf-uploadrow {
-		display: flex;
-		align-items: flex-end;
-		gap: var(--space-2);
+		display: grid;
+		justify-items: start;
+		gap: var(--space-1);
 		margin: var(--space-3) 0;
 	}
 	/* The eight characters as the machine writes them: a fixed pitch, spaced out. The
 	   capitals themselves are a `style:` on the field — shown, not stored. */
 	.pf-uploadrow input {
-		width: 11ch;
+		width: 16ch;
 		font-family: var(--font-mono);
 		letter-spacing: 0.08em;
 	}

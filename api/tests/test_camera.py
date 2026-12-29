@@ -85,7 +85,7 @@ def test_asking_for_a_frame_before_starting_is_refused(camera):
 
 def test_a_camera_that_does_not_exist_is_reported_not_hung(camera):
     """Better a clean message than a window that keeps spinning on black."""
-    with pytest.raises(DesignError, match="No image"):
+    with pytest.raises(DesignError, match="no camera|a camera|no image"):
         camera.start(uri="/does/not/exist.mp4")
 
 
@@ -119,7 +119,7 @@ def test_three_corners_is_not_a_bed(camera, source):
 def test_corners_on_top_of_each_other_are_refused(camera, source):
     camera.start(uri=source)
 
-    with pytest.raises(DesignError, match="on top of each other"):
+    with pytest.raises(DesignError, match="on the same spot"):
         camera.calibrate([[10, 10], [10, 10], [100, 100], [0, 100]])
 
 
@@ -212,19 +212,22 @@ def test_the_failure_says_what_to_do_about_it(camera, monkeypatch):
     what you have to do about it.
     """
     monkeypatch.setattr(camera, "detected", lambda: [])
-    without_one = camera._why_no_picture("0")
+    without_one = camera._why_no_picture()
 
     monkeypatch.setattr(camera, "detected", lambda: ["MacBook Pro camera"])
-    with_one = camera._why_no_picture("0")
+    with_one = camera._why_no_picture()
 
-    assert "no camera at all" in without_one
-    assert "MacBook Pro camera" in with_one
-    assert without_one != with_one
+    assert without_one.code == "camera.none"
+    assert "sees no camera" in str(without_one)
+    mac = platform.system() == "Darwin"
+    assert with_one.code == ("camera.notAllowed" if mac else "camera.noPicture")
+    assert str(without_one) != str(with_one)
     if platform.system() == "Darwin":
         # There is no + button under Camera in System Settings, so "tick your
         # terminal" is dead-end advice. The command that provokes the dialog
-        # belongs with it.
-        assert "cv2.VideoCapture(0)" in with_one
+        # belongs with it, and goes with the machine's messages.
+        assert "Camera" in str(with_one)
+        assert "cv2.VideoCapture(0)" in with_one.technical
 
 
 def test_opencvs_broken_permission_request_is_skipped():

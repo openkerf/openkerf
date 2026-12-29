@@ -163,6 +163,68 @@ export function number(value: number, decimals?: number): string {
 }
 
 /**
+ * A number for a column or a field: the reader's decimal mark, and no thousands mark.
+ *
+ * "1.000" mm/s under "12,5" reads as one millimetre, and a field that shows it takes it
+ * back as 1.
+ */
+export function plain(value: number): string {
+	if (!Number.isFinite(value)) return '—';
+	return new Intl.NumberFormat(locale(), { maximumFractionDigits: 3, useGrouping: false }).format(value);
+}
+
+/** What somebody typed as a number: a comma is a decimal mark too. `null` is no number. */
+export function typed(text: string): number | null {
+	const value = Number(text.trim().replace(',', '.'));
+	return text.trim() && Number.isFinite(value) ? value : null;
+}
+
+/** The mark between whole and tenths that this reader writes. */
+function decimalMark(): string {
+	return plain(0.5).charAt(1);
+}
+
+/** A stored number ("12.5") with the reader's decimal mark, digit for digit; no number stays. */
+export function withMark(text: string): string {
+	return /^[+-]?\d*[.,]?\d*$/.test(text) ? text.replace(/[.,]/, decimalMark()) : text;
+}
+
+/**
+ * What somebody types in a number field.
+ *
+ * The reader's own mark is always the decimal one, and the other one is too: "0.5" is a
+ * half in Dutch as well. Only "1.250" is not clear there, because Dutch also writes
+ * twelve hundred and fifty that way; the same holds for "1,250" in English. Then the field
+ * decides: with a maximum of 100 it can only be one and a quarter. When both are possible,
+ * nothing is chosen, and `either` holds the two for the reader to choose from.
+ */
+export function readNumber(
+	raw: string,
+	min: number | null = null,
+	max: number | null = null
+): { value: number | null; either?: [number, number] } {
+	const text = raw.trim();
+	const marks = text.match(/[.,]/g) ?? [];
+	const last = marks[marks.length - 1];
+	const groups = marks.slice(0, -1);
+	const single = marks.length < 2;
+	if (!single) {
+		// 1.250,5 or 1,250.5 or 1.250.000: only as a thousands mark does the first one fit.
+		const fraction = groups.includes(last) ? '' : `(?:\\${last}\\d*)`;
+		const whole = new RegExp(`^[+-]?[1-9]\\d{0,2}(?:\\${groups[0]}\\d{3})+${fraction}$`);
+		if (!whole.test(text)) return { value: null };
+		return { value: Number(text.replaceAll(groups[0], '').replace(',', '.')) };
+	}
+	const value = Number(text.replace(',', '.'));
+	if (!text || !Number.isFinite(value)) return { value: null };
+	if (!last || last === decimalMark() || !/^[+-]?[1-9]\d{0,2}[.,]\d{3}$/.test(text)) return { value };
+	const thousands = Number(text.replace(last, ''));
+	const fits = [thousands, value].filter((n) => (min === null || n >= min) && (max === null || n <= max));
+	if (fits.length === 2) return { value: null, either: [thousands, value] };
+	return { value: fits[0] ?? value };
+}
+
+/**
  * A list of numbers (or of words) in the reader's own notation.
  *
  * Not `join(', ')`. In Dutch the decimal mark *is* a comma, so three positions came out
@@ -220,7 +282,7 @@ export function dateTime(when: string | number | Date | null | undefined): strin
 	return new Intl.DateTimeFormat(locale(), { dateStyle: 'short', timeStyle: 'short' }).format(then);
 }
 
-function toDate(when: string | number | Date): Date | null {
+export function toDate(when: string | number | Date): Date | null {
 	const then = when instanceof Date ? when : new Date(typeof when === 'string' ? sqlToIso(when) : when);
 	return Number.isNaN(then.getTime()) ? null : then;
 }
@@ -235,29 +297,108 @@ function sqlToIso(value: string): string {
 }
 
 /**
+ * Sentences that stay on the screen after they are made: a notice, a refusal, an alarm.
+ *
+ * They are kept as text, so somebody who switched the language kept reading them in the old
+ * one. `keep` remembers how the text was made, and `again` makes it once more in the language
+ * of now. What was not made here, such as a name or a sentence of the engine, stays as it is.
+ */
+const KEPT = new Map<string, () => string>();
+/** Far more than one screen shows; the oldest goes first. */
+const KEEPS = 200;
+
+export function keep(make: () => string): string {
+	const text = make();
+	KEPT.delete(text);
+	KEPT.set(text, make);
+	if (KEPT.size > KEEPS) KEPT.delete(KEPT.keys().next().value!);
+	return text;
+}
+
+export function again<T extends string | null | undefined>(text: T): T {
+	return ((text && KEPT.get(text)?.()) ?? text) as T;
+}
+
+/** The request did not arrive, or its answer did not. */
+export function noAnswer(cause: unknown): string {
+	const message = cause instanceof Error ? cause.message : String(cause);
+	return keep(() => t('error.network', { message }));
+}
+
+/** The code of a refusal, for the few places that act on one instead of only saying it. */
+export function apiErrorCode(response: Response): string | null {
+	return response.headers.get('X-OpenKerf-Error');
+}
+
+/**
+ * A refusal that came in an answer instead of in a header: its code, or the API's sentence.
+ *
+ * `values` is what the sentence needs, exactly as the API sent it.
+ */
+export function translateCode(
+	code: string | null,
+	sentence: string | null,
+	values?: Record<string, unknown> | null
+): string {
+	return keep(
+		() => (code ? said(code, values ?? undefined) : null) ?? sentence ?? t('notice.failed')
+	);
+}
+
+/**
+ * Something the API says in an answer without refusing: a warning, or what was left out.
+ *
+ * `text` is the English of it, and that is what is shown for a code we do not know.
+ */
+export type Note = { code: string; text: string; values?: Record<string, unknown> };
+
+/** That, in the reader's language. */
+export function noteText(note: Note): string {
+	return translateCode(note.code, note.text, note.values);
+}
+
+/**
  * The sentence for a refusal from our own API.
  *
- * The engine layer sends its message in `detail` and, when the refusal is one a
- * user can act on, a code in the `X-OpenKerf-Error` header. A code we know wins,
- * because it can be said in the reader's language; anything else falls back to the
- * message, which is English — the source language of that layer.
+ * The API sends its sentence in `detail` and names the refusal in `X-OpenKerf-Error`. A
+ * code we know wins, because it can be said in the reader's language, with the values of
+ * `X-OpenKerf-Error-Values` in the reader's notation. Anything else falls back to
+ * `detail`, which is English — the source language of that layer. So does a refusal whose
+ * values went missing on the way: an English sentence with its number says more than one in
+ * the reader's language with a hole where the number was.
  *
- * Deliberately not every code: a message that carries numbers ("this box needs 6
- * sheets") keeps its own sentence, because the numbers do not travel in a header
- * and a translated sentence without them says less than the English one with them.
+ * A fallback of our own comes as a function, `() => t('…')`: as text it would stay in the
+ * language it was made in.
  */
-export function apiError(response: Response, detail: string | null | undefined): string {
-	const code = response.headers.get('X-OpenKerf-Error');
+export function apiError(
+	response: Response,
+	detail: string | (() => string) | null | undefined
+): string {
+	const code = apiErrorCode(response);
+	const values = brought(response);
+	return keep(() => (code ? said(code, values) : null) ?? (typeof detail === 'function' ? detail() : detail) ?? t('notice.failed'));
+}
+
+/** The text of a refusal, or null when we have none or lack something it names. */
+function said(code: string, carried: Record<string, unknown> | undefined): string | null {
 	const key = `api.${code}` as MessageKey;
-	if (!code || !(key in en)) return detail ?? t('notice.failed');
-	const carried = brought(response);
-	if (!BROKE_OFF.has(code)) return t(key, written(carried));
-	// These two say in a second sentence what is left on the machine, and that sentence
-	// is chosen from the values rather than written in the catalogue. Without them there
-	// is nothing to choose it from, and a message with a hole where its advice was says
-	// less than the English one the API sent, so that one wins.
-	if (typeof carried?.announced !== 'boolean') return detail ?? t('notice.failed');
-	return t(key, { ...written(carried), what: whatIsLeft(carried) });
+	if (!(key in en)) return null;
+	const values = written(carried);
+	// These two say in a second sentence what is left on the machine, and that sentence is
+	// chosen from the values. Without them there is nothing to choose it from.
+	if (BROKE_OFF.has(code) && typeof carried?.announced === 'boolean') {
+		values.what = whatIsLeft(carried);
+	}
+	return named(key).every((name) => values[name] !== undefined && values[name] !== null)
+		? t(key, values)
+		: null;
+}
+
+/** The values a message names: `{sent}`, `{chunks}`. */
+function named(key: MessageKey): string[] {
+	const message: unknown = en[key];
+	const text = typeof message === 'string' ? message : Object.values(message as object).join(' ');
+	return [...text.matchAll(/\{(\w+)\}/g)].map((found) => found[1]);
 }
 
 /**
@@ -314,29 +455,32 @@ function brought(response: Response): Record<string, unknown> | undefined {
 }
 
 /**
- * The numbers a coded refusal brings along, from `X-OpenKerf-Error-Values`.
+ * The values of a refusal as they go into its sentence.
  *
- * Only for a number that is a constant of that layer — "at most 200 bridges" — which a
- * code alone cannot carry: measured before this, that refusal came out in English in an
- * otherwise Dutch panel, because the catalogue had no way to learn the 200 and a second
- * copy of it here would be a second source of truth. A refusal whose numbers are measured
- * per call still keeps its English sentence.
+ * Numbers go through `Intl`, here as everywhere else. A refusal is not a place where the
+ * app may write in another notation than the panel behind it: measured with a Dutch
+ * reader, "Deze lijst heeft 1001 rijen en deze app draagt er hooguit 1000" beside a canvas
+ * that writes 1.001 everywhere. A `field` is the name the API has for a field, and the
+ * screen has its own word for it. Everything else — the name of a layer, a column, a file —
+ * is the reader's own and is left exactly as it came.
  */
-function written(carried: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
-	if (!carried) return undefined;
-	// Numbers go through `Intl`, here as everywhere else. A refusal is not a place
-	// where the app may write in another notation than the panel behind it: measured
-	// with a Dutch reader, "Deze lijst heeft 1001 rijen en deze app draagt er hooguit
-	// 1000" beside a canvas that writes 1.001 everywhere. Anything that is not a
-	// number — a column name, a file name, the token that says which end of a range
-	// was wrong — is the reader's own data or a key, and is left exactly as it came.
-	const said: Record<string, unknown> = {};
-	for (const [name, value] of Object.entries(carried)) {
-		// `n` and `count` are left as they came: `t()` picks the singular or the
-		// plural from them, and it reads them with `Number()`. A Dutch "1.000" would
-		// parse back as 1 and put a refusal about a thousand rows in the singular.
+function written(carried: Record<string, unknown> | undefined): Record<string, unknown> {
+	const texts: Record<string, unknown> = {};
+	for (const [name, value] of Object.entries(carried ?? {})) {
+		// `n` and `count` are left as they came: `t()` picks the singular or the plural from
+		// them, and it reads them with `Number()`. A Dutch "1.000" would parse back as 1 and
+		// put a refusal about a thousand rows in the singular.
 		const selects = name === 'n' || name === 'count';
-		said[name] = typeof value === 'number' && !selects ? number(value) : value;
+		if (typeof value === 'number' && !selects) texts[name] = number(value);
+		else if (Array.isArray(value)) texts[name] = list(value.map((one) => (typeof one === 'number' ? number(one) : String(one))));
+		else if (name === 'field') texts[name] = fieldName(String(value));
+		else texts[name] = value;
 	}
-	return said;
+	return texts;
+}
+
+/** `length_mm` as the reader knows it: "Length", "Lengte". */
+function fieldName(name: string): string {
+	const key = `api.field.${name.replace(/_(\w)/g, (_, next: string) => next.toUpperCase())}`;
+	return key in en ? t(key as MessageKey) : name;
 }

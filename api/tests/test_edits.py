@@ -162,7 +162,7 @@ def test_undo_and_redo_land_on_the_same_states(kernel, editor):
 
 def test_undo_puts_a_shape_back_in_the_layer_it_came_from(kernel, editor):
     """
-    Jelle's question: does a layer assignment fall under undo?
+    The owner's question: does a layer assignment fall under undo?
 
     It does — but on the old code the shape did not jump back to the *previous*
     layer but to the one of the action before that, and if that was the same one,

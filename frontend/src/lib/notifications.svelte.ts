@@ -19,7 +19,7 @@
  */
 
 import { currentJob, formatDuration, progressFromEstimate, type Device, type SignalEvent } from './api.ts';
-import { locale, t, type MessageKey } from './i18n/core.ts';
+import { keep, locale, t, translateCode, type MessageKey } from './i18n/core.ts';
 
 export type NotifyPermission = 'unsupported' | 'default' | 'granted' | 'denied';
 
@@ -152,14 +152,14 @@ export class Notifications {
 			new Notification(title, content);
 			return true;
 		} catch {
-			this.failure = t('notify.refused');
+			this.failure = keep(() => t('notify.refused'));
 			return false;
 		}
 	}
 
 	/** Check for yourself that it works, without waiting for a job. */
 	test() {
-		return this.notify(t('notify.test.title'), t('notify.test.body'), 'openkerf-test', {
+		return this.notify(keep(() => t('notify.test.title')), t('notify.test.body'), 'openkerf-test', {
 			always: true
 		});
 	}
@@ -170,6 +170,8 @@ export type Alarm = {
 	code: string;
 	title: string;
 	body: string;
+	/** What cannot wait, said first and never folded: the stop that works now. */
+	urgent?: string;
 	/** What you can do now. Never something we would already have done ourselves. */
 	advice: string;
 	/** The engine's own line, verbatim. Evidence, not decoration. */
@@ -278,9 +280,12 @@ export class Watchdog {
 		if (this.alarm?.code === alarm.code) return;
 		this.alarm = { ...alarm, since: Date.now() };
 		this.seen = false;
-		this.#notifications.notify(alarm.title, `${alarm.body} ${alarm.advice}`, 'openkerf-alarm', {
-			always: true
-		});
+		this.#notifications.notify(
+			alarm.title,
+			[alarm.body, alarm.urgent, alarm.advice].filter(Boolean).join(' '),
+			'openkerf-alarm',
+			{ always: true }
+		);
 	}
 
 	#clear(prefix: string) {
@@ -317,9 +322,9 @@ export class Watchdog {
 		if (!fault) return;
 		this.#set({
 			code: `usb:${fault.sentence}`,
-			title: t('fault.noConnection'),
-			body: t(fault.sentence),
-			advice: t(fault.advice),
+			title: keep(() => t('fault.noConnection')),
+			body: keep(() => t(fault.sentence)),
+			advice: keep(() => t(fault.advice)),
 			source: line
 		});
 	}
@@ -374,10 +379,14 @@ export class Watchdog {
 		if (ended.phase !== 'failed') return;
 		this.#set({
 			code: `job:failed:${ended.finished}`,
-			title: t('notify.job.failed'),
-			body: t('notify.job.failedBody', { name: jobName(ended.name) }),
-			advice: t('notify.job.failedAdvice'),
-			source: ended.detail ?? undefined
+			title: keep(() => t('notify.job.failed')),
+			body: keep(() => t('notify.job.failedBody', { name: jobName(ended.name) })),
+			// The machine burns what it already has, and our own stop may not reach it.
+			urgent: keep(() => t('notify.job.failedStop')),
+			advice: keep(() => t('notify.job.failedAdvice')),
+			source: ended.detail
+				? translateCode(ended.code ?? null, ended.detail, ended.values)
+				: undefined
 		});
 	}
 
@@ -455,14 +464,13 @@ export class Watchdog {
 		if (job.progress === null || progressFromEstimate(job)) return;
 		if (!this.#stallReported && job.running && now - this.#positionSince > STILL_MS) {
 			this.#stallReported = true;
+			const minutes = Math.round((now - this.#positionSince) / 60_000);
+			const percent = Math.round((job.progress ?? 0) * 100);
 			this.#set({
 				code: 'stall',
-				title: t('notify.stalled.title'),
-				body: t('notify.stalled.body', {
-					minutes: Math.round((now - this.#positionSince) / 60_000),
-					percent: Math.round((job.progress ?? 0) * 100)
-				}),
-				advice: t('notify.stalled.advice')
+				title: keep(() => t('notify.stalled.title')),
+				body: keep(() => t('notify.stalled.body', { minutes, percent })),
+				advice: keep(() => t('notify.stalled.advice'))
 			});
 		}
 	}

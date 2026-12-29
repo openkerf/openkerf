@@ -79,10 +79,10 @@ that getter while a component renders, Svelte sees the dependency and re-renders
 on a switch. Components import `t` from here; plain modules import it from
 `core`.
 
-## The engine layer
+## Texts from the API
 
-`api/openkerf_api` speaks English — it is the core, and its messages also reach
-curl, scripts and logs. Refusals a user can act on carry a code as well:
+`api/openkerf_api` speaks English, because its messages also reach curl, scripts
+and logs. Every refusal carries a code as well:
 
 ```python
 raise DesignError("A sheet needs a name.", code="sheet.needsName")
@@ -90,12 +90,21 @@ raise DesignError("A sheet needs a name.", code="sheet.needsName")
 
 The code travels in the `X-OpenKerf-Error` header, and `apiError()` in `core.ts`
 prefers a matching `api.sheet.needsName` from the catalogue over the English
-sentence. A refusal whose message carries numbers keeps its own sentence: the
-numbers do not travel in the header, and a translated sentence without them says
-less than the English one with them.
+sentence. Names and numbers go along as `values={"name": name}`: they travel in
+`X-OpenKerf-Error-Values`, and the catalogue names them as `{name}`. Numbers are
+written in the reader's notation. A value called `field` is a field of the API;
+`api.field.*` holds what the form calls it. When a value is missing, the English
+sentence is shown: that one has its number.
 
-`tests/i18n.test.ts` checks that every `api.*` key still answers to a `code=`
-that exists in the Python.
+A warning in an answer that is not a refusal is made with `note(code, text,
+**values)` from `refusals.py`, and shown with `noteText()`. What goes wrong inside
+OpenKerf itself is `fault(technical)`: the reader sees `api.internal`, and the
+technical text goes to the messages from the machine.
+
+`tests/i18n.test.ts` checks that every `api.*` key answers to a code in the
+Python and says the same in English. `api/tests/test_refusals.py` checks the other
+way round: every refusal and every note has a text in both languages, with only
+values that travel along.
 
 ## Looking
 

@@ -1,32 +1,18 @@
 /**
- * The sentence on an empty bed names a control that is on the screen it is shown on.
+ * An empty bed offers the two ways in, on the screen itself.
  *
  * Running against a live server:
  *   OK_BASE=http://127.0.0.1:8184 node --test frontend/tests/empty-bed-sentence.test.ts
  *
  * Skips itself without a reachable server (`OK_REQUIRE_SERVER=1` turns that into a
- * failure). Nothing is pressed: the bed is emptied through the API and read as it stands.
+ * failure). The bed is emptied through the API.
  *
- * Why it exists (gauntlet P33). "Use Import in the top bar for an existing design, or
- * pick a shape on the left and click the bed." was rendered at every width, while the
- * bar it points at only holds Import from 1200 px up: at 1024 the bar has machine,
- * Material, project, frame, Pause, Stop, Start and EN, and Import is a row in the
- * rail's More menu. So on the one device that stands beside the machine the first
- * sentence a new user reads sent them to a button that was not there. The bar itself
- * already changes its words per width ("Show frame" / "Frame"); the sentence now does too.
- *
- * Import… has since moved out of the bar into the project menu (the bar is the machine's
- * now), so the desk sentence names that row, and the control it depends on is the
- * project button that opens the menu. On a tablet Import… is also in the rail's More,
- * and the tablet sentence names that.
- *
- * The Edit panel's own empty text ("Nothing on the bed yet. Import in the top bar…")
- * sent the reader to the same absent button one panel away, so it is held here too.
- *
- * What is measured, in English and in Dutch, at 1440 (desk) and at 1024 and 800
- * (tablet): every empty text names exactly one of the two routes — the project menu's
- * Import… row or the rail's More — and the button that route starts from is visible at
- * that width.
+ * Why it exists (gauntlet P33). The sentence named a control ("Import in the top bar")
+ * that was not on every width it was shown at, so the first thing a new user read sent
+ * them to a button that was not there. It names no menu any more: *Open…* and *Add a
+ * design…* are buttons under it. Measured in English and Dutch, at 1440, 1024 and 800:
+ * both are visible, inside the bed, large enough for a finger on a tablet, and each does
+ * what it says. The bed around them still draws.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -49,13 +35,11 @@ let reachable = false;
 let browser: Browser | null = null;
 
 async function anEmptyBed() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await fetch(`${BASE}/api/project/new`, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: '{}'
 	});
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 }
 
 before(async () => {
@@ -71,17 +55,11 @@ after(async () => {
 	await browser?.close();
 });
 
-/** A whole word, so "Import" in the sentence is not found inside "Importeren". */
-const names = (sentence: string, word: string) =>
-	new RegExp(`(^|[^\\p{L}])${word}([^\\p{L}]|$)`, 'u').test(sentence);
-
 for (const language of Object.keys(CATALOGUES)) {
 	for (const [width, height] of SIZES) {
-		test(`the empty-bed sentence names a visible control in ${language} at ${width} px`, async (t) => {
+		test(`an empty bed has its two buttons in ${language} at ${width} px`, async (t) => {
 			if (!reachable || !browser) return noServer(t, BASE);
 			const catalogue = CATALOGUES[language];
-			const importWord = word(catalogue, 'topbar.import');
-			const moreWord = word(catalogue, 'rail.more');
 			const context = await browser.newContext({ viewport: { width, height } });
 			await context.addInitScript(
 				(lang: string) => localStorage.setItem('openkerf.language', lang),
@@ -90,49 +68,51 @@ for (const language of Object.keys(CATALOGUES)) {
 			const page = await context.newPage();
 			try {
 				await page.goto(`${BASE}/?tab=design`, { waitUntil: 'domcontentloaded' });
-				await page.waitForSelector('.blank p', { timeout: 20000 });
-				const measured = await page.evaluate(() => {
-					const visible = (node: Element) => {
-						const box = node.getBoundingClientRect();
-						return box.width > 0 && box.height > 0 && getComputedStyle(node).display !== 'none';
-					};
-					const project = [...document.querySelectorAll('.topbar .project-button')].some(visible);
-					const railLabels = [...document.querySelectorAll('.rail .tool')]
-						.filter(visible)
-						.map((node) => (node.textContent ?? '').trim());
-					return {
-						sentences: [...document.querySelectorAll('.blank p, p.empty, .empty-state p.help')]
-							.filter(visible)
-							.map((node) => (node.textContent ?? '').trim()),
-						project,
-						railLabels
-					};
-				});
-				const railHasMore = measured.railLabels.includes(moreWord);
-				// The bed's text is always there; the panel's is there at 1440 and 1024 and
-				// gone at 800, where the right-hand panel is folded shut.
-				assert.ok(
-					measured.sentences.length >= (width >= 1024 ? 2 : 1),
-					`expected the empty texts on screen, got ${JSON.stringify(measured.sentences)}`
-				);
-				for (const sentence of measured.sentences) {
-					const viaMenu = names(sentence, importWord);
-					const viaMore = names(sentence, moreWord);
-					assert.ok(
-						viaMenu !== viaMore,
-						`"${sentence}" should name exactly one of "${importWord}" and "${moreWord}"`
-					);
-					if (viaMenu)
-						assert.ok(measured.project, `"${sentence}" names "${importWord}" but the project button is hidden at ${width} px`);
-					if (viaMore)
-						assert.ok(
-							railHasMore,
-							`"${sentence}" names "${moreWord}" but the rail shows ${JSON.stringify(measured.railLabels)}`
-						);
+				const blank = page.locator('.blank');
+				const open = blank.getByRole('button', { name: word(catalogue, 'topbar.project.open') });
+				const add = blank.getByRole('button', { name: word(catalogue, 'topbar.add') });
+				await open.waitFor({ timeout: 20000 });
+				for (const button of [open, add]) {
+					const box = (await button.boundingBox())!;
+					assert.ok(box.x >= 0 && box.x + box.width <= width, `off the screen at ${width}`);
+					assert.ok(box.height >= (width < 1200 ? 44 : 32), `${box.height} px high at ${width}`);
 				}
+				const chooser = page.waitForEvent('filechooser', { timeout: 5000 });
+				await add.click();
+				await chooser;
+				await open.click();
+				await page
+					.getByRole('dialog', { name: word(catalogue, 'projects.title') })
+					.waitFor({ timeout: 5000 });
 			} finally {
 				await context.close();
 			}
 		});
 	}
 }
+
+test('with a drawing tool in hand the bed takes the click where the two buttons stand', async (t) => {
+	if (!reachable || !browser) return noServer(t, BASE);
+	await anEmptyBed();
+	const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+	let chosen = false;
+	page.on('filechooser', () => (chosen = true));
+	const ways = page.locator('.blank .ways');
+	try {
+		for (const which of ['.open-project', '.add-design']) {
+			await anEmptyBed();
+			await page.goto(`${BASE}/?tab=design`, { waitUntil: 'domcontentloaded' });
+			await ways.waitFor({ timeout: 20000 });
+			const box = (await ways.locator(which).boundingBox())!;
+			await page.locator('.rail button.tool[title="Rectangle"]').click();
+			await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+			await page.waitForTimeout(1000);
+			const { elements } = await (await fetch(`${BASE}/api/design`)).json();
+			assert.equal(elements.length, 1, `nothing was drawn where ${which} stands`);
+			assert.equal(await page.locator('[role="dialog"]').count(), 0);
+		}
+		assert.equal(chosen, false, 'a file was asked for');
+	} finally {
+		await page.context().close();
+	}
+});

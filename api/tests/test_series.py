@@ -1596,7 +1596,7 @@ def test_a_changed_design_makes_a_running_series_stale_and_says_which_way(
     state = series.state()
     assert state["stale"] is True
     assert state["stale_reason"] == "geometry"
-    assert "shapes have moved" in state["message"]
+    assert "The design has changed" in state["message"]
 
     # A second place on the sheet, where the run began with one: three rows per burn
     # now. Both things have changed by this point, and the sheet is the one that says
@@ -1606,7 +1606,7 @@ def test_a_changed_design_makes_a_running_series_stale_and_says_which_way(
     assert state["step"] == 3
     assert state["stale"] is True
     assert state["stale_reason"] == "places"
-    assert "different number of places" in state["message"]
+    assert "number of places on the sheet has changed" in state["message"]
 
 
 def test_done_marks_survive_a_change_in_the_step(series, drawing):
@@ -2048,7 +2048,7 @@ def reload_design(kernel, drawing) -> None:
 
     `clear_all()` empties the element tree, so nothing survives in memory: what comes
     back has been through MeerK40t's own SVG writer and reader, which is exactly the
-    journey a sheet, the recovery file and a project bundle make.
+    journey a sheet and a project file make.
     """
     written = drawing.export_svg("once.svg")
     kernel.elements.clear_all()

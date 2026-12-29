@@ -31,6 +31,7 @@ mistake this looks for, and the one that stays keeps the layer of the first.
 """
 
 from .edits import DesignError
+from .effects import effect_of
 
 # A tenth of a millimetre. Wider than any export rounding, narrower than a kerf.
 TOLERANCE_MM = 0.1
@@ -70,7 +71,11 @@ def _fingerprint(node, units_per_mm: float) -> tuple | None:
         rounded.append((round(point.real / grid), round(point.imag / grid)))
     if not rounded:
         return None
-    return (str(node.type), tuple(rounded))
+    # A wobbled shape burns something else than the plain one under it, and so does one
+    # with a hatch: taken for doubles, one of the two went.
+    effect = effect_of(node)
+    way = None if effect is None else effect.get_effect_descriptor()
+    return (str(node.type), way, tuple(rounded))
 
 
 class Duplicates:
@@ -157,8 +162,9 @@ class Duplicates:
         stayed = [node_id for node_id in ids if node_id in left]
         if stayed:
             raise DesignError(
-                f"{len(stayed)} of the {len(ids)} duplicates would not go away. "
-                "Nothing was removed twice; look at the design and try again.",
+                f"{len(stayed)} of the {len(ids)} duplicates could not be removed. Look "
+                "at the design and try again.",
                 code="duplicates.stuck",
+                values={"n": len(stayed), "total": len(ids)},
             )
         return {**found, "removed": len(ids), "removed_ids": ids}

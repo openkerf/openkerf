@@ -86,7 +86,7 @@ def test_locking_needs_a_selection(drawing):
     # The empty selection is refused one layer earlier, by `_ids`, and its sentence
     # is the same for every edit — better one wording for "you picked nothing" than
     # a private one per verb.
-    with pytest.raises(DesignError, match="at least one element"):
+    with pytest.raises(DesignError, match="at least one shape"):
         drawing.set_locked([], True)
 
 

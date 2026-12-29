@@ -41,6 +41,8 @@ refusals as any other series.
 """
 
 from .edits import DesignError, _finite
+from .effects import with_their_effects
+from .nesting import Nesting
 from .series import placeholders, step_of
 
 #: How much material stays free around the edge, by default. Not nought: a plate is
@@ -81,17 +83,18 @@ def plan_plate(
     gap = _finite(gap_mm, "gap_mm")
     if piece_w <= 0 or piece_h <= 0:
         raise DesignError(
-            "This piece has no size, so there is nothing to lay out.",
+            "These shapes have no size, so nothing can be laid out. Check whether a "
+            "text uses a column that is not in the list.",
             code="plate.noSize",
         )
     if margin < 0:
         raise DesignError(
-            "A negative margin lays the work over the edge of the plate.",
+            "With a margin below zero the work falls off the sheet. Use zero or more.",
             code="plate.badMargin",
         )
     if gap < 0:
         raise DesignError(
-            "A negative gap makes two pieces overlap, and then it is one cut.",
+            "With a gap below zero the pieces overlap. Use zero or more.",
             code="plate.badGap",
         )
 
@@ -99,9 +102,9 @@ def plan_plate(
     room_h = sheet_h - 2 * margin
     if piece_w > room_w + 1e-6 or piece_h > room_h + 1e-6:
         raise DesignError(
-            f"This piece is {piece_w:.0f}×{piece_h:.0f} mm and the plate has "
-            f"{room_w:.0f}×{room_h:.0f} mm free inside its margin, so not even one fits. "
-            "Make the piece smaller, the margin narrower, or the sheet bigger.",
+            f"This piece is {piece_w:.1f} × {piece_h:.1f} mm, and the sheet has "
+            f"{room_w:.1f} × {room_h:.1f} mm inside its margin. Use a smaller piece, a "
+            "smaller margin or a bigger sheet.",
             code="plate.tooBig",
             values={
                 "piece_w": round(piece_w, 1),
@@ -125,9 +128,8 @@ def plan_plate(
             places = fit
     if places > MAX_PLACES:
         raise DesignError(
-            f"{places} pieces on one plate is more than this app lays out; keep it "
-            f"under {MAX_PLACES}. Above that the plan takes longer to build than the "
-            "job takes to burn.",
+            f"{places} pieces are too many for one sheet. Use a bigger gap or a smaller "
+            f"sheet, for at most {MAX_PLACES}.",
             code="plate.tooMany",
             values={"places": places, "max": MAX_PLACES},
         )
@@ -188,7 +190,7 @@ class Plating:
             ]
         if not nodes:
             raise DesignError(
-                "There is nothing on the plate to lay out. Draw the piece first.",
+                "There is nothing on the sheet to lay out. Draw one piece first.",
                 code="plate.nothing",
             )
         return nodes
@@ -201,8 +203,8 @@ class Plating:
         bounds = Node.union_bounds(nodes)
         if not bounds or not all(value == value for value in bounds):
             raise DesignError(
-                "This piece has no size on the plate, so there is nothing to lay out. "
-                "A text that reads a column the list has not got is the usual reason.",
+                "These shapes have no size, so nothing can be laid out. Check whether "
+                "a text uses a column that is not in the list.",
                 code="plate.noSize",
             )
         x0, y0, x1, y1 = (value / UNITS_PER_MM for value in bounds)
@@ -283,39 +285,37 @@ class Plating:
         nodes = self._piece(element_ids)
         if self.series is None or not self.series.rows():
             raise DesignError(
-                "No list is attached, so every copy would say the same thing. Import a "
-                "list in the Series window first, or use Repeat if you want plain "
-                "copies.",
+                "There is no list, so all copies would be the same. Import a list in "
+                "the Series window, or use Repeat for plain copies.",
                 code="plate.noList",
             )
         templates = self._templates(nodes)
         if not templates:
             raise DesignError(
-                "Nothing in this piece reads from the list, so the copies would all be "
-                "the same. Put a column into a text first.",
+                "Nothing in this piece uses the list, so the copies would all be the "
+                "same. Put a column in a text first.",
                 code="plate.nothingReads",
             )
         if step_of(templates) > 1:
             raise DesignError(
-                "This plate is already laid out: its pieces read further down the list "
-                "than the first row. Undo that first, or lay out the single piece you "
-                "started from.",
+                "This sheet has already been filled. Undo that first, or start again "
+                "from one piece.",
                 code="plate.alreadyFilled",
             )
         if any(holder.absolute for text in templates for holder in placeholders(text)):
             # An absolute `{name#3}` says "row four, whatever the pointer" — every copy
             # of it engraves that same row, so shifting the copies would be a lie.
             raise DesignError(
-                "This piece names a fixed row, so its copies would all engrave that one "
-                "row. Take the row number out of the placeholder first.",
+                "This piece uses one fixed row, so all copies would be the same. Take "
+                "the row number out of the column in the text.",
                 code="plate.fixedRow",
             )
 
         plan = self.plan(element_ids, margin_mm, gap_mm)
         if plan["places"] < 2:
             raise DesignError(
-                "Only one of these fits on the plate, so there is nothing to lay out. "
-                "The series burns them one plate at a time.",
+                "Only one of these fits on the sheet, so there is nothing to lay out. "
+                "The series burns them sheet by sheet.",
                 code="plate.onlyOne",
             )
 
@@ -399,13 +399,13 @@ class Plating:
             members = self._in_cell(box)
             if len(members) < 2:
                 continue
-            if len({self._group_of(node) for node in members}) == 1 and self._group_of(
-                members[0]
-            ) is not None:
+            groups = {Nesting._group_of(node) for node in members}
+            if len(groups) == 1 and None not in groups:
                 # Already one group — the piece you started from, which keeps its own.
                 continue
-            self.elements.set_emphasis(members)
-            self.drawing.runner.run("group")
+            if with_their_effects(members) is None:
+                continue  # A hatch over two places cannot go into one group.
+            self.drawing.gather(members)
             made += 1
         return made
 
@@ -434,14 +434,6 @@ class Plating:
             return
         self.elements.set_emphasis(going)
         self.drawing.runner.run("element delete")
-
-    def _group_of(self, node):
-        parent = getattr(node, "parent", None)
-        found = None
-        while parent is not None and getattr(parent, "type", "") == "group":
-            found = parent
-            parent = getattr(parent, "parent", None)
-        return found
 
     @staticmethod
     def _members(group) -> list:

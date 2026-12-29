@@ -64,9 +64,6 @@ async function measureBed() {
 
 async function freshBed() {
 	await fetch(`${BASE}/api/design/clear`, { method: 'POST' });
-	// And throw the autosave away: an empty bed plus a saved state makes the app offer
-	// to restore it, and that card sits over the whole canvas.
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	// A clean URL: the reload would otherwise restore a selection of a shape that has
 	// just been cleared away.
 	await page.goto(`${BASE}/?tab=design`, { waitUntil: 'domcontentloaded' });
@@ -83,7 +80,6 @@ before(async () => {
 	if (!machines.some((m) => m.configured)) {
 		await post('/api/machines', { info: 'ruida-beta', label: 'Lock test bench' });
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await fetch(`${BASE}/api/design/clear`, { method: 'POST' });
 
 	browser = await chromium.launch();
@@ -150,7 +146,7 @@ test('a locked shape shows no handles and cannot be dragged', async (t) => {
 	assert.ok((await handles()) > 0, 'unlocking did not give the handles back');
 });
 
-test('the bed menu counts what lies on top of what, and removing says how many went', async (t) => {
+test('the bed menu removes what lies on top of what, says how many went, and undo is beside it', async (t) => {
 	if (!reachable) return noServer(t, BASE);
 	await freshBed();
 	// Three of one rectangle and two of one circle: two stacks, three shapes too many.
@@ -180,28 +176,21 @@ test('the bed menu counts what lies on top of what, and removing says how many w
 	};
 
 	await openIt();
-	const question = await dialogText();
-	assert.match(
-		question ?? '',
-		/3 shapes lie on top of another one, in 2 places/,
-		`the question did not count the stacks: ${question}`
-	);
-
-	await page
-		.getByRole('button', { name: /^Remove 3$/ })
-		.click();
-	await page.waitForTimeout(1500);
+	// No window: the way back is in the message, and it brings back all three at once.
+	assert.equal(await dialogText(), null);
 	assert.equal((await design()).elements.length, 2, 'the wrong number of shapes was removed');
-	const note = await page.evaluate(() => document.body.innerText);
-	assert.match(note, /3 duplicates removed/, 'nothing said how many went');
+	const said = page.locator('.tidied');
+	assert.match(await said.innerText(), /3 duplicates removed/, 'nothing said how many went');
+	await said.getByRole('button', { name: /^Undo/ }).click();
+	await page.waitForTimeout(1500);
+	assert.equal((await design()).elements.length, 5, 'one undo did not bring them back');
+	assert.equal(await said.count(), 0, 'the message is about something that is undone');
 
-	// Asked again, it says so instead of offering to remove nothing.
 	await openIt();
-	const second = await dialogText();
-	assert.match(second ?? '', /No two shapes in this design lie on top of each other/);
-	assert.equal(
-		await page.getByRole('button', { name: /^Remove/ }).count(),
-		0,
-		'a Remove button was offered with nothing to remove'
-	);
+	assert.equal((await design()).elements.length, 2);
+	// Asked again, it says so, and there is nothing to take back.
+	await openIt();
+	assert.match(await said.innerText(), /No shapes lie on top of each other/);
+	assert.equal(await said.getByRole('button', { name: /^Undo/ }).count(), 0);
+	assert.equal(await dialogText(), null);
 });

@@ -10,13 +10,29 @@ of truth — including its automatic classification, which is wanted here: a new
 red shape should land in the cut layer by itself.
 """
 
+import colorsys
+import math
 import re
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from copy import copy
 
+from . import effects
 from .commands import CommandRunner, plan_seconds
-from .design import _xy, operation_label
-from .edits import DesignError, _finite, _positive
+from .design import _xy, effects_only, operation_label, shapes_in
+from .edits import (
+    FILLS_AN_AREA,
+    SETTING_LAYERS,
+    DesignError,
+    _finite,
+    _layer_kind,
+    _positive,
+    _takes_only,
+    interval_to_dpi,
+)
+from .looking import LookingFonts, picture, wanted
 from .palette import normalise
+from .picture import Photos
+from .refusals import fault, note
 from .series import require_known_columns
 # `LABEL_LAYER` is re-exported through this module rather than merely imported:
 # `api/tests/test_import_hygiene.py` reads it from here.
@@ -52,11 +68,28 @@ TEXT_OPTIONS = {
 # question is asked *before* the new layer is made. Kept to the one narrow kind on purpose:
 # a table of everything would drift away from the engine without anybody noticing.
 NARROW_LAYERS = {"dots": ("elem point",)}
+# And the kinds that burn a hatch or a wobble: those are lines, and only these follow a line.
+EFFECT_LAYERS = ("cut", "engrave")
 
 
 def _may_hold(kind: str, node) -> bool:
+    if str(getattr(node, "type", "")).startswith("effect "):
+        return kind in EFFECT_LAYERS
     allowed = NARROW_LAYERS.get(kind)
     return allowed is None or str(getattr(node, "type", "")) in allowed
+
+
+def _refuse_effects(kind: str, nodes) -> None:
+    """A hatch or a wobble that would vanish from what burns, without a word."""
+    if any(
+        str(getattr(node, "type", "")).startswith("effect ") and not _may_hold(kind, node)
+        for node in nodes
+    ):
+        raise DesignError(
+            "This layer burns a hatch or wobble, and only Cut and Line engrave can do "
+            "that. Choose one of those two.",
+            code="layer.effectNeedsLines",
+        )
 
 
 OPERATIONS = {
@@ -132,8 +165,8 @@ def _check_placeholders(text: str, columns=None) -> None:
     names = _PLACEHOLDER.findall(text)
     if "{" in remainder or "}" in remainder or any(not n.strip() for n in names):
         raise DesignError(
-            "A curly bracket has to open and close once around a column name, and a "
-            "bracket cannot be burned as a bracket.",
+            "Curly brackets can only stand around a column name, once each. They "
+            "cannot be burned as text.",
             code="draw.bracesInText",
         )
     for name in names:
@@ -154,8 +187,8 @@ def _check_placeholders(text: str, columns=None) -> None:
             continue
         if offset < 0:
             raise DesignError(
-                "A placeholder cannot count backwards. It would read the list's own "
-                "bookkeeping instead of a row.",
+                "A column in a text cannot count back. Use the current row or a later "
+                "one.",
                 code="draw.backwardsPlaceholder",
             )
     # Last, because the two above are about the text alone and hold whether a list is
@@ -183,46 +216,26 @@ def _passes_of(node) -> int:
         return 1
 
 
-def _is_filled(node) -> bool:
-    """Does this shape have an area to raster? An image is one itself."""
-    if str(getattr(node, "type", "")) == "elem image":
-        return True
-    fill = getattr(node, "fill", None)
-    if fill is None or getattr(fill, "value", None) is None:
-        return False
-    return getattr(fill, "alpha", 255) != 0
+def _left_out(node, refusal) -> dict:
+    return {"id": node.id, "error": refusal}
 
 
-#: What a shape is called in a refusal, per element type. The engine's own type strings
-#: ("elem rect") are not a name a reader recognises.
-_SHAPE_WORDS = {
-    "elem rect": "a rectangle",
-    "elem ellipse": "an ellipse",
-    "elem polyline": "a polyline",
-    "elem path": "a path",
-    "elem line": "a line",
-    "elem point": "a point",
-    "elem text": "a text",
-    "elem image": "an image",
-}
-
-
-def _shape_name(node) -> str:
+def _said(left_out) -> list[dict]:
     """
-    The shape by the shortest name that identifies it.
+    The shapes an edit leaves as they are, each with its reason.
 
-    A label if it has one, because that is the name the user gave it; otherwise the id,
-    which is what the interface and the API both key on and what a script can look up.
-    The type word is the last resort — it names a kind and not a shape, but it beats
-    saying nothing.
+    The reason comes with its code and values like a refusal, so that the interface can say
+    it in the reader's language.
     """
-    label = getattr(node, "label", None)
-    if isinstance(label, str) and label.strip():
-        return f'"{label.strip()}"'
-    element_id = getattr(node, "id", None)
-    if isinstance(element_id, str) and element_id.strip():
-        return element_id.strip()
-    return _SHAPE_WORDS.get(str(getattr(node, "type", "")), "this shape")
+    return [
+        {
+            "id": one["id"],
+            "reason": str(one["error"]),
+            "code": one["error"].code,
+            "values": one["error"].values or {},
+        }
+        for one in left_out
+    ]
 
 
 def _number(value):
@@ -241,6 +254,8 @@ class Drawing:
         self.runner = runner or CommandRunner(kernel)
         # Layers made by hand, so that they stay visible while they are empty.
         self.user_operations: set[str] = set()
+        self.photos = Photos()
+        self._looking_fonts = LookingFonts()
         # A callable that hands back the operations of test grids; those are locked
         # because their values *are* the sweep.
         self.grid_operations = lambda: {}
@@ -313,7 +328,10 @@ class Drawing:
                 )
             cleaned.append([_finite(value, "point") for value in point])
         if len(cleaned) < 2:
-            raise DesignError("A path needs at least two points.", code="draw.needsTwoPoints")
+            raise DesignError(
+                "A path needs at least two points.",
+                code="draw.needsTwoPoints",
+            )
 
         def at(values, index=0):
             return complex(
@@ -354,7 +372,9 @@ class Drawing:
     def create(self, kind: str, **fields) -> dict:
         if kind not in SHAPES:
             raise DesignError(
-                f"Unknown shape: {kind}. Choose from {', '.join(sorted(SHAPES))}."
+                f"Unknown shape: {kind}. Choose from {', '.join(sorted(SHAPES))}.",
+                code="draw.unknownShape",
+                values={"kind": kind, "known": ', '.join(sorted(SHAPES))},
             )
         values = {}
         for name in SHAPES[kind]:
@@ -383,7 +403,7 @@ class Drawing:
                     self._single_layer(node)
                 self._seed_from_memory(before_ops)
         if not created:
-            raise DesignError("The engine drew nothing.")
+            raise fault("The engine drew nothing.")
 
         self.elements.set_emphasis(created)
         self._refresh()
@@ -460,6 +480,9 @@ class Drawing:
             for reference in list(getattr(node, "_references", []))
             if reference.parent is not None
         ]
+        if effects.wobbled(node):
+            effects.leave_layers(node)
+            return
         own = [r for r in references if not self._is_board_layer(r.parent)]
         # Only board layers? Then this shape does not belong there anyway, and there is
         # no alternative among the references either: strip them all, and through its own
@@ -520,7 +543,11 @@ class Drawing:
         ]
         for node in shapes:
             self._single_layer(node)
-        loose = [node for node in shapes if not self._layers_of(node)]
+        loose = [
+            node
+            for node in shapes
+            if not self._layers_of(node) and not effects.wobbled(node)
+        ]
         if loose and getattr(self.elements, "classify_new", True):
             self.elements.classify(loose)
             for node in loose:
@@ -529,7 +556,11 @@ class Drawing:
         for op in fresh:
             if op.parent is not None and not op.children:
                 op.remove_node()
-        return {"unassigned": [n.id for n in shapes if not self._layers_of(n)]}
+        return {
+            "unassigned": [
+                n.id for n in shapes if not self._layers_of(n) and not effects.wobbled(n)
+            ]
+        }
 
     def dissolve_colour_groups(self, before_nodes: set) -> int:
         """
@@ -686,10 +717,16 @@ class Drawing:
                 half = min(v["width_mm"], v["height_mm"]) / 2
                 if size > half:
                     raise DesignError(
-                        f"A corner radius of {size:g} mm does not fit in a rectangle "
-                        f"of {v['width_mm']:g}×{v['height_mm']:g} mm. At most "
+                        f"A corner radius of {size:g} mm does not fit in a rectangle of "
+                        f"{v['width_mm']:g} × {v['height_mm']:g} mm. Use at most "
                         f"{half:g} mm.",
                         code="draw.radiusTooBig",
+                        values={
+                            "size": size,
+                            "width": v['width_mm'],
+                            "height": v['height_mm'],
+                            "max": half,
+                        },
                     )
                 row += f" -x {_mm(size)} -y {_mm(size)}"
             return row
@@ -707,10 +744,14 @@ class Drawing:
             return f"line {_mm(v['x1_mm'])} {_mm(v['y1_mm'])} {_mm(v['x2_mm'])} {_mm(v['y2_mm'])}"
         text = str(fields.get("text") or "").strip()
         if not text:
-            raise DesignError("Text cannot be empty.", code="draw.emptyText")
+            raise DesignError(
+                "There is no text yet. Type something first.",
+                code="draw.emptyText",
+            )
         if '"' in text:
             raise DesignError(
-                "Quotation marks in text are not supported yet.",
+                "Straight quotation marks (\") cannot be used in a text. Use curly "
+                "ones (“ ”) instead.",
                 code="draw.quotesInText",
             )
         _check_placeholders(text, self._columns())
@@ -723,8 +764,8 @@ class Drawing:
             # ends the argument halfway through and the rest of the name becomes commands.
             if '"' in font:
                 raise DesignError(
-                    "A font name cannot hold a quotation mark. Pick the font from the "
-                    "list instead of typing it.",
+                    "A font name cannot hold a quotation mark. Choose the font from "
+                    "the list.",
                     code="draw.badFontName",
                 )
             parts += ["-f", f'"{font}"']
@@ -755,41 +796,109 @@ class Drawing:
         """
         from meerk40t.core.units import UNITS_PER_MM
 
-        node = self._nodes([element_id], protect="changed")[0]
-        if getattr(node, "mktext", None) is None:
-            raise DesignError(
-                "This element is not editable text.", code="draw.notText"
-            )
-        registry = getattr(self.kernel.root, "fonts", None)
-        if registry is None:
-            raise DesignError("No font support available.", code="draw.noFonts")
-
-        text = node.mktext
+        node, registry, text, values = self._plan_text(element_id, fields)
         with self.elements.undoscope("Change text"):
-            if fields.get("text") is not None:
-                new = str(fields["text"]).strip()
-                if not new:
-                    raise DesignError("Text cannot be empty.", code="draw.emptyText")
-                _check_placeholders(new, self._columns())
-                text = new
-            if fields.get("font"):
-                node.mkfont = str(fields["font"])
-            if fields.get("font_size_mm") is not None:
-                node.mkfontsize = _positive(fields["font_size_mm"], "font_size_mm") * UNITS_PER_MM
-            if fields.get("spacing") is not None:
-                node.mkfontspacing = _positive(fields["spacing"], "spacing")
-            if fields.get("align") is not None:
-                align = str(fields["align"])
-                if align not in self.ALIGNMENTS:
-                    raise DesignError(
-                        "Text alignment has to be start, middle or end.",
-                        code="draw.badAlign",
-                    )
-                node.mkalign = align
+            for name, value in values.items():
+                setattr(node, name, value)
             registry.update_linetext(node, text)
         self.elements.validate_ids()
         self._refresh()
         return {"id": node.id, "text": node.mktext}
+
+    def _plan_text(self, element_id: str, fields: dict):
+        """
+        What a change to a text writes: the node, its new words and its new values.
+
+        Asked in full before anything is written. A bad alignment used to be refused after
+        the typeface beside it had already been changed.
+        """
+        from meerk40t.core.units import UNITS_PER_MM
+
+        node = self._nodes([element_id], protect="changed")[0]
+        if getattr(node, "mktext", None) is None:
+            raise DesignError(
+                "This shape is not a text you can edit.",
+                code="draw.notText",
+            )
+        registry = self._fonts()
+        text = node.mktext
+        values = {}
+        if fields.get("text") is not None:
+            text = str(fields["text"]).strip()
+            if not text:
+                raise DesignError(
+                    "There is no text yet. Type something first.",
+                    code="draw.emptyText",
+                )
+            _check_placeholders(text, self._columns())
+        if fields.get("font"):
+            values["mkfont"] = str(fields["font"])
+        if fields.get("font_size_mm") is not None:
+            size = _positive(fields["font_size_mm"], "font_size_mm")
+            values["mkfontsize"] = size * UNITS_PER_MM
+        if fields.get("spacing") is not None:
+            values["mkfontspacing"] = _positive(fields["spacing"], "spacing")
+        if fields.get("align") is not None:
+            values["mkalign"] = str(fields["align"])
+            if values["mkalign"] not in self.ALIGNMENTS:
+                raise DesignError(
+                    "Text aligns to the left, the middle or the right.",
+                    code="draw.badAlign",
+                )
+        return node, registry, text, values
+
+    def _fonts(self):
+        registry = getattr(self.kernel.root, "fonts", None)
+        if registry is None:
+            raise DesignError(
+                "OpenKerf cannot draw text on this computer: the support for fonts is "
+                "missing.",
+                code="draw.noFonts",
+            )
+        return registry
+
+    def preview_text(self, element_id=None, check=wanted, **fields) -> dict:
+        """
+        The text as it will stand on the bed, without putting it there.
+
+        With an `element_id` what `update_text` would make of that text, without one what
+        `create("text")` would place at `x_mm`, `y_mm`. Refused for the same reasons, and
+        drawn by the engine's own two functions (`LookingFonts`).
+        """
+
+        from meerk40t.core.units import Length
+
+        check()
+        if element_id is not None:
+            node, registry, text, values = self._plan_text(element_id, fields)
+            likeness = copy(node)
+            for name, value in values.items():
+                setattr(likeness, name, value)
+            self._looking_fonts.draw(
+                registry, lambda fonts: fonts.update_linetext(likeness, text)
+            )
+        else:
+            at = {name: _finite(fields.get(name), name) for name in SHAPES["text"]}
+            self._command("text", at, fields)  # Refuses what cannot be placed.
+            registry = self._fonts()
+            size = fields.get("font_size_mm")
+            spacing = fields.get("spacing")
+
+            def place(fonts):
+                return fonts.create_linetext_node(
+                    float(Length(_mm(at["x_mm"]))),
+                    float(Length(_mm(at["y_mm"]))),
+                    str(fields["text"]).strip(),
+                    str(fields.get("font") or "").strip() or None,
+                    float(Length("20px" if size is None else _mm(float(size)))),
+                    1 if spacing is None else float(f"{float(spacing):g}"),
+                )
+
+            likeness = self._looking_fonts.draw(registry, place)
+        shapes = []
+        if likeness is not None and likeness.geometry.index:
+            shapes = picture([(element_id, likeness.as_geometry())])
+        return {"shapes": shapes, "left_out": []}
 
     #: The default bridge: four of two millimetres.
     #:
@@ -837,7 +946,8 @@ class Drawing:
             length = _finite(length_mm, "length_mm")
             if length <= 0:
                 raise DesignError(
-                    "A bridge needs a length greater than zero.", code="bridges.needsLength"
+                    "A bridge needs a length greater than zero.",
+                    code="bridges.needsLength",
                 )
         else:
             length = None
@@ -845,19 +955,21 @@ class Drawing:
         if positions_percent is not None:
             if not isinstance(positions_percent, (list, tuple)) or not positions_percent:
                 raise DesignError(
-                    "Name at least one place for a bridge, or ask for a number of them.",
+                    "Choose at least one bridge, or remove the bridges.",
                     code="bridges.needsCount",
                 )
             spots = [_finite(value, "positions_percent") for value in positions_percent]
             for value in spots:
                 if not 0 <= value <= 100:
                     raise DesignError(
-                        "A bridge sits somewhere between 0 and 100 percent along the path.",
+                        "The place of a bridge is between 0 and 100 percent of the "
+                        "outline.",
                         code="bridges.percentRange",
                     )
             if len(spots) > MAX_COUNT:
                 raise DesignError(
-                    f"More than {MAX_COUNT} bridges in one contour is not a cut any more.",
+                    "That is too many bridges for one outline. Use at most "
+                    f"{MAX_COUNT}.",
                     code="bridges.tooMany",
                     values={"max": MAX_COUNT},
                 )
@@ -866,12 +978,13 @@ class Drawing:
             wanted = int(_finite(count, "count"))
             if wanted <= 0:
                 raise DesignError(
-                    "Ask for at least one bridge, or clear them instead.",
+                    "Choose at least one bridge, or remove the bridges.",
                     code="bridges.needsCount",
                 )
             if wanted > MAX_COUNT:
                 raise DesignError(
-                    f"More than {MAX_COUNT} bridges in one contour is not a cut any more.",
+                    "That is too many bridges for one outline. Use at most "
+                    f"{MAX_COUNT}.",
                     code="bridges.tooMany",
                     values={"max": MAX_COUNT},
                 )
@@ -887,7 +1000,8 @@ class Drawing:
         skipped = len(nodes) - len(targets)
         if not targets:
             raise DesignError(
-                "Bridges only work on a rectangle, an ellipse, a polyline or a path.",
+                "Bridges only fit on a rectangle, an ellipse, a polyline or a path. "
+                "Select one of those.",
                 code="bridges.notSupported",
             )
 
@@ -932,17 +1046,29 @@ class Drawing:
         if too_tight:
             node, final_length, number, total = min(too_tight, key=lambda row: row[3])
             fine = len(plan) - len(too_tight)
-            where = _shape_name(node)
-            tally = (
-                ""
-                if len(plan) == 1
-                else f" {fine} of the {len(plan)} shapes would have been fine."
-            )
+            if len(plan) > 1:
+                # Which one it is, by where it lies: a shape has no name on the screen
+                # unless somebody gave it one, and its X and Y are always there.
+                x, y, _, _ = node.bounds
+                raise DesignError(
+                    f"These bridges fit on {fine} of {len(plan)} shapes. The outline at "
+                    f"X {x / UNITS_PER_MM:.1f}, Y {y / UNITS_PER_MM:.1f} is too short "
+                    f"({total:.1f} mm). Use fewer or shorter bridges.",
+                    code="bridges.tooMuchOfSome",
+                    values={
+                        "fine": fine,
+                        "total": len(plan),
+                        "x": round(x / UNITS_PER_MM, 1),
+                        "y": round(y / UNITS_PER_MM, 1),
+                        "length": round(total, 1),
+                    },
+                )
             raise DesignError(
-                f"{number} bridges of {final_length:g} mm take "
-                f"{number * final_length:g} mm of the contour of {where}, and that "
-                f"contour is {total:.1f} mm long; at most half of it may be bridge."
-                f"{tally} Use fewer or shorter bridges."
+                f"An outline of {total:.1f} mm is too short for {number} bridges of "
+                f"{final_length:g} mm: at most half may be bridge. Use fewer or shorter "
+                "bridges.",
+                code="bridges.tooMuch",
+                values={"n": number, "size": final_length, "length": round(total, 1)},
             )
 
         with self.elements.undoscope("Bridges"):
@@ -974,7 +1100,7 @@ class Drawing:
     STENCIL_PER_ISLAND = 2
 
     def make_stencil(
-        self, element_ids, bridge_mm=None, per_island=None, preview=False
+        self, element_ids, bridge_mm=None, per_island=None, preview=False, check=wanted
     ) -> dict:
         """
         Bridge the parts of a cut-out shape that would otherwise fall out.
@@ -985,8 +1111,8 @@ class Drawing:
         `mktabpositions` an ordinary bridge uses, so the plan, the burn time and the RD
         stream need nothing new.
 
-        `preview=True` measures and reports without writing, which is what the window
-        beside the canvas reads while you turn the two numbers.
+        `preview=True` measures and draws without writing, which is what the page beside the
+        bed reads while you turn the two numbers.
         """
         from meerk40t.core.units import UNITS_PER_MM
 
@@ -997,35 +1123,36 @@ class Drawing:
         count = self.STENCIL_PER_ISLAND if per_island is None else int(per_island)
         if count < 1:
             raise DesignError(
-                "A stencil needs at least one bridge per island, or the island falls out.",
+                "A stencil needs at least one bridge per island, or the island falls "
+                "out.",
                 code="stencil.needsBridge",
             )
         if width < MIN_BRIDGE_MM:
             raise DesignError(
-                f"A bridge of {width:g} mm is narrower than {MIN_BRIDGE_MM:g} mm, and a "
-                "CO2 cut is 0.1 to 0.3 mm wide itself: it would burn away and the island "
-                "would fall out anyway.",
-                code="stencil.bridgeTooThin",
                 # `mm` and not `n`: `n` is the plural selector on the interface side and is
                 # the one value that deliberately does not go through `Intl`, so a
                 # millimetre figure called `n` reaches a Dutch reader as 0.2 beside a canvas
                 # that writes 0,2.
+                f"A bridge of {width:g} mm burns away with the cut, and the island "
+                f"falls out. Use at least {MIN_BRIDGE_MM:g} mm.",
+                code="stencil.bridgeTooThin",
                 values={"mm": width, "min": MIN_BRIDGE_MM},
             )
 
         nodes = self._nodes(element_ids)
-        shapes, skipped = [], 0
+        shapes, left_out = [], []
         for node in nodes:
-            if str(node.type) not in TAB_TYPES_NOTE:
-                skipped += 1
+            if str(node.type) in TAB_TYPES_NOTE:
+                shapes.append(node)
                 continue
-            shapes.append(node)
-        if not shapes:
-            raise DesignError(
-                "None of the selected shapes is one a stencil can be made of. Choose a "
-                "closed shape, or text in an outline typeface.",
+            refusal = DesignError(
+                "No stencil can be made of these shapes. Choose a closed shape, or "
+                "text in an outline font.",
                 code="stencil.nothingToDo",
             )
+            left_out.append(_left_out(node, refusal))
+        if not shapes:
+            raise left_out[0]["error"]
 
         # The whole selection at once, and that is not a nicety: nesting is a property of
         # the drawing and not of one shape. Measured on three rectangles drawn inside one
@@ -1035,7 +1162,7 @@ class Drawing:
         # islands. Whether that is one path with three contours or three shapes on top of
         # each other is a drawing decision, not a stencil one.
         pairs = [(node.id, node.as_geometry()) for node in shapes]
-        plan = plan_many(pairs, width, count, UNITS_PER_MM)
+        plan = plan_many(pairs, width, count, UNITS_PER_MM, check)
 
         if plan["islands"] == 0:
             # The commonest way to arrive here is a single-stroke typeface, and that is a
@@ -1044,16 +1171,14 @@ class Drawing:
             # font is ten contours of which nine are open; in Arial it is nine closed ones.
             if plan["open_contours"]:
                 raise DesignError(
-                    f"{plan['open_contours']} of these contours are open lines rather than "
-                    "outlines, so nothing in them can fall out. A stencil needs an outline "
-                    "typeface; a single-stroke one draws letters with strokes and has no "
-                    "inside.",
+                    f"{plan['open_contours']} of these outlines are open lines, so "
+                    "nothing can fall out of them. Choose closed shapes, or text in an "
+                    "outline font.",
                     code="stencil.singleStroke",
                     values={"n": plan["open_contours"]},
                 )
             raise DesignError(
-                "Nothing in this shape would fall out: there is no part of it that the cut "
-                "would set loose. It needs no bridges.",
+                "Nothing falls out of this shape, so it needs no bridges.",
                 code="stencil.noIslands",
             )
 
@@ -1080,12 +1205,12 @@ class Drawing:
                 # in that one case, and every client that knows the code — which is what
                 # the app is — reads "1 gap of 3 mm takes".
                 raise DesignError(
-                    f"{gaps} gaps of {width:g} mm take {taken:g} mm of a contour that is "
-                    f"{length:.1f} mm long; at most half of it may be bridge. Use a "
-                    "narrower bridge, or fewer per island.",
+                    f"{gaps} bridges of {width:g} mm take {taken:g} mm of an outline of "
+                    f"{length:.1f} mm. At most half may be bridge, so use fewer or "
+                    "narrower bridges.",
                     code="stencil.tooMuchBridge",
                     values={
-                        "gaps": gaps,
+                        "n": gaps,
                         "width": width,
                         "taken": taken,
                         "length": round(length, 1),
@@ -1098,7 +1223,8 @@ class Drawing:
             "bridges": plan["bridges"],
             "bridge_mm": width,
             "per_island": count,
-            "skipped": skipped,
+            "skipped": len(left_out),
+            "left_out": _said(left_out),
             # What the bridge has to span. Worth reporting because it is the number that
             # decides whether the setting is sane: on 40 mm Arial the stroke of an 'O' is
             # 3.2 mm, so a 3 mm bridge is very nearly the whole thickness of the letter.
@@ -1109,9 +1235,6 @@ class Drawing:
             # two bridge widths has nowhere to put one.
             "unbridged": plan["unbridged"],
         }
-        if preview:
-            return answer
-
         # Written as geometry and not as the engine's tab attributes, and that is the whole
         # difference between a stencil that works and one that only looks like it. A tab can
         # take a piece *out* of a contour; it cannot add the two cuts across the opening
@@ -1124,7 +1247,10 @@ class Drawing:
 
         from .stencil import stencil_paths
 
-        cuts = stencil_paths(pairs, plan, width * UNITS_PER_MM)
+        cuts = stencil_paths(pairs, plan, width * UNITS_PER_MM, check)
+        if preview:
+            drawn = [(key, cuts[key]) for key, _g in pairs if cuts[key].index]
+            return {**answer, "shapes": picture(drawn)}
         with self.elements.undoscope("Stencil"):
             fresh = []
             for node in shapes:
@@ -1178,7 +1304,10 @@ class Drawing:
 
         node = self._nodes([element_id], protect="changed")[0]
         if node.type != "elem line":
-            raise DesignError("This element is not a line.", code="draw.notALine")
+            raise DesignError(
+                "This shape is not a line.",
+                code="draw.notALine",
+            )
 
         # The client gives points as they lie on the bed; the node keeps them *before*
         # its matrix. Without converting back, a rotated line would jump as soon as you
@@ -1228,11 +1357,17 @@ class Drawing:
     def align(self, element_ids, mode: str) -> dict:
         if mode not in self.ALIGNMENTS_2D:
             raise DesignError(
-                f"Unknown alignment: {mode}. Choose from {', '.join(self.ALIGNMENTS_2D)}."
+                f"Unknown alignment: {mode}. Choose from "
+                f"{', '.join(self.ALIGNMENTS_2D)}.",
+                code="draw.unknownAlign",
+                values={"mode": mode, "known": ', '.join(self.ALIGNMENTS_2D)},
             )
         nodes = self._nodes(element_ids, protect="aligned")
         if len(nodes) < 2:
-            raise DesignError("Aligning needs at least two shapes.", code="draw.needsTwo")
+            raise DesignError(
+                "Select at least two shapes for this.",
+                code="draw.needsTwo",
+            )
         self.elements.set_emphasis(nodes)
         with self.elements.undoscope("Align"):
             self.runner.run(f"align {mode}")
@@ -1242,13 +1377,28 @@ class Drawing:
     def group(self, element_ids) -> dict:
         nodes = self._nodes(element_ids)
         if len(nodes) < 2:
-            raise DesignError("Grouping needs at least two shapes.", code="draw.needsTwo")
-        self.elements.set_emphasis(nodes)
+            raise DesignError(
+                "Select at least two shapes for this.",
+                code="draw.needsTwo",
+            )
         with self.elements.undoscope("Group"):
-            self.runner.run("group")
+            self.gather(nodes)
         self.elements.validate_ids()
         self._refresh()
         return {"grouped": [n.id for n in nodes]}
+
+    def gather(self, nodes) -> None:
+        """One group round these shapes; a hatch or a wobble goes into it as a whole."""
+        units = effects.with_their_effects(nodes)
+        if units is None:
+            raise DesignError(
+                "One of these shapes shares a hatch or wobble with a shape that is not "
+                "selected. Select that one too, then group them.",
+                code="draw.groupSplitsEffect",
+            )
+        self.elements.set_emphasis(units)
+        self.runner.run("group")
+        self.elements.set_emphasis(nodes)
 
     def ungroup(self, element_ids) -> dict:
         """
@@ -1264,7 +1414,8 @@ class Drawing:
                 groups.append(parent)
         if not groups:
             raise DesignError(
-                "This selection is not in a group.", code="draw.notInGroup"
+                "These shapes are not in a group.",
+                code="draw.notInGroup",
             )
         self.elements.set_emphasis(groups)
         with self.elements.undoscope("Ungroup"):
@@ -1283,7 +1434,10 @@ class Drawing:
         factor.
         """
         if axis not in ("horizontal", "vertical"):
-            raise DesignError("The mirror axis has to be 'horizontal' or 'vertical'.")
+            raise DesignError(
+                "The mirror axis has to be 'horizontal' or 'vertical'.",
+                code="draw.badAxis",
+            )
         nodes = self._nodes(element_ids, protect="mirrored")
         self.elements.set_emphasis(nodes)
         factors = "-1 1" if axis == "horizontal" else "1 -1"
@@ -1302,11 +1456,17 @@ class Drawing:
         """
         if operation not in self.BOOLEAN:
             raise DesignError(
-                f"Unknown operation: {operation}. Choose from {', '.join(self.BOOLEAN)}."
+                f"Unknown operation: {operation}. Choose from "
+                f"{', '.join(self.BOOLEAN)}.",
+                code="draw.unknownBoolean",
+                values={"operation": operation, "known": ', '.join(self.BOOLEAN)},
             )
         nodes = self._nodes(element_ids, protect="combined")
         if len(nodes) < 2:
-            raise DesignError(f"{operation} needs at least two shapes.")
+            raise DesignError(
+                "Select at least two shapes to combine.",
+                code="draw.needsTwoToCombine",
+            )
         before = {id(n) for n in self.elements.elems()}
         self.elements.set_emphasis(nodes)
         with self.elements.undoscope(operation):
@@ -1314,7 +1474,8 @@ class Drawing:
         created = [n for n in self.elements.elems() if id(n) not in before]
         if not created:
             raise DesignError(
-                f"{operation} yielded nothing — do the shapes actually overlap?",
+                "Combining left nothing over, so nothing was changed. Do the shapes "
+                "overlap?",
                 code="draw.booleanEmpty",
             )
         self.elements.validate_ids()
@@ -1324,25 +1485,193 @@ class Drawing:
 
     EFFECTS = {"hatch": "effect-hatch", "wobble": "effect-wobble"}
 
-    def offset(self, element_ids, distance_mm) -> dict:
-        """A parallel contour at a distance — for kerf compensation or a border."""
+    def _plan_offset(self, element_ids, distance_mm, check=wanted) -> dict:
+        """The outlines `offset` makes, as `(source, geometry)`, and what makes none."""
+        from .offsetting import OffsetFailed, offset_geometry
+
         distance = _finite(distance_mm, "distance_mm")
         if distance == 0:
-            raise DesignError("An offset of zero yields nothing.")
-        nodes = self._nodes(element_ids, protect="offset")
-        before = {id(n) for n in self.elements.elems()}
-        self.elements.set_emphasis(nodes)
-        with self.elements.undoscope("Offset"):
-            self.runner.run(f"offset {distance:.4f}mm")
-        created = [n for n in self.elements.elems() if id(n) not in before]
-        if not created:
-            raise DesignError("The engine made no offset.", code="draw.noOffset")
+            raise DesignError(
+                "An offset of zero changes nothing. Fill in a distance.",
+                code="draw.offsetZero",
+            )
+        units = distance * self._units_per_mm()
+        made, left_out = [], []
+        for node in self._nodes(element_ids, protect="offset"):
+            check()
+            geometry = self._lines_of(node, box=True)
+            refusal = DesignError(
+                "No outline is left at this distance. Try a smaller one.",
+                code="draw.noOffset",
+            )
+            outline = None
+            try:
+                if geometry is not None:
+                    outline = offset_geometry(geometry, units, check)
+            except OffsetFailed:
+                refusal = DesignError(
+                    "This outline cannot be drawn accurately at this distance. "
+                    "Try another distance.",
+                    code="draw.offsetFailed",
+                )
+            if outline is None:
+                left_out.append(_left_out(node, refusal))
+            else:
+                made.append((node, outline))
+        if not made:
+            raise left_out[0]["error"]
+        return {"distance_mm": distance, "made": made, "left_out": left_out}
+
+    def offset(self, element_ids, distance_mm, preview=False, check=wanted) -> dict:
+        """
+        A parallel contour at a distance — for kerf compensation or a border.
+
+        The engine's `offset` does the same with its own outline (see `offsetting.py` for
+        the one used here), and what it puts beside it is repeated: its name, and no layer.
+        """
+        from meerk40t.core.node.node import Linejoin
+        from meerk40t.core.units import UNITS_PER_PIXEL
+
+        plan = self._plan_offset(element_ids, distance_mm, check)
+        answer = {
+            "distance_mm": plan["distance_mm"],
+            "left_out": _said(plan["left_out"]),
+        }
+        if preview:
+            return {
+                "ids": [],
+                **answer,
+                "shapes": picture((None, outline) for _node, outline in plan["made"]),
+            }
+        created = []
+        with self.elements.undoscope("Offset"), self.elements.node_lock:
+            for node, outline in plan["made"]:
+                fresh = self.elements.elem_branch.add(
+                    type="elem path",
+                    geometry=outline,
+                    stroke=getattr(node, "stroke", None),
+                )
+                fresh.stroke_width = UNITS_PER_PIXEL
+                fresh.linejoin = Linejoin.JOIN_ROUND
+                name = node.id if node.label is None else node.display_label()
+                fresh.label = f"Offset of {name}"
+                created.append(fresh)
         self.elements.validate_ids()
         self.elements.set_emphasis(created)
         self._refresh()
-        return {"ids": [n.id for n in created], "distance_mm": distance}
+        return {"ids": [n.id for n in created], **answer}
 
-    def corners(self, element_ids, style: str, size_mm) -> dict:
+    def _lines_of(self, node, box: bool = False):
+        """
+        The lines of a shape, or None for one that has none, such as a picture.
+
+        With `box`, a picture answers with its frame.
+        """
+        from meerk40t.core.geomstr import Geomstr
+
+        if hasattr(node, "as_geometry"):
+            geometry = node.as_geometry()
+            return geometry if geometry.index else None
+        bounds = getattr(node, "bounds", None) if box else None
+        if not bounds:
+            return None
+        x0, y0, x1, y1 = bounds
+        return Geomstr.rect(x0, y0, x1 - x0, y1 - y0)
+
+    def _plan_corners(self, element_ids, style: str, size_mm, check=wanted) -> dict:
+        """
+        What `corners` makes of every shape, and which it leaves as they are.
+
+        All of it before anything is written: a circle beside a rectangle used to refuse
+        the whole edit after the rectangle had been rounded.
+        """
+
+        from .corners import STYLES, CornerError, corner_geometry
+
+        if style not in STYLES:
+            raise DesignError(
+                f"The corner style “{style}” does not exist. Choose round or chamfer.",
+                code="corners.unknownStyle",
+                values={"style": style},
+            )
+        size = _positive(size_mm, "size_mm")
+        units = size * self._units_per_mm()
+
+        rounded, paths, left_out, skipped = [], [], [], 0
+        for node in self._nodes(element_ids, protect="changed"):
+            check()
+            if style == "round" and str(getattr(node, "type", "")) == "elem rect":
+                try:
+                    radii = self._corner_radii(node, size)
+                except DesignError as e:
+                    left_out.append(_left_out(node, e))
+                    continue
+                likeness = copy(node)
+                likeness.rx, likeness.ry = radii
+                rounded.append((node, likeness.as_geometry(), radii))
+                continue
+            try:
+                geometry = self._lines_of(node)
+                if geometry is None:
+                    raise CornerError(
+                        "No corner can be changed: there are no straight sides, or the "
+                        "size is too big for them. Choose a smaller size.",
+                        code="corners.none",
+                    )
+                fresh, _changed, missed = corner_geometry(geometry, units, style)
+            except CornerError as e:
+                left_out.append(_left_out(node, e))
+                continue
+            skipped += missed
+            paths.append((node, fresh))
+        if not rounded and not paths:
+            # Of several rectangles the smallest: its largest size fits them all.
+            first = min(
+                (one["error"] for one in left_out),
+                key=lambda error: (error.values or {}).get("max", math.inf),
+            )
+            raise DesignError(str(first), code=first.code, values=first.values)
+        return {
+            "size_mm": size,
+            "rounded": rounded,
+            "paths": paths,
+            "left_out": left_out,
+            "skipped": skipped,
+        }
+
+    def _corner_radii(self, node, size: float) -> tuple[float, float]:
+        """
+        `rx` and `ry` for corners of this size in mm, however the rectangle was stretched.
+
+        The engine draws any radius it is given. On a rectangle of 80 x 50 mm the outline ran
+        back over itself from 26 mm, and at 60 mm it was a bow tie of 80 x 70 mm that burned.
+        Its radii are in the measure from before the stretching: after making 80 x 50 into
+        160 x 50, corners of 10 mm came out 20 mm long and stuck out 0.4 mm.
+        """
+        matrix = node.matrix
+        wide = math.hypot(matrix.a, matrix.b)
+        high = math.hypot(matrix.c, matrix.d)
+        per_mm = self._units_per_mm()
+        width = abs(node.width) * wide / per_mm
+        height = abs(node.height) * high / per_mm
+        half = min(width, height) / 2
+        largest = round(half, 3)
+        if size > half + 0.001 or not half:
+            raise DesignError(
+                f"A corner radius of {size:g} mm does not fit in a rectangle of "
+                f"{round(width, 2):g} × {round(height, 2):g} mm. Use at most {largest:g} mm.",
+                code="draw.radiusTooBig",
+                values={
+                    "size": size,
+                    "width": round(width, 2),
+                    "height": round(height, 2),
+                    "max": largest,
+                },
+            )
+        units = min(size, half) * per_mm
+        return units / wide, units / high
+
+    def corners(self, element_ids, style: str, size_mm, preview=False, check=wanted) -> dict:
         """
         Hoeken afronden of afschuinen.
 
@@ -1356,47 +1685,39 @@ class Drawing:
           field. The engine decides that an `elem rect` always ends *round*, so a
           chamfered rectangle *cannot* stay there — see the head of `corners.py`.
         """
-        from meerk40t.core.geomstr import Geomstr
         from meerk40t.svgelements import Matrix
 
-        from .corners import STYLES, CornerError, corner_geometry
-
-        if style not in STYLES:
-            raise DesignError(
-                f"Unknown corner style: {style}. Choose 'round' or 'chamfer'."
-            )
-        size = _positive(size_mm, "size_mm")
-        nodes = self._nodes(element_ids, protect="changed")
-        units = self._units_per_mm()
-
-        afgerond, paths, skipped = [], [], 0
+        plan = self._plan_corners(element_ids, style, size_mm, check)
+        answer = {
+            "skipped": plan["skipped"],
+            "style": style,
+            "size_mm": plan["size_mm"],
+            "left_out": _said(plan["left_out"]),
+        }
+        if preview:
+            made = [(node, geometry) for node, geometry, *_ in plan["rounded"] + plan["paths"]]
+            return {
+                "rounded": [node.id for node, *_ in plan["rounded"]],
+                "paths": [node.id for node, _geometry in plan["paths"]],
+                **answer,
+                "shapes": picture((node.id, geometry) for node, geometry in made),
+            }
+        paths = []
         with self.elements.undoscope("Corners"):
-            for node in nodes:
-                if style == "round" and str(getattr(node, "type", "")) == "elem rect":
-                    node.rx = node.ry = size * units
-                    # A raw assignment reports nothing to the node, so it would
-                    # otherwise carry its old bounding box — the same pitfall as with
-                    # `grid`/`radial` (see CLAUDE.md).
-                    vergeet = getattr(node, "set_dirty_bounds", None)
-                    if vergeet is not None:
-                        vergeet()
-                    node.altered()
-                    afgerond.append(node.id)
-                    continue
-                geom = node.as_geometry()
-                try:
-                    fresh, _gewijzigd, missed = corner_geometry(
-                        geom, size * units, style
-                    )
-                except CornerError as e:
-                    raise DesignError(str(e), code=getattr(e, "code", None)) from e
-                skipped += missed
+            for node, _geometry, radii in plan["rounded"]:
+                node.rx, node.ry = radii
+                # A raw assignment reports nothing to the node, so it would otherwise carry
+                # its old bounding box — the same pitfall as with `grid`/`radial` (see
+                # CLAUDE.md).
+                node.set_dirty_bounds()
+                node.altered()
+            for node, geometry in plan["paths"]:
                 # `replace_node` hands back the *new* node; the old one is disconnected
                 # after that and its id says nothing any more.
                 paths.append(
                     node.replace_node(
                         type="elem path",
-                        geometry=fresh,
+                        geometry=geometry,
                         matrix=Matrix(),
                         stroke=getattr(node, "stroke", None),
                         fill=getattr(node, "fill", None),
@@ -1406,11 +1727,9 @@ class Drawing:
         self.elements.validate_ids()
         self._refresh()
         return {
-            "rounded": afgerond,
+            "rounded": [node.id for node, *_ in plan["rounded"]],
             "paths": [n.id for n in paths],
-            "skipped": skipped,
-            "style": style,
-            "size_mm": size,
+            **answer,
         }
 
     def simplify(self, element_ids) -> dict:
@@ -1422,25 +1741,246 @@ class Drawing:
         self._refresh()
         return {"simplified": [n.id for n in nodes]}
 
+    #: Speed in mm/s and power in the engine's thousandths for a hatch or a wobble that has
+    #: no layer to take them from. Weak on purpose: the engine starts at 20 mm/s and 100 %.
+    WEAK_START = (100.0, 200.0)
+
+    def _effect_start(self, nodes) -> tuple[float, float]:
+        """
+        Speed and power for the layer of a new effect: those of the shape's own layer.
+
+        Only a line-engrave or an area layer tells how this material takes a line; a cut
+        layer goes through it. Of several shapes the weakest counts.
+        """
+        found = []
+        for node in nodes:
+            own = [
+                op
+                for op in effects.layers_of(node)
+                if op.type in ("op engrave", "op raster") and op.speed and op.power
+            ]
+            found.append((float(own[0].speed), float(own[0].power)) if own else self.WEAK_START)
+        return min(found, key=lambda one: one[1] / one[0])
+
     def add_effect(self, element_ids, effect: str) -> dict:
         """
-        Vulling (hatch) of wobble op de selectie.
+        Fill the selection with a hatch, or let its line wobble.
 
-        In MeerK40t an effect is not an element property but a node in the operation tree
-        that refers to the elements, so it appears as a layer of its own.
+        In MeerK40t an effect is not a property of the shape but a container in the drawing
+        that a layer refers to. See `effects` for what it burns, and what of the shape's own
+        layer is left.
         """
         command = self.EFFECTS.get(effect)
         if command is None:
             raise DesignError(
-                f"Unknown effect: {effect}. Choose from {', '.join(sorted(self.EFFECTS))}."
+                f"Unknown effect: {effect}. Choose from "
+                f"{', '.join(sorted(self.EFFECTS))}.",
+                code="draw.unknownEffect",
+                values={"effect": effect, "known": ', '.join(sorted(self.EFFECTS))},
             )
         nodes = self._nodes(element_ids, protect="changed")
+        if any(node.type in ("elem image", "elem point", "elem text") for node in nodes):
+            raise DesignError(
+                "A hatch or wobble needs a shape with an outline. Leave photos and points "
+                "out of the selection.",
+                code="effect.noOutline",
+            )
+        # Two at once burn nothing at all: the engine skips an effect inside another.
+        if any(effects.effect_of(node) is not None for node in nodes):
+            raise DesignError(
+                "A shape can have one hatch or wobble, and this one has one already. Remove "
+                "that layer first, then try again.",
+                code="effect.already",
+            )
+        speed, power = self._effect_start(nodes)
         self.elements.set_emphasis(nodes)
+        before = {id(op) for op in self.elements.ops()}
+        known = {id(node) for node in self.elements.elems_nodes()}
         with self.elements.undoscope(f"Add {effect}"):
             self.runner.run(command)
+            made = next(
+                node
+                for node in self.elements.elems_nodes()
+                if id(node) not in known and effects.is_effect(node)
+            )
+            layer = self._effect_layer(made, before, speed, power)
+            effects.settle(self.elements)
         self.elements.validate_ids()
         self._refresh()
-        return {"effect": effect, "ids": [n.id for n in nodes]}
+        return {
+            "effect": effect,
+            "ids": [n.id for n in nodes],
+            # The numbers it burns with, because nobody typed them.
+            "layer": {
+                "id": layer.id,
+                "label": operation_label(layer),
+                "speed_mm_s": float(layer.speed),
+                "power_percent": round(float(layer.power) / 10, 2),
+                "created": id(layer) not in before,
+            },
+        }
+
+    #: Where a copy of a shape finds what its original burns; the engine copies it along.
+    _MARK = "_openkerf_burns"
+
+    @contextmanager
+    def _marked(self, nodes):
+        """Every copy the engine makes in here knows the layers and effect of its original."""
+        turns = {id(op): turn for turn, op in enumerate(self.elements.ops())}
+        kept: dict[int, tuple] = {}
+
+        def layers_of(node) -> list:
+            """Each with its turn, and a copy of it for a sheet where it is not."""
+            return [
+                kept.setdefault(
+                    id(op), (turns.get(id(op), 0), op, copy(op), effects_only(op))
+                )
+                for op in effects.layers_of(node)
+            ]
+
+        packs = {}
+        for effect, chosen in effects.holding(nodes):
+            layers = layers_of(effect)
+            if layers:
+                pack = (copy(effect), layers)
+                packs.update((id(node), pack) for node in chosen)
+        for node in nodes:
+            setattr(node, self._MARK, (id(node), layers_of(node), packs.get(id(node))))
+        try:
+            yield
+        finally:
+            for node in nodes:
+                node.__dict__.pop(self._MARK, None)
+
+    def _unpack(self, before: set) -> None:
+        """
+        A copy burns like the original: in the same layers, with a hatch or wobble like it.
+
+        The engine puts copies in layers by their colour, and makes one when none fits. After
+        a repeat on a Ruida, a rectangle in a cut layer was in that layer *and* in a fresh
+        "Engrave" at 35 mm/s and 100 %, original and copies alike. One in an area layer at
+        101 mm/s and 21 % came on another sheet as that "Engrave", and one in two layers
+        was in one there. And a shape in no layer, which burns nothing, was put in a layer.
+
+        On another sheet it goes into a layer that burns the same, or into a copy of the one
+        it had. Per copy an effect of its own, so that one of them can go elsewhere.
+        `before` are the layers there were.
+        """
+        marks = []
+        for node in list(self.elements.elems()):
+            mark = node.__dict__.pop(self._MARK, None)
+            if mark is not None:
+                marks.append((node, *mark))
+        there = self._layers_again(
+            entry
+            for _node, _original, layers, pack in marks
+            for entry in (*layers, *(pack[1] if pack else ()))
+        )
+        packs: dict[tuple, list] = {}
+        seen: dict[int, int] = {}
+        for node, original, layers, pack in marks:
+            if not any(self._is_board_layer(op) for _turn, op, _like, _only in layers):
+                self._only_in(node, [there[id(op)] for _turn, op, _like, _only in layers])
+            if pack is not None:
+                seen[original] = seen.get(original, 0) + 1
+                packs.setdefault((id(pack[0]), seen[original]), []).append((node, pack))
+        for copies in packs.values():
+            like, layers = copies[0][1]
+            effect = effects.alike(like, [node for node, _pack in copies])
+            for _turn, op, _like, _only in layers:
+                there[id(op)].add_reference(effect)
+            effects.take_the_place(effect)
+        for op in list(self.elements.ops()):
+            if id(op) not in before and not op.children:
+                op.remove_node()
+
+    def _layers_again(self, kept) -> dict:
+        """
+        For each of these layers the one to use here, by the `id` of the layer it was.
+
+        The layer itself where it still is. Otherwise one that burns the same, if possible in
+        the same colour; and if there is none a copy, in the order the layers had.
+        """
+        ops = list(self.elements.ops())
+        here = {id(op) for op in ops}
+        there = {}
+        for _turn, was, like, only in sorted(
+            {id(entry[1]): entry for entry in kept}.values(), key=lambda entry: entry[0]
+        ):
+            if id(was) in here:
+                there[id(was)] = was
+                continue
+            equal = [
+                op
+                for op in ops
+                if effects_only(op) == only
+                and not self._is_board_layer(op)
+                and self._burns_the_same(op, like)
+            ]
+            equal.sort(key=lambda op: str(op.color) != str(like.color))
+            if equal:
+                there[id(was)] = equal[0]
+                continue
+            fresh = copy(like)
+            fresh.id = None
+            self.elements.op_branch.add_node(fresh)
+            if only:
+                self._set_color(fresh, self._effect_colour())
+            there[id(was)] = fresh
+        self.elements.validate_ids()
+        return there
+
+    @staticmethod
+    def _burns_the_same(one, other) -> bool:
+        """The same kind of layer with the same settings, whatever its name and colour."""
+
+        def settings(op) -> dict:
+            found = {}
+            for key, value in vars(op).items():
+                if key.startswith("_") or key in ("id", "label", "lock", "color", "settings"):
+                    continue
+                # A file leaves out what is off, and brings numbers back as text.
+                if value in (None, False, 0, "", "None", "False") or isinstance(
+                    value, (list, dict)
+                ):
+                    continue
+                try:
+                    found[key] = round(float(value), 6)
+                except (TypeError, ValueError):
+                    found[key] = str(value)
+            return found
+
+        return settings(one) == settings(other)
+
+    @staticmethod
+    def _only_in(node, layers) -> None:
+        """In these layers and no other; where it is already, it keeps its turn to burn."""
+        wanted = {id(op) for op in layers}
+        for reference in list(getattr(node, "_references", [])):
+            if reference.parent is not None and id(reference.parent) not in wanted:
+                reference.remove_node()
+        there = {id(op) for op in effects.layers_of(node)}
+        for op in layers:
+            if id(op) not in there:
+                op.add_reference(node)
+
+    @contextmanager
+    def copying(self, nodes):
+        """Around an engine command that copies these shapes; see `_unpack`."""
+        before = {id(op) for op in self.elements.ops()}
+        own = [(node, effects.layers_of(node)) for node in nodes]
+        with self._marked(nodes):
+            yield
+        self._unpack(before)
+        for node, layers in own:
+            self._only_in(node, layers)
+
+    def cut(self, nodes) -> None:
+        """These shapes, emphasised, to the clipboard and off the bed; see `pasted`."""
+        with self.elements.undoscope("Clipboard cut"):
+            with self._marked(nodes):
+                self.runner.run("clipboard cut")
+            effects.drop_idle(self.elements)
 
     def delete(self, element_ids) -> dict:
         nodes = self._nodes(element_ids, protect="deleted")
@@ -1449,6 +1989,7 @@ class Drawing:
             # `delete` on its own does not exist on the base context; `element delete`
             # works on the emphasis selection.
             self.runner.run("element delete")
+            effects.drop_idle(self.elements)
         self._refresh()
         return {"removed": [n.id for n in nodes]}
 
@@ -1456,11 +1997,11 @@ class Drawing:
         nodes = self._nodes(element_ids)
         before = {id(n) for n in self.elements.elems()}
         self.elements.set_emphasis(nodes)
-        with self.elements.undoscope("Duplicate"):
+        with self.elements.undoscope("Duplicate"), self.copying(nodes):
             self.runner.run("copy")
         created = [n for n in self.elements.elems() if id(n) not in before]
         if not created:
-            raise DesignError("The engine duplicated nothing.")
+            raise fault("The engine duplicated nothing.")
         # The engine copies the lock along with everything else, and then the copy of a
         # locked jig cannot be dragged into place — the opposite of what duplicating is
         # for. Measured before this line: duplicate a locked rectangle and the new one
@@ -1519,19 +2060,21 @@ class Drawing:
         copies a group expects a group back; whoever copies three separate shapes expects
         three separate shapes.
         """
-        ouders = {getattr(n, "parent", None) for n in nodes}
+        units = effects.with_their_effects(nodes) or []
+        ouders = {id(p): p for n in units if (p := getattr(n, "parent", None)) is not None}
         if len(ouders) != 1:
             return False
-        ouder = ouders.pop()
-        if ouder is None or getattr(ouder, "type", None) != "group":
+        (ouder,) = ouders.values()
+        if getattr(ouder, "type", None) != "group":
             return False
-        return len(list(ouder.children)) == len(nodes)
+        return len(list(ouder.children)) == len(units)
 
     def clipboard_copy(self, element_ids) -> dict:
         nodes = self._nodes(element_ids)
         self._clipboard_group = self._whole_group(nodes)
         self.elements.set_emphasis(nodes)
-        self.runner.run("clipboard copy")
+        with self._marked(nodes):
+            self.runner.run("clipboard copy")
         return self.clipboard_state()
 
     def clipboard_cut(self, element_ids) -> dict:
@@ -1539,7 +2082,7 @@ class Drawing:
         self._clipboard_group = self._whole_group(nodes)
         self.elements.set_emphasis(nodes)
         # The engine puts an undo scope around the deletion itself.
-        self.runner.run("clipboard cut")
+        self.cut(nodes)
         self._refresh()
         return self.clipboard_state()
 
@@ -1555,7 +2098,10 @@ class Drawing:
         """
         count = len(self._clipboard_nodes())
         if not count:
-            raise DesignError("The clipboard is empty.")
+            raise DesignError(
+                "There is nothing to paste. Copy or cut a shape first.",
+                code="edit.clipboardEmpty",
+            )
         box = self._clipboard_bounds()
         if x_mm is not None and y_mm is not None and box is not None:
             dx = _finite(x_mm, "x_mm") - box["x_mm"]
@@ -1565,39 +2111,49 @@ class Drawing:
 
         before = {id(n) for n in self.elements.elems()}
         groepen_voor = {id(n) for n in self._alle_groepen()}
-        self.runner.run(f"clipboard paste -x {_mm(dx)} -y {_mm(dy)}")
-        pasted = [n for n in self.elements.elems() if id(n) not in before]
-        if not pasted:
-            raise DesignError("The engine pasted nothing.")
+        with self.elements.undoscope("Clipboard paste"):
+            layers = {id(op) for op in self.elements.ops()}
+            self.runner.run(f"clipboard paste -x {_mm(dx)} -y {_mm(dy)}")
+            pasted = [n for n in self.elements.elems() if id(n) not in before]
+            if not pasted:
+                raise fault("The engine pasted nothing.")
 
-        # The same trap as with `grid`/`radial`: `clipboard paste` shifts its copies with
-        # a raw `node.matrix *= matrix`, and that assignment reports nothing to the node.
-        # So the bounding box stayed in the original's place while the shape was drawn
-        # elsewhere — you click the copy and the handles appear around the original. See
-        # the upstream list in CLAUDE.md.
-        for node in pasted:
-            marker = getattr(node, "set_dirty_bounds", None)
-            if marker is not None:
-                marker()
+            # The same trap as with `grid`/`radial`: `clipboard paste` shifts its copies with
+            # a raw `node.matrix *= matrix`, and that assignment reports nothing to the node.
+            # So the bounding box stayed in the original's place while the shape was drawn
+            # elsewhere — you click the copy and the handles appear around the original. See
+            # the upstream list in CLAUDE.md.
+            for node in pasted:
+                marker = getattr(node, "set_dirty_bounds", None)
+                if marker is not None:
+                    marker()
 
-        # Remove the wrapping group the engine put around it — with the engine's own
-        # `ungroup`, so that the tree is rebuilt the same way as when the user does it
-        # themselves. Unless a whole group was copied: then that wrapper is exactly what
-        # you wanted back.
-        if count > 1 and not getattr(self, "_clipboard_group", False):
-            wikkels = [
-                n
-                for n in self._alle_groepen()
-                if id(n) not in groepen_voor and getattr(n, "id", None) == "Copy"
-            ]
-            if wikkels:
-                self.elements.set_emphasis(wikkels)
-                self.runner.run("ungroup")
+            # Remove the wrapping group the engine put around it — with the engine's own
+            # `ungroup`, so that the tree is rebuilt the same way as when the user does it
+            # themselves. Unless a whole group was copied: then that wrapper is exactly what
+            # you wanted back.
+            if count > 1 and not getattr(self, "_clipboard_group", False):
+                wikkels = [
+                    n
+                    for n in self._alle_groepen()
+                    if id(n) not in groepen_voor and getattr(n, "id", None) == "Copy"
+                ]
+                if wikkels:
+                    self.elements.set_emphasis(wikkels)
+                    self.runner.run("ungroup")
+            self._unpack(layers)
 
         self.elements.validate_ids()
         self.elements.set_emphasis(pasted)
         self._refresh()
         return {"ids": [n.id for n in pasted], "count": len(pasted)}
+
+    def paste_here(self) -> None:
+        """What `cut` took, in the same place on the sheet that is there now."""
+        with self.elements.undoscope("Clipboard paste"):
+            layers = {id(op) for op in self.elements.ops()}
+            self.runner.run("clipboard paste")
+            self._unpack(layers)
 
     def _alle_groepen(self) -> list:
         return [n for n in self.elements.elem_branch.flat() if n.type == "group"]
@@ -1643,7 +2199,7 @@ class Drawing:
         beginning with `mk` (`check_for_mk_path_attributes`, `core/svg_io.py:872-899`).
         Verified both ways in a fresh kernel: `mkonce` came back as `'1'` and a
         `burnonce` beside it was written to the file and silently dropped on reload. So
-        this rides `design.svg`, every sheet, the recovery file and the project bundle
+        this rides `design.svg`, every sheet and the project file
         without one line of export code.
 
         Switching it off **deletes** the attribute and never writes a falsy value, and
@@ -1688,14 +2244,16 @@ class Drawing:
         working instead of stopping an accident. The list of which is which is in
         locking.py, in words.
         """
-        from .edits import _ids
+        from .edits import _ids, find_nodes
 
-        nodes = []
-        for node_id in _ids(element_ids):
-            node = self.elements.find_node(node_id)
+        ids = _ids(element_ids)
+        nodes = find_nodes(self.elements, ids)
+        for node_id, node in zip(ids, nodes):
             if node is None:
-                raise DesignError(f"Element {node_id} does not exist (any more).")
-            nodes.append(node)
+                raise DesignError(
+                    "That shape is no longer there. Select the shapes again.",
+                    code="edit.staleElement",
+                )
         if protect is not None:
             from .locking import refuse_locked
 
@@ -1719,7 +2277,10 @@ class Drawing:
         command = OPERATIONS.get(kind)
         if command is None:
             raise DesignError(
-                f"Unknown layer type: {kind}. Choose from {', '.join(sorted(OPERATIONS))}."
+                f"Unknown kind of layer: {kind}. Choose from "
+                f"{', '.join(sorted(OPERATIONS))}.",
+                code="layer.unknownType",
+                values={"kind": kind, "known": ', '.join(sorted(OPERATIONS))},
             )
         parts = [command]
         if speed is not None:
@@ -1727,7 +2288,10 @@ class Drawing:
         if power_percent is not None:
             percent = _finite(power_percent, "power_percent")
             if not 0 < percent <= 100:
-                raise DesignError("power_percent has to be between 0 and 100.")
+                raise DesignError(
+                    "Power must be above 0 and at most 100 percent.",
+                    code="layer.powerRange",
+                )
             # The console expects the engine's 0-1000 scale.
             parts += ["-p", f"{percent * 10:g}"]
 
@@ -1737,7 +2301,10 @@ class Drawing:
             self.runner.run(" ".join(parts))
         created = [o for o in self.elements.ops() if id(o) not in before]
         if not created:
-            raise DesignError("The engine created no layer.", code="draw.noLayer")
+            raise DesignError(
+                "OpenKerf could not make a layer. Try again.",
+                code="draw.noLayer",
+            )
         operation = created[0]
         # A name you recognise, instead of "Cut defaultmm/s @default".
         operation.label = str(label) if label else self.LAYER_NAMES.get(kind, kind)
@@ -1772,19 +2339,25 @@ class Drawing:
         go wrong at every intervening grid cell.
         """
         if (direction is None) == (index is None):
-            raise DesignError("Give one of the two: 'direction' or 'index'.")
+            raise DesignError(
+                "Give one of the two: 'direction' or 'index'.",
+                code="layer.moveNeedsOne",
+            )
         if direction is not None and direction not in ("up", "down"):
-            raise DesignError("direction has to be 'up' or 'down'.")
+            raise DesignError(
+                "The direction has to be 'up' or 'down'.",
+                code="layer.moveDirection",
+            )
         operation = self._operation(operation_id)
         parent = operation.parent
         if parent is None:
-            raise DesignError("This layer is not in the operations tree.")
+            raise fault("This layer is not in its own branch of the operations tree.")
 
         siblings = list(parent.children)
         try:
             here = siblings.index(operation)
         except ValueError:  # pragma: no cover - the tree is already inconsistent then
-            raise DesignError("This layer is not in its own branch.")
+            raise fault("This layer is not in its own branch of the operations tree.")
 
         # The list counts in layers, we count in children of `branch ops`. To the user
         # "place 3" is the third *layer*, not the third node; with a test grid or an empty
@@ -1814,10 +2387,15 @@ class Drawing:
             try:
                 wanted = int(index)
             except (TypeError, ValueError):
-                raise DesignError("index has to be a whole number.")
+                raise DesignError(
+                    "The index has to be a whole number.",
+                    code="layer.moveIndex",
+                )
             if not 0 <= wanted < len(plain):
                 raise DesignError(
-                    f"index has to be between 0 and {len(plain) - 1}."
+                    "The list of layers has changed since you started dragging. Try "
+                    "again.",
+                    code="layer.moveOutside",
                 )
             anchor = plain[wanted]
             if anchor is operation:
@@ -1874,7 +2452,7 @@ class Drawing:
         # The same rule as in `DesignReader.snapshot`: shapes in it, or just created by
         # the user. If those two drift apart, the moving goes wrong again on layers nobody
         # sees.
-        if getattr(node, "children", None):
+        if shapes_in(node):
             return True
         return (getattr(node, "id", "") or "") in self.user_operations
 
@@ -1945,7 +2523,11 @@ class Drawing:
     # Settings a layer keeps when it changes kind. Deliberately not `dpi`/`overscan`:
     # those belong to rastering and are pointless on a cut layer — the engine gives the
     # new layer its own default for those.
-    TYPE_KEEP = ("label", "speed", "power", "passes", "output", "coolant")
+    # `passes_custom` beside `passes`: without it the engine reads one pass whatever the
+    # number says (`_passes_of`), and a layer of three passes burned once after the change.
+    TYPE_KEEP = (
+        "label", "speed", "power", "passes", "passes_custom", "output", "coolant"
+    )
 
     def change_operation_type(self, operation_id: str, kind: str) -> dict:
         """
@@ -1958,12 +2540,16 @@ class Drawing:
         """
         if kind not in OPERATIONS:
             raise DesignError(
-                f"Unknown layer type: {kind}. Choose from {', '.join(sorted(OPERATIONS))}."
+                f"Unknown kind of layer: {kind}. Choose from "
+                f"{', '.join(sorted(OPERATIONS))}.",
+                code="layer.unknownType",
+                values={"kind": kind, "known": ', '.join(sorted(OPERATIONS))},
             )
         old = self._operation(operation_id)
         if self._is_grid_cell(old, operation_id):
             raise DesignError(
-                "This is a cell of a test grid; the kind of operation is the test.",
+                "This layer is one square of a test grid, so its kind is part of the "
+                "test and stays as it is.",
                 code="layer.gridCell",
             )
         if str(old.type) == f"op {kind}" or (
@@ -2003,15 +2589,14 @@ class Drawing:
         #
         # Refusing rather than dropping, because emptying somebody's layer is not a side
         # effect: they can take the shapes out themselves, and then it is their decision.
+        _refuse_effects(kind, shapes)
         unwanted = [node for node in shapes if not _may_hold(kind, node)]
         if unwanted:
             raise DesignError(
-                f"{len(unwanted)} shape{'s' if len(unwanted) != 1 else ''} in this layer "
-                f"cannot go into a {self.LAYER_NAMES.get(kind, kind)} layer: it burns "
-                "single points, so a point is the only thing it takes. Take those shapes "
-                "out of the layer first, or make a new layer for them.",
+                f"{len(unwanted)} shapes in this layer are not points, and a Dots layer "
+                "takes only points. Move everything else to another layer first.",
                 code="layer.typeWontHold",
-                values={"n": len(unwanted), "kind": self.LAYER_NAMES.get(kind, kind)},
+                values={"n": len(unwanted)},
             )
 
         with self.elements.undoscope("Change layer type"):
@@ -2019,7 +2604,10 @@ class Drawing:
             self.runner.run(OPERATIONS[kind])
             created = [o for o in self.elements.ops() if id(o) not in before]
             if not created:
-                raise DesignError("The engine created no layer.", code="draw.noLayer")
+                raise DesignError(
+                    "OpenKerf could not make a layer. Try again.",
+                    code="draw.noLayer",
+                )
             fresh = created[0]
             for name, value in kept.items():
                 setattr(fresh, name, value)
@@ -2111,9 +2699,8 @@ class Drawing:
             )
             if blocked:
                 raise DesignError(
-                    "This is a cell of a test grid; speed and power are fixed "
-                    f"because they are the test. Only burn-along can be changed "
-                    f"({', '.join(blocked)} refused).",
+                    "This layer is one square of a test grid, so its values are the "
+                    "test. You can only switch it on or off.",
                     code="layer.gridCellValues",
                 )
         applied = {}
@@ -2127,7 +2714,8 @@ class Drawing:
                 name = str(fields["label"]).strip()
                 if not name:
                     raise DesignError(
-                        "A layer needs a name.", code="layer.needsName"
+                        "A layer needs a name.",
+                        code="layer.needsName",
                     )
                 operation.label = name
                 applied["label"] = operation.label
@@ -2137,7 +2725,10 @@ class Drawing:
             if fields.get("power_percent") is not None:
                 percent = _finite(fields["power_percent"], "power_percent")
                 if not 0 < percent <= 100:
-                    raise DesignError("power_percent has to be between 0 and 100.")
+                    raise DesignError(
+                        "Power must be above 0 and at most 100 percent.",
+                        code="layer.powerRange",
+                    )
                 operation.power = percent * 10
                 applied["power"] = operation.power
             if fields.get("passes") is not None:
@@ -2153,15 +2744,16 @@ class Drawing:
                 step = _finite(fields["z_step_mm"], "z_step_mm")
                 if step and not self.z_step_supported():
                     raise DesignError(
-                        "This machine has no Z axis the driver can move, so a step "
-                        "per pass would do nothing. Switch the Z axis on at the "
-                        "machine, or leave this field empty.",
+                        "OpenKerf cannot move a Z axis on this machine. Switch on the "
+                        "Z axis in the machine settings, or leave this field empty.",
                         code="layer.noZAxis",
                     )
                 if abs(step) > self.Z_STEP_LIMIT_MM:
                     raise DesignError(
-                        f"z_step_mm has to be between -{self.Z_STEP_LIMIT_MM:g} and "
-                        f"{self.Z_STEP_LIMIT_MM:g} mm."
+                        "That is too far for one pass. Fill in at most "
+                        f"{self.Z_STEP_LIMIT_MM:g} mm, up or down.",
+                        code="layer.zStepRange",
+                        values={"max": self.Z_STEP_LIMIT_MM},
                     )
                 # 0 is "off", not "drop zero millimetres": without that difference a
                 # switched-off step would still produce the split plan.
@@ -2179,13 +2771,19 @@ class Drawing:
                 # The line spacing of a raster engraving; too high costs hours.
                 dpi = _positive(fields["dpi"], "dpi")
                 if not 10 <= dpi <= 2000:
-                    raise DesignError("dpi has to be between 10 and 2000.")
+                    raise DesignError(
+                        "The DPI has to be between 10 and 2000.",
+                        code="layer.dpiRange",
+                    )
                 operation.dpi = dpi
                 applied["dpi"] = dpi
             if fields.get("overscan_mm") is not None:
                 distance = _finite(fields["overscan_mm"], "overscan_mm")
                 if not 0 <= distance <= 50:
-                    raise DesignError("overscan_mm has to be between 0 and 50.")
+                    raise DesignError(
+                        "Overscan has to be between 0 and 50 mm.",
+                        code="layer.overscanRange",
+                    )
                 # The engine wants a length *with* a unit, not a bare number.
                 operation.overscan = f"{distance}mm"
                 applied["overscan"] = operation.overscan
@@ -2198,9 +2796,8 @@ class Drawing:
                 # stays on and the user thinks it is off because the switch says so.
                 if not self.air_assist_supported():
                     raise DesignError(
-                        "This machine has no command for air assist, so a switch "
-                        "here would do nothing. Set up at the machine first which "
-                        "method drives the blower.",
+                        "OpenKerf cannot switch the air assist of this machine. Choose "
+                        "in the machine settings first how it is switched.",
                         code="layer.noAirAssist",
                     )
                 aan = bool(fields["air_assist"])
@@ -2307,11 +2904,11 @@ class Drawing:
         operation = self._operation(layer["id"])
 
         with self.elements.undoscope("Move to layer"):
+            through = self._effects_to(nodes, operation)
             for node in nodes:
-                for reference in list(getattr(node, "_references", [])):
-                    if reference.parent is not None:
-                        reference.remove_node()
-                operation.add_reference(node)
+                effects.leave_layers(node)
+                if id(node) not in through:
+                    operation.add_reference(node)
                 if hasattr(node, "stroke"):
                     node.stroke = Color(wanted)
                     # As the engine does it itself in `element_stroke`: no altered(),
@@ -2324,6 +2921,32 @@ class Drawing:
             "created": layer["created"],
             "ids": [n.id for n in nodes],
         }
+
+    def _effects_to(self, nodes, target) -> set:
+        """
+        The hatch or wobble of these shapes to the layer they go to. Before the shapes.
+
+        "Into one layer, and into no other" is the promise of both ways to move a shape, and
+        a hatch left behind kept the shape burning in its old layer. Of an effect that holds
+        more shapes than these, only their part goes. A layer that fills or dots an area
+        cannot hold one; then the layer does the filling and the effect is gone.
+
+        Hands back the shapes that a wobble burns there, so that their outline does not.
+        """
+        kind = str(target.type).replace("op ", "", 1)
+        through = set()
+        for effect, chosen in effects.holding(nodes):
+            layers = effects.layers_of(effect)
+            if len(chosen) < len(effects.shapes_of(effect)):
+                effect = effects.alike(effect, chosen)
+            if not layers or not _may_hold(kind, effect):
+                effects.dissolve(effect)
+                continue
+            effects.leave_layers(effect)
+            target.add_reference(effect)
+            if effect.type == effects.WOBBLE:
+                through |= {id(node) for node in chosen}
+        return through
 
     def set_default_color(self, color: str) -> dict:
         """
@@ -2369,7 +2992,10 @@ class Drawing:
     def _valid_color(color) -> str:
         wanted = normalise(color)
         if wanted is None:
-            raise DesignError("color has to be a #rrggbb value.")
+            raise DesignError(
+                "The colour has to be a #rrggbb value.",
+                code="layer.badColor",
+            )
         return wanted
 
     def delete_operation(self, operation_id: str) -> dict:
@@ -2378,6 +3004,7 @@ class Drawing:
             # Only the operation disappears; the elements themselves stay, because they
             # can be in several layers.
             operation.remove_node()
+            effects.drop_idle(self.elements)
         self.user_operations.discard(operation_id)
         self._refresh()
         return {"removed": operation_id}
@@ -2400,13 +3027,14 @@ class Drawing:
         target = self._operation(target_id)
         if source is target:
             raise DesignError(
-                "A layer cannot be merged into itself; choose another layer for its shapes.",
+                "A layer cannot be merged with itself. Choose another layer.",
                 code="layer.mergeSelf",
             )
         for node, node_id in ((source, operation_id), (target, target_id)):
             if self._is_grid_cell(node, node_id):
                 raise DesignError(
-                    "This is a cell of a test grid; its shapes and settings are the test.",
+                    "This layer is one square of a test grid. Its shapes and values "
+                    "are the test, so it cannot be merged.",
                     code="layer.mergeGridCell",
                 )
         shapes = [
@@ -2415,15 +3043,15 @@ class Drawing:
             if getattr(reference, "node", None) is not None
         ]
         kind = str(target.type).replace("op ", "", 1)
+        _refuse_effects(kind, shapes)
         unwanted = [node for node in shapes if not _may_hold(kind, node)]
         if unwanted:
             n = len(unwanted)
             # One plural sentence, the way `stencil.singleStroke` does it; the catalogue
             # says the one-shape case with `{one, other}`.
             raise DesignError(
-                f"{n} shapes in this layer cannot go into "
-                f"“{operation_label(target)}”: it burns single points, so a point is the "
-                "only thing it takes. Choose another layer for the shapes.",
+                f"{n} shapes do not go into “{operation_label(target)}”: that layer "
+                "takes only points. Choose another layer.",
                 code="layer.mergeWontHold",
                 values={"n": n, "label": operation_label(target)},
             )
@@ -2531,7 +3159,10 @@ class Drawing:
             wanted = _OPERATION_TYPES.get(kind)
             if wanted is None:
                 raise DesignError(
-                    f"Unknown layer type: {kind}. Choose from {', '.join(sorted(OPERATIONS))}."
+                    f"Unknown kind of layer: {kind}. Choose from "
+                    f"{', '.join(sorted(OPERATIONS))}.",
+                    code="layer.unknownType",
+                    values={"kind": kind, "known": ', '.join(sorted(OPERATIONS))},
                 )
             bestaand = [
                 op
@@ -2546,10 +3177,24 @@ class Drawing:
             )
 
         colour = getattr(target, "color", None)
+        # Ask before anything is taken out. `add_reference` drops what a kind will not hold
+        # without a word, so a rectangle sent to a Dots layer left the layer it was in and
+        # arrived nowhere: still on the bed, and in no layer at all.
+        moving = [node for node in nodes if target.valid_node_for_reference(node)]
+        refused = len(nodes) - len(moving)
+        if refused and not moving:
+            raise DesignError(
+                "This layer cannot hold these shapes, so nothing was changed. Dots "
+                "takes only points; Cut and Line engrave take no images. Choose "
+                "another layer.",
+                code="layer.takesOnly",
+            )
+
         assigned = 0
         removed = 0
         with self.elements.undoscope("Into one layer"):
-            for node in nodes:
+            through = self._effects_to(moving, target)
+            for node in moving:
                 # The node knows itself which layers it hangs in; that is shorter than
                 # walking all the layers, and it is how `paint` does it too.
                 for reference in list(getattr(node, "_references", [])):
@@ -2559,7 +3204,9 @@ class Drawing:
                         continue
                     reference.remove_node()
                     removed += 1
-                if not any(getattr(c, "node", None) is node for c in target.children):
+                if id(node) in through:
+                    assigned += 1
+                elif not any(getattr(c, "node", None) is node for c in target.children):
                     target.add_reference(node)
                     assigned += 1
                 if colour is not None and hasattr(node, "stroke"):
@@ -2570,13 +3217,19 @@ class Drawing:
         self.elements.signal("element_property_reload", nodes)
         self.elements.set_emphasis(nodes)
         self._refresh()
-        return {
+        answer = {
             "operation_id": target.id,
             "type": str(target.type),
             "assigned": assigned,
             "removed": removed,
             "created": created,
         }
+        if refused:
+            # The same shape of answer as `edits.assign`: what fits has moved, what does
+            # not is still where it was, and that may not be silent.
+            answer["refused"] = refused
+            answer["why"] = _takes_only(target, refused)
+        return answer
 
     def prune_operations(self) -> dict:
         """
@@ -2595,11 +3248,7 @@ class Drawing:
         levend = {id(node) for node in self.elements.elems()}
 
         def heeft_werk(operation) -> bool:
-            return any(
-                id(getattr(child, "node", None)) in levend
-                for child in operation.children
-                if str(getattr(child, "type", "")) == "reference"
-            ) or any(
+            return any(id(shape) in levend for shape in shapes_in(operation)) or any(
                 str(getattr(child, "type", "")) != "reference"
                 for child in operation.children
             )
@@ -2645,11 +3294,15 @@ class Drawing:
             if str(op.type).startswith("op ") and not self._is_board_layer(op)
         ]
         if not doomed:
-            raise DesignError("There is no layer to throw away.")
+            raise DesignError(
+                "There are no layers to remove.",
+                code="layer.noneToRemove",
+            )
         ids = [op.id for op in doomed]
         with self.elements.undoscope("Remove all layers"):
             for op in doomed:
                 op.remove_node()
+            effects.drop_idle(self.elements)
         for operation_id in ids:
             self.user_operations.discard(operation_id)
         self._refresh()
@@ -2683,6 +3336,66 @@ class Drawing:
         text = str(getattr(color, "hexrgb", "") or "").lower()
         return None if text in ("", "#000000") else text
 
+    #: The colours of a layer for a hatch or a wobble; none of them is in the palette, so
+    #: that no shape drawn in a palette colour ends up in such a layer.
+    EFFECT_COLOURS = (
+        "#84CC16", "#C026D3", "#06B6D4", "#4338CA", "#A16207", "#FB7185", "#166534", "#7F1D1D",
+    )
+
+    def _effect_layer(self, effect, before: set, speed, power):
+        """
+        The layer that burns this hatch or wobble, and no other.
+
+        The engine puts it with the first lines of its colour, blue: in its own spare layer,
+        at 20 mm/s and 100 % and with a name like every other, or with the blue lines of the
+        drawing. Instead it gets a layer of its own, behind that one. Which stays as it was,
+        and goes on taking the shapes of its colour.
+
+        A second hatch goes with the first, with the speed and power it has by now.
+        """
+        landed = effects.layers_of(effect)
+        effects.leave_layers(effect)
+        # Not a layer somebody made: that one has a colour of the palette.
+        palette = {normalise(c) for c in self.PALETTE}
+        others = [
+            op
+            for op in self.elements.ops()
+            if effects_only(op)
+            and normalise(str(getattr(op, "color", "") or "")[:7]) not in palette
+        ]
+        joins = [op for op in others if effects_only(op) == effect.type]
+        if joins:
+            layer = joins[0]
+        else:
+            branch = self.elements.op_branch
+            behind = others[-1:] or [op for op in landed if id(op) in before][:1]
+            place = branch.children.index(behind[0]) + 1 if behind else None
+            layer = branch.add(type="op engrave", pos=place, speed=speed, power=power)
+            layer.label = None
+            self._set_color(layer, self._effect_colour())
+        layer.add_reference(effect)
+        for op in landed:
+            if id(op) not in before and not op.children:
+                op.remove_node()
+        return layer
+
+    def _effect_colour(self) -> str:
+        """A colour that no layer and no shape has, so that this layer takes no shape by it."""
+        taken = {normalise(c) for c in self.PALETTE}
+        for node in [*self.elements.ops(), *self.elements.elems()]:
+            for side in ("color", "stroke", "fill"):
+                taken.add(normalise(str(getattr(node, side, None) or "")[:7]))
+        for candidate in self.EFFECT_COLOURS:
+            if normalise(candidate) not in taken:
+                return candidate
+        step = 0
+        while True:
+            red, green, blue = colorsys.hls_to_rgb((step * 0.618) % 1, 0.45, 0.7)
+            candidate = "#%02x%02x%02x" % tuple(round(255 * v) for v in (red, green, blue))
+            if normalise(candidate) not in taken:
+                return candidate
+            step += 1
+
     def _next_color(self) -> str:
         """The first palette colour not in use yet, otherwise in order."""
         ops = list(self.elements.ops())
@@ -2712,7 +3425,10 @@ class Drawing:
 
         text = str(value).strip()
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", text):
-            raise DesignError("color has to be a #rrggbb value.")
+            raise DesignError(
+                "The colour has to be a #rrggbb value.",
+                code="layer.badColor",
+            )
         operation.color = Color(text)
         return text
 
@@ -2732,9 +3448,15 @@ class Drawing:
     def _operation(self, operation_id: str):
         node = self.elements.find_node(operation_id)
         if node is None:
-            raise DesignError(f"Layer {operation_id} does not exist (any more).")
+            raise DesignError(
+                "This layer is no longer there. Choose another one.",
+                code="layer.gone",
+            )
         if not str(node.type).startswith(("op ", "effect ")):
-            raise DesignError(f"{operation_id} is not a layer.")
+            raise DesignError(
+                "This layer is no longer there. Choose another one.",
+                code="layer.gone",
+            )
         return node
 
     def fonts(self) -> list[dict]:
@@ -2779,7 +3501,9 @@ class Drawing:
         found.sort(key=lambda f: f["name"].lower())
         return found
 
-    def estimate(self, library=None, provenance=None, sheet=None, exact=False) -> dict:
+    def estimate(
+        self, library=None, provenance=None, sheet=None, exact=False, machine_id=None
+    ) -> dict:
         """
         How long this job is going to take, before you start it.
 
@@ -2810,7 +3534,7 @@ class Drawing:
             # sheet's material, "a setting for 3 mm birch" is a statement without a
             # counterpart.
             "sheet": sheet,
-            "layers": self.job_layers(library, provenance, sheet),
+            "layers": self.job_layers(library, provenance, sheet, machine_id),
             # What hangs off the bed or off the sheet (gap C2). Here and not only on the
             # canvas: on a tablet the canvas may not be beside it, and this is the last
             # screen before burning.
@@ -2876,11 +3600,19 @@ class Drawing:
             yield False
             return
         units = self._units_per_mm()
-        verzet = self._verzet(dx * units, dy * units)
-        try:
-            yield True
-        finally:
-            self._verzet(-dx * units, -dy * units, verzet)
+        # Nobody may write the project file while the drawing stands aside; see
+        # `Document.aside`.
+        with self.set_aside():
+            verzet = self._verzet(dx * units, dy * units)
+            try:
+                yield True
+            finally:
+                self._verzet(-dx * units, -dy * units, verzet)
+
+    def set_aside(self):
+        """`Document.aside`, or nothing for a runner that keeps no document."""
+        document = getattr(self.runner, "document", None)
+        return document.aside() if document is not None else nullcontext()
 
     def _verzet(self, dx: float, dy: float, nodes=None) -> list:
         """Move every shape along by a fixed amount, in engine units."""
@@ -3203,16 +3935,14 @@ class Drawing:
         Per shape, not across the whole layer's bounding box: two areas in opposite corners
         do not raster the empty middle between them.
 
-        A raster layer burns the **area**, and a shape without a fill has none. Such a shape
-        produces no cutcode in the real plan (measured: an outlined rectangle in a raster
-        layer gives 0.0 s), so it does not count here either — otherwise it says 8 minutes
-        for work that does not happen.
+        With or without a fill: an area layer goes over the whole box of a shape that only has
+        a line. Measured on 40 x 20 mm at 100 mm/s: 164.8 s in the real plan for both, where
+        this said 161.4 s with a fill and 0.0 s without.
         """
         from meerk40t.core.units import UNITS_PER_MM
 
         dpi = _number(getattr(operation, "dpi", None)) or 500.0
         step_mm = 25.4 / max(dpi, 1.0)
-        area = str(operation.type) == "op raster"
         overscan_mm = 0.0
         raw = getattr(operation, "overscan", None)
         if raw is not None:
@@ -3228,8 +3958,6 @@ class Drawing:
             bounds = getattr(node, "bounds", None)
             if not bounds:
                 continue
-            if area and not _is_filled(node):
-                continue
             width = (bounds[2] - bounds[0]) / UNITS_PER_MM
             height = (bounds[3] - bounds[1]) / UNITS_PER_MM
             lines = max(1.0, height / step_mm)
@@ -3238,7 +3966,9 @@ class Drawing:
             scan *= 2
         return scan
 
-    def job_layers(self, library=None, provenance=None, sheet=None) -> list[dict]:
+    def job_layers(
+        self, library=None, provenance=None, sheet=None, machine_id=None
+    ) -> list[dict]:
         """
         Wat de machine straks gaat dóén, per layer.
 
@@ -3255,15 +3985,91 @@ class Drawing:
             except Exception:
                 presets = []
 
-        def source_of(speed, power):
+        def as_burned(setting, operation, passes) -> bool:
+            """The two numbers beside speed and power that change what the material gets."""
+            if int(setting.get("passes") or 1) != int(passes):
+                return False
+            if str(operation.type) not in FILLS_AN_AREA:
+                return True
+            interval = setting.get("interval_mm")
+            dpi = getattr(operation, "dpi", None)
+            return bool(
+                interval
+                and dpi is not None
+                and round(float(dpi)) == interval_to_dpi(interval)
+            )
+
+        def of_this_kind(setting, operation) -> bool:
+            return str(operation.type) in SETTING_LAYERS.get(setting.get("operation"), ())
+
+        def on_this_sheet(preset, operation) -> bool:
+            """
+            Is this setting about this kind of layer, on this laser, in this material?
+
+            Without a note the numbers are all that ties a layer to a setting, and 12 mm/s
+            at 65 % exists for more than one material. So everything has to be known and
+            equal; a sheet without a material fits nothing.
+            """
+            on = sheet or {}
+            return (
+                of_this_kind(preset, operation)
+                and machine_id is not None
+                and preset.get("machine_id") == machine_id
+                and on.get("material_id") is not None
+                and preset.get("material_id") == on["material_id"]
+                and on.get("thickness_mm") is not None
+                and preset.get("thickness_mm") is not None
+                and abs(float(preset["thickness_mm"]) - float(on["thickness_mm"])) <= 0.01
+            )
+
+        def by_its_numbers(operation, speed, power, passes):
+            """The setting a layer without a note seems to have, and what speaks against it."""
             if speed is None or power is None:
-                return None
-            for preset in presets:
-                if abs(float(preset["speed_mm_s"]) - float(speed)) > 0.01:
-                    continue
-                if abs(float(preset["power_percent"]) * 10 - float(power)) > 0.1:
-                    continue
-                return preset["source"]
+                return None, None
+            alike = [
+                p
+                for p in presets
+                if abs(float(p["speed_mm_s"]) - float(speed)) <= 0.01
+                and abs(float(p["power_percent"]) * 10 - float(power)) <= 0.1
+            ]
+            here = [p for p in alike if on_this_sheet(p, operation)]
+            for preset in here:
+                if preset["tested"] and as_burned(preset, operation, passes):
+                    return preset, None
+            if here:
+                return here[0], "changed"
+            return (alike[0] if alike else None), "unknown"
+
+        def by_its_note(note, operation, passes):
+            """
+            Why the numbers this layer was given are not what a machine burned, or None.
+
+            `source` alone cannot say so: it stays `testraster` when the setting is edited
+            (`library._tested`). The passes and the line spacing are the layer's own, and
+            turning either changes what the material gets.
+            """
+            if not of_this_kind(note, operation):
+                return "kind"
+            if (
+                machine_id is not None
+                and note.get("machine_id") is not None
+                and note["machine_id"] != machine_id
+            ):
+                return "machine"
+            if note.get("tested") is None:
+                # A note from before the passes, the spacing and the answer were written
+                # down. The setting knows them, as long as it is still the one this layer
+                # got: gone, or edited since, and nobody can say any more.
+                kept = next((p for p in presets if p["id"] == note.get("preset_id")), None)
+                if (
+                    kept is None
+                    or abs(float(kept["speed_mm_s"]) - float(note["speed_mm_s"])) > 0.01
+                    or abs(float(kept["power_percent"]) - float(note["power_percent"])) > 0.01
+                ):
+                    return "unknown"
+                note = kept
+            if not note.get("tested") or not as_burned(note, operation, passes):
+                return "changed"
             return None
 
         sheet_id = (sheet or {}).get("id")
@@ -3275,13 +4081,13 @@ class Drawing:
                 continue
             if not getattr(operation, "output", True):
                 continue
-            children = sum(1 for _ in operation.children)
+            children = len(shapes_in(operation))
             if not children:
                 continue
             speed = getattr(operation, "speed", None)
             power = getattr(operation, "power", None)
             passes = _passes_of(operation)
-            percent = None if power is None else round(float(power) / 10, 1)
+            percent = None if power is None else round(float(power) / 10, 2)
             operation_id = getattr(operation, "id", None)
             # This layer's own note beats guessing from the numbers: it also knows
             # *which* material those numbers belonged to.
@@ -3290,6 +4096,10 @@ class Drawing:
                 if provenance is not None
                 else None
             )
+            if entry:
+                setting, untested = entry, by_its_note(entry, operation, passes)
+            else:
+                setting, untested = by_its_numbers(operation, speed, power, passes)
             layers.append(
                 {
                     # Without an id the pre-flight cannot look up the layer colour, and
@@ -3305,7 +4115,14 @@ class Drawing:
                     # without a rasteriser, and then the table must not show a speed and a
                     # power as if something is going to happen.
                     "burns": not (str(operation.type) == "op raster" and not rasters),
-                    "source": (entry or {}).get("source") or source_of(speed, power),
+                    "source": (setting or {}).get("source"),
+                    # What the pre-flight claims or warns about; `source` is only where the
+                    # numbers came from.
+                    "tested": setting is not None and untested is None,
+                    # Why not, for a setting that does come from a board: `changed` since
+                    # the test, tested on another `kind` of layer or `machine`, or
+                    # `unknown`. Not a verdict on a setting that never was on a board.
+                    "untested": untested,
                     "preset_id": (entry or {}).get("preset_id"),
                     "material_id": (entry or {}).get("material_id"),
                     "material_name": (entry or {}).get("material_name"),
@@ -3330,9 +4147,17 @@ class Drawing:
         if not safe.lower().endswith(".svg"):
             safe += ".svg"
         target = Path(tempfile.mkdtemp(prefix="openkerf-export-")) / safe
-        self.runner.run(f'save "{target}"')
+        # The engine's `save` puts the name of the file on the document, and that name comes
+        # back as the job name in the spooler: every job was called after our own file, and
+        # two jobs with one name cannot be told apart at a laser. So it is put back.
+        # `basename` is a property without a setter; `_filename` is what `save` sets.
+        name_before = getattr(self.elements, "_filename", None)
+        try:
+            self.runner.run(f'save "{target}"')
+        finally:
+            self.elements._filename = name_before
         if not target.is_file():
-            raise DesignError("The engine wrote no file.")
+            raise fault("The engine wrote no SVG file.")
         return target
 
     def export_project(self, library, filename: str = "project.openkerf", sheets=None):
@@ -3349,17 +4174,33 @@ class Drawing:
         one way too many. Nothing is written when no series is wired at all, which leaves
         exactly the bundle this method wrote before.
         """
-        import json
         import tempfile
-        import zipfile
         from pathlib import Path
 
         safe = Path(filename).name or "project.openkerf"
         if not safe.lower().endswith(".openkerf"):
             safe += ".openkerf"
         target = Path(tempfile.mkdtemp(prefix="openkerf-project-")) / safe
+        self.write_bundle(self.gather_project(library, sheets), target)
+        return target
 
-        design = self.export_svg("design.svg")
+    def gather_project(self, library, sheets=None, untitled: bool = False) -> dict:
+        """
+        What goes into a project file, by its name in the bundle.
+
+        Separate from the writing, because this half reads the element tree and the other
+        half compresses: with a photo that is most of the time, and it needs nothing of the
+        engine.
+        """
+        import json
+        import shutil
+
+        with self.photos.ready(self.photo_nodes()):
+            written = self.export_svg("design.svg")
+        try:
+            design = written.read_bytes()
+        finally:
+            shutil.rmtree(written.parent, ignore_errors=True)
         context = {
             "version": 1,
             "materials": library.materials(),
@@ -3367,26 +4208,60 @@ class Drawing:
             "machines": library.machines(),
             "test_grids": library.test_grids(),
         }
-        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as bundle:
-            # design.svg stays the active sheet, so that an older OpenKerf can still open
-            # the project: then you miss the other sheets, but not your work.
-            bundle.write(design, "design.svg")
-            bundle.writestr("library.json", json.dumps(context, indent=1, default=str))
-            if self.series is not None:
-                self.series.export_into(bundle)
-            if sheets is not None:
-                index = sheets.export_into(bundle)
-                bundle.writestr(
-                    "sheets.json",
-                    json.dumps(
-                        {"active": sheets.state()["active"], "sheets": index},
-                        indent=1,
-                        ensure_ascii=False,
-                    ),
-                )
-        return target
+        parts = {
+            # design.svg is the active sheet, so that an older OpenKerf can still open the
+            # project: then you miss the other sheets, but not your work.
+            "design.svg": design,
+            "library.json": json.dumps(context, indent=1, default=str).encode(),
+            # Beside what was there, so an older OpenKerf passes it over. `layers`: which
+            # empty layers are the user's own; without it a layer that holds no shape yet
+            # is gone from the list after opening.
+            "project.json": json.dumps(
+                {
+                    "version": 1,
+                    "untitled": untitled,
+                    "layers": [
+                        op.id
+                        for op in self.elements.ops()
+                        if op.id and op.id in self.user_operations
+                    ],
+                }
+            ).encode(),
+        }
+        if self.series is not None:
+            self.series.export_into(parts)
+        if sheets is not None:
+            index = sheets.export_into(parts, design)
+            parts["sheets.json"] = json.dumps(
+                {"active": sheets.active_id, "sheets": index}, indent=1, ensure_ascii=False
+            ).encode()
+        return parts
 
-    def import_project(self, path, library, sheets=None) -> dict:
+    def photo_nodes(self) -> list:
+        return [n for n in self.elements.elems() if n.type == "elem image"]
+
+    @staticmethod
+    def write_bundle(parts: dict, target) -> None:
+        import zipfile
+
+        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as bundle:
+            for name, data in parts.items():
+                bundle.writestr(name, data)
+
+    def out_of_the_file_node(self) -> None:
+        """
+        What was just loaded, directly on the drawing instead of in the engine's file node.
+
+        `load` hangs everything under a node of type `file`, and saving writes that node as
+        a group. So each round of opening and saving put one more group around the whole
+        drawing; measured on a project opened four times: shapes four groups deep.
+        """
+        branch = self.elements.elem_branch
+        for node in [n for n in branch.children if n.type == "file"]:
+            branch.append_children(list(node.children))
+            node.remove_node()
+
+    def import_project(self, path, library, sheets=None, reopening: bool = False) -> dict:
         """
         Opening a project: replacing the design and filling in missing library data.
 
@@ -3399,25 +4274,36 @@ class Drawing:
         all — so the list has to arrive while the new texts are already in the tree. See
         `Series.import_from` for what an absent `series.json` means and why it is not the
         same as an empty one.
+
+        `reopening` is for the project that was open when OpenKerf stopped: a series that
+        was going is then still about this drawing, so it neither refuses nor is replaced
+        by the list in the file.
         """
         import json
+        import shutil
         import tempfile
         import zipfile
         from pathlib import Path
 
         source = Path(path)
         if not zipfile.is_zipfile(source):
-            raise DesignError("This is not an OpenKerf project.", code="project.notOurs")
+            raise DesignError(
+                "This is not an OpenKerf project.",
+                code="project.notOurs",
+            )
         # Before one shape is touched: a series counts plates made from *this* drawing,
         # and this method replaces the drawing. Asked here rather than beside the list
         # below, because a refusal that arrives after the sheets are in leaves a project
         # half opened.
-        if self.series is not None:
+        if self.series is not None and not reopening:
             self.series.vet_new_design()
         with zipfile.ZipFile(source) as bundle:
             names = set(bundle.namelist())
             if "design.svg" not in names:
-                raise DesignError("The project holds no design.", code="project.noDesign")
+                raise DesignError(
+                    "There is no design in this project.",
+                    code="project.noDesign",
+                )
             svg = bundle.read("design.svg")
             context = (
                 json.loads(bundle.read("library.json")) if "library.json" in names else {}
@@ -3433,20 +4319,49 @@ class Drawing:
                     bundle, index.get("sheets") or [], index.get("active")
                 )
 
+            about = json.loads(bundle.read("project.json")) if "project.json" in names else {}
             scratch = Path(tempfile.mkdtemp(prefix="openkerf-open-")) / "design.svg"
-            scratch.write_bytes(svg)
-            self.elements.clear_all()
-            self.user_operations.clear()
-            self.runner.run(f'load "{scratch}"')
+            try:
+                scratch.write_bytes(svg)
+                self.elements.clear_all()
+                self.user_operations.clear()
+                self.runner.load_our_own(scratch)
+            finally:
+                shutil.rmtree(scratch.parent, ignore_errors=True)
+            # Our storage, not a document the user named; see `Sheets._load`.
+            self.elements._filename = None
+            self.out_of_the_file_node()
             self.elements.validate_ids()
+            mine = set((about or {}).get("layers") or ())
+            for operation in self.elements.ops():
+                if operation.id in mine:
+                    self.user_operations.add(operation.id)
             self._refresh()
+            added = self._merge_library(context, library)
 
-            # Inside the bundle and after the design, for the reason in the docstring.
-            if self.series is not None:
+            # Inside the bundle and last, for the reason in the docstring: what this one
+            # refuses is only the list, and then everything else is in.
+            if self.series is not None and not (reopening and self.series.holds(bundle)):
                 self.series.import_from(bundle)
 
-        added = self._merge_library(context, library)
         return {"imported": True, "library": added}
+
+    def fresh_history(self) -> None:
+        """
+        Forget the undo steps: other work is on the bed now.
+
+        The engine keeps them across a load, so without this one undo after opening put
+        the shapes of the previous project back — and by now that is saved under the name
+        of the new one.
+        """
+        undo = getattr(self.elements, "undo", None)
+        try:
+            with undo._lock:
+                undo._undo_stack.clear()
+                undo._undo_index = -1
+            undo.mark("init")
+        except AttributeError:  # pragma: no cover - an engine with another stack
+            pass
 
     @staticmethod
     def _merge_library(context: dict, library) -> dict:
@@ -3463,6 +4378,10 @@ class Drawing:
             (p["material_name"], p["operation"], p["speed_mm_s"], p["power_percent"])
             for p in library.presets()
         }
+        # A project names the boards of the library it came from and does not bring them.
+        # `testgrid:12` over there is another board here, unless it carries the same name.
+        named = {g["id"]: g.get("uid") for g in context.get("test_grids", [])}
+        boards = {g["uid"]: g["id"] for g in library.test_grids() if g.get("uid")}
         presets = 0
         for preset in context.get("presets", []):
             key = (
@@ -3474,6 +4393,20 @@ class Drawing:
             material_id = mapping.get(preset.get("material_name"))
             if key in existing or material_id is None:
                 continue
+            source = preset.get("source") or "geimporteerd"
+            origin = preset.get("origin_id")
+            if str(origin or "").startswith("testgrid:"):
+                over_there = str(origin).split(":", 1)[1]
+                board = boards.get(
+                    named.get(int(over_there)) if over_there.isdigit() else None
+                )
+                origin = f"testgrid:{board}" if board else None
+            if source == "testraster" and not origin:
+                # Burned perhaps, but on which laser? The setting comes in without its
+                # machine, and once adopted by the one that is here it read as tested on
+                # it. With the board in this library there is something to compare with
+                # (`library._tested`); without it these are imported numbers.
+                source = "geimporteerd"
             library.add_preset(
                 material_id=material_id,
                 thickness_mm=preset.get("thickness_mm"),
@@ -3481,8 +4414,9 @@ class Drawing:
                 speed_mm_s=preset.get("speed_mm_s"),
                 power_percent=preset.get("power_percent"),
                 passes=preset.get("passes") or 1,
-                source=preset.get("source") or "geimporteerd",
-                origin_id=preset.get("origin_id"),
+                interval_mm=preset.get("interval_mm"),
+                source=source,
+                origin_id=origin,
                 note=preset.get("note") or "",
             )
             presets += 1
@@ -3499,16 +4433,6 @@ class Drawing:
 # millimetre covers the spread of sheet material; above that it is a different thickness
 # and therefore a different cut.
 THICKNESS_SLACK = 0.51
-
-
-def _mm_tekst(value) -> str:
-    """
-    3 rather than 3.0.
-
-    The decimal separator stays a point here: this is the source language of the
-    API, and the interface writes the number again in the reader's own notation.
-    """
-    return f"{float(value):g}"
 
 
 # How heavily an objection weighs. Not all warnings are equally bad, and showing them
@@ -3546,10 +4470,13 @@ def _layer_warnings(entry: dict | None, sheet: dict | None) -> list[dict]:
         and entry["material_id"] != vel_materiaal
     ):
         warnings.append(
-            {
-                "code": "ander-materiaal",
-                "text": f"This setting is for {van}; this sheet is {vel_naam}.",
-            }
+            note(
+                "layer.otherMaterial",
+                "This setting is for {material}; this sheet is {sheet}.",
+                material=van,
+                sheet=vel_naam,
+            )
+            | {"code": "ander-materiaal", "note": "layer.otherMaterial"}
         )
     elif (
         vel_dikte is not None
@@ -3557,28 +4484,30 @@ def _layer_warnings(entry: dict | None, sheet: dict | None) -> list[dict]:
         and abs(float(entry["thickness_mm"]) - float(vel_dikte)) >= THICKNESS_SLACK
     ):
         warnings.append(
-            {
-                "code": "andere-dikte",
-                "text": (
-                    f"This setting is for {_mm_tekst(entry['thickness_mm'])} mm; "
-                    f"this sheet is {_mm_tekst(vel_dikte)} mm."
-                ),
-            }
+            note(
+                "layer.otherThickness",
+                "This setting is for {material_mm} mm; this sheet is {sheet_mm} mm.",
+                material_mm=float(entry["thickness_mm"]),
+                sheet_mm=float(vel_dikte),
+            )
+            | {"code": "andere-dikte", "note": "layer.otherThickness"}
         )
 
     if entry.get("source") == "geextrapoleerd":
         warnings.append(
-            {
-                "code": "nooit-gebrand",
-                "text": "Calculated from another thickness — never burned.",
-            }
+            note(
+                "layer.calculated",
+                "This setting was calculated from another thickness and never burned.",
+            )
+            | {"code": "nooit-gebrand", "note": "layer.calculated"}
         )
     elif entry.get("source") == "geimporteerd":
         warnings.append(
-            {
-                "code": "nooit-gebrand",
-                "text": "Taken from another machine — never burned here.",
-            }
+            note(
+                "layer.imported",
+                "This setting comes from another machine and was never burned here.",
+            )
+            | {"code": "nooit-gebrand", "note": "layer.imported"}
         )
 
     # The heaviest objection at the top, so that the reader does not have to weigh them.

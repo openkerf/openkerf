@@ -9,7 +9,7 @@
  * source the `<img>` should be given.
  */
 
-import { apiError, t } from './i18n/core.ts';
+import { apiError, noAnswer, t } from './i18n/core.ts';
 
 export type CameraState = {
 	available: boolean;
@@ -92,7 +92,7 @@ export class CameraStore {
 			this.state = state;
 			return state;
 		} catch (e) {
-			this.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			this.error = noAnswer(e);
 			return null;
 		} finally {
 			this.busy = false;

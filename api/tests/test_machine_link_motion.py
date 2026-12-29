@@ -13,6 +13,8 @@ from fastapi.testclient import TestClient
 
 from openkerf_api import machine as machine_module
 from openkerf_api.busy import sending_a_file
+from openkerf_api.commands import CommandError
+from openkerf_api.link import LineRefused
 from openkerf_api.server import ApiServer
 
 from test_machine_link import FakeLink, a_ruida, fake_links, link_of  # noqa: F401
@@ -139,6 +141,71 @@ def test_a_ruidas_pause_and_activity_are_read_from_its_link(client, kernel):
     assert read() == (False, "idle")
 
 
+@pytest.mark.parametrize("state", ["idle", "moving", "running", "paused"])
+def test_a_ruida_says_whether_it_travels_or_burns(client, kernel, state):
+    """
+    A job started at the panel: no job of ours, and `laser_status` says "active" for a
+    travelling head too. The screen offered the move buttons and the API refused them.
+    """
+    path = a_ruida(client)
+    link = link_of(kernel, path)
+    link.machine = state
+    link.carries_jobs = True  # as `RuidaLink`: its job is the link's, and there is none
+    link.connect()
+    device = next(d for d in client.get("/api/devices").json() if d["path"] == path)
+    assert device["activity"] == state
+    # And what the screen reads is what the refusal is built on.
+    refused = client.post("/api/machine/jog", json={"dx_mm": 1, "dy_mm": 0}).status_code
+    assert (refused == 409) is (state in ("running", "paused"))
+
+
+@pytest.mark.parametrize("state", ["idle", "moving", "running", "paused"])
+def test_no_job_and_no_file_goes_beside_one_from_the_panel(client, kernel, state):
+    """
+    Both answered 200 and sent the whole file. Every road to a burn comes through here: the
+    button, a tile, a series.
+    """
+    path = a_ruida(client)
+    link = link_of(kernel, path)
+    link.machine = state
+    link.carries_jobs = True
+    link.connect()
+    sent = []
+    link.start_job = lambda rd, name=None, **_kw: sent.append(name)
+    body = {"type": "rect", "x_mm": 10, "y_mm": 10, "width_mm": 40, "height_mm": 20}
+    assert client.post("/api/design/elements", json=body).status_code == 201
+
+    answer = client.post("/api/job/start")
+
+    if state in ("running", "paused"):
+        assert answer.status_code == 409
+        assert answer.headers["X-OpenKerf-Error"] == "job.alreadyOnTheMachine"
+        assert sent == []
+        # An upload would go down the same line.
+        answer = client.post("/api/machine/upload", json={"name": "T"})
+        assert answer.status_code == 409
+        assert answer.headers["X-OpenKerf-Error"] == "upload.whileBurning"
+    else:
+        assert answer.status_code == 200, answer.text
+        assert len(sent) == 1
+
+
+def test_what_a_machine_does_stays_unknown_when_nobody_said(client, kernel):
+    path = a_ruida(client)
+    link = link_of(kernel, path)
+
+    def read():
+        devices = client.get("/api/devices").json()
+        return next(d for d in devices if d["path"] == path)["activity"]
+
+    link.connect()
+    link.machine = "unknown"
+    assert read() is None
+    link.machine = "running"
+    link.disconnect()
+    assert read() is None, "the last word of a line that is gone is not news"
+
+
 def test_a_second_pause_on_a_paused_ruida_is_not_sent(client, kernel):
     path = a_ruida(client)
     link = link_of(kernel, path)
@@ -153,24 +220,27 @@ def test_a_second_pause_on_a_paused_ruida_is_not_sent(client, kernel):
 
 
 @pytest.mark.parametrize("route, body, call", ROUTES[:-1])
-def test_a_lost_line_is_a_coded_refusal(client, kernel, route, body, call):
+def test_no_line_is_a_coded_refusal(client, kernel, route, body, call):
     path = a_ruida(client)
-    link_of(kernel, path).fails = ConnectionError("the line is shut")
+    link_of(kernel, path).fails = LineRefused("notConnected", "the line is shut")
     answer = post(client, route, body)
     assert answer.status_code == 409, answer.text
     assert answer.headers["X-OpenKerf-Error"] == "machine.notConnected"
     assert "Connect first" in answer.json()["detail"]
 
 
-def test_an_unconfirmed_move_says_so(client, kernel):
+@pytest.mark.parametrize("why", [ConnectionError("lost"), TimeoutError("no ACK")])
+def test_an_unconfirmed_move_says_so(client, kernel, why):
+    """A line that fails under a command: never "nothing was sent", nobody knows that."""
     path = a_ruida(client)
-    link_of(kernel, path).fails = TimeoutError("no ACK")
+    link_of(kernel, path).fails = why
     answer = client.post("/api/machine/jog", json={"dx_mm": 1, "dy_mm": 0})
     assert answer.status_code == 409, answer.text
     assert answer.headers["X-OpenKerf-Error"] == "machine.unconfirmed"
 
 
-@pytest.mark.parametrize("why", [ConnectionError("shut"), TimeoutError("no ACK")])
+@pytest.mark.parametrize("why", [ConnectionError("shut"), TimeoutError("no ACK"),
+                                 CommandError("estop", ["not registered"])])
 def test_a_stop_that_did_not_arrive_points_at_the_machines_button(client, kernel, why):
     path = a_ruida(client)
     link_of(kernel, path).fails = why
@@ -295,4 +365,4 @@ def test_a_busy_console_still_gives_the_frame_its_notice(server, client, monkeyp
         "/api/machine/frame", json={"x_mm": 10, "y_mm": 20, "width_mm": 30, "height_mm": 40}
     )
     assert answer.status_code == 200, answer.text
-    assert "busy" in answer.json()["notice"]
+    assert "busy" in answer.json()["notice"]["text"]

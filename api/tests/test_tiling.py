@@ -132,7 +132,7 @@ def test_a_plate_that_exactly_fits_the_bed_needs_no_tiles():
 
     Measured fault: the axis computed with `bed − 2·margin`, so a sheet of 500×300 on a bed of
     500×300 counted as 'too big in both directions' and was refused. That is exactly the
-    default size of Jelle's 5030, and it produced a 409 on every page load. The margin is
+    default size of the owner's 5030, and it produced a 409 on every page load. The margin is
     there for the marks on a seam; with one tile there is no seam and therefore no mark, and
     then the board may use the whole bed.
     """
@@ -269,7 +269,7 @@ def test_marks_that_moved_apart_are_a_refusal():
             Point(0.0, 0.0), Point(0.0, 500.0), Point(0.0, 0.0), Point(0.0, 504.0)
         )
 
-    assert "apart" in str(fout.value)
+    assert "distance between the two marks" in str(fout.value)
 
 
 def test_an_impossible_angle_is_a_refusal():

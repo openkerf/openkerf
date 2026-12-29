@@ -17,7 +17,7 @@ services:
     env_file: .env
     volumes:
       # Settings, the chosen machine, the layer list, the material library, the
-      # autosave and the projects all live under /data. Back it up and you have
+      # projects and their previous versions all live under /data. Back it up and you have
       # everything.
       - openkerf-data:/data
     devices:

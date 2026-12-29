@@ -1,177 +1,164 @@
 <script lang="ts">
 	/**
-	 * The Projects window: what is on the server, and — in `saveAs` mode — the name to
-	 * save the work under.
+	 * The window behind Open…: every project with its picture, one press opens.
 	 *
-	 * One window for both because they show the same list: choosing a row while saving
-	 * fills the field, and an existing name asks before it is replaced. The name rule is
-	 * applied while you type, as the machine-name field does it, so what is in the box
-	 * is what the folder gets.
-	 *
-	 * Rename and Delete ask in the window itself, the same way the overwrite question
-	 * does — never through `window.prompt`/`window.confirm`. `Offset.svelte` carries the
-	 * reasoning: a browser dialog sits outside the theme, validates nothing, cannot be
-	 * translated, and can be switched off by the user, at which point the button does
-	 * nothing and says so to nobody.
+	 * Rename and Delete ask in the window itself, never through `window.prompt` or
+	 * `window.confirm`: a browser dialog sits outside the theme, cannot be translated, and
+	 * can be switched off by the user, at which point the button does nothing and says so
+	 * to nobody.
 	 */
+	import { tick } from 'svelte';
 	import Dialog from './Dialog.svelte';
 	import Menu from './Menu.svelte';
 	import Icon from './Icon.svelte';
 	import Notice from './Notice.svelte';
+	import NameField from './NameField.svelte';
 	import EmptyState from './EmptyState.svelte';
-	import { t } from '$lib/i18n/index.svelte';
-	import { cleanName, MAX_NAME, type ProjectEntry, type ProjectsStore } from '$lib/projects.svelte';
+	import { again, i18n, t } from '$lib/i18n/index.svelte';
+	import {
+		cleanName,
+		pictureOf,
+		shownName,
+		type ProjectEntry,
+		type ProjectsStore
+	} from '$lib/projects.svelte';
+	import { saveFile } from '$lib/saving';
 	import type { Menu as MenuList } from '$lib/actions';
+
+	/** From this many projects on, looking for one by eye takes longer than typing. */
+	const SEARCH_FROM = 12;
 
 	let {
 		projects,
 		open = $bindable(),
-		mode = 'open',
-		onOpen,
-		onSaved,
-		onDismissed
+		onFromComputer
 	}: {
 		projects: ProjectsStore;
 		open: boolean;
-		mode?: 'open' | 'saveAs';
-		/** The user chose a row to open; the page asks about unsaved work first. */
-		onOpen?: (name: string) => void;
-		onSaved?: (entry: ProjectEntry) => void;
-		/**
-		 * The window closed *without* a save landing — Escape, the cross, or the
-		 * backdrop. Never fired after `onSaved`.
-		 *
-		 * A caller that set up a continuation to run once a save-as it opened lands
-		 * (the unsaved-changes question does exactly this) must hear about the other
-		 * way this window closes too, or that continuation outlives the window that
-		 * was supposed to settle it and fires on a later, unrelated save instead —
-		 * measured: New → the question → Save → Escape out of this window → a later
-		 * Save as… under another name ran the stale "New" continuation and wiped it.
-		 */
-		onDismissed?: () => void;
+		/** *From this computer…*: the page holds the file field. */
+		onFromComputer: () => void;
 	} = $props();
 
-	let typed = $state('');
-	/** The one question the window can be asking right now — never more than one. */
-	type Ask =
-		| { kind: 'overwrite'; name: string }
-		| { kind: 'rename'; from: string; typed: string }
-		| { kind: 'delete'; name: string };
+	type Ask = { kind: 'rename'; entry: ProjectEntry } | { kind: 'delete'; entry: ProjectEntry };
 	let ask = $state<Ask | null>(null);
-	let rowMenu = $state<{ list: MenuList; x: number; y: number } | null>(null);
-	/**
-	 * The mode the window is in now. Opened to open a project on a server that has none,
-	 * its empty state offers the one thing that makes the first — saving the work under a
-	 * name — and that turns this same window into its save mode, rather than ending in a
-	 * sentence with nothing to press.
-	 */
-	let switched = $state<'saveAs' | null>(null);
-	const shown = $derived(switched ?? mode);
-	// Plain, not `$state`: read only from inside the `open` effect below, at the
-	// moment that effect itself decides whether this close was a save or not — never
-	// a value anything else needs to react to.
-	let opened = false;
-	/** Closed by a definite action — a landed save, or a row's Open — rather than
-	 *  a plain dismissal (Escape, the cross, the backdrop). */
-	let settled = false;
+	let typed = $state('');
+	let words = $state('');
+	let rowMenu = $state<{ label: string; list: MenuList; x: number; y: number } | null>(null);
+	/** What was deleted while this window is open, the last one first. */
+	let deleted = $state<{ name: string; shown: string; undo: string }[]>([]);
 
+	// Plain: only the moment of opening and closing matters.
+	let wasOpen = false;
 	$effect(() => {
-		if (open) {
-			opened = true;
-			settled = false;
-			switched = null;
+		if (open && !wasOpen) {
+			wasOpen = true;
+			projects.error = null;
+			ask = null;
+			words = '';
 			projects.load();
-			typed = projects.current?.name ?? '';
-			ask = null;
-		} else if (opened) {
-			opened = false;
-			if (!settled) onDismissed?.();
+		} else if (!open && wasOpen) {
+			wasOpen = false;
+			for (const { undo } of deleted) projects.removeForGood(undo);
+			deleted = [];
 		}
 	});
 
-	/** A row's Open: settles the window the same as a landed save does, so the
-	 *  parent (which closes it by setting `open = false` itself, once it has read
-	 *  the name) is not mistaken for a dismissal.
-	 *
-	 *  The parent only closes the window once the open has actually landed — a
-	 *  project can be gone by the time its row is clicked — so `settled` is undone
-	 *  the moment a refusal comes back and the window is still open: from there a
-	 *  real Escape/cross/backdrop is once again a dismissal, not a stray leftover
-	 *  from this click. */
-	function chooseOpen(name: string) {
-		settled = true;
-		onOpen?.(name);
-	}
-	$effect(() => {
-		if (projects.error) settled = false;
+	const searching = $derived(projects.list.length >= SEARCH_FROM);
+	const found = $derived.by(() => {
+		const folded = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+		const wanted = searching ? folded(words.trim()) : '';
+		return projects.list.filter((entry) => folded(shownName(entry)).includes(wanted));
 	});
 
-	const saveOff = $derived(
-		projects.busy ? t('reason.busy') : cleanName(typed) === '' ? t('reason.needsProjectName') : undefined
-	);
-	const when = (iso: string) =>
-		new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
-
-	function nameTyped(event: Event & { currentTarget: HTMLInputElement }) {
-		const field = event.currentTarget;
-		const kept = cleanName(field.value);
-		if (kept !== field.value.trim()) {
-			const at = field.selectionStart ?? kept.length;
-			field.value = kept;
-			field.setSelectionRange(Math.min(at, kept.length), Math.min(at, kept.length));
-		}
-		typed = kept;
+	/** "Today, 14:05", "Yesterday, 9:12", and the date for what is older. */
+	function when(iso: string): string {
+		const then = new Date(iso);
+		const days = Math.round(
+			(new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 86_400_000
+		);
+		if (days > 1 || days < 0) return i18n.dateTime(iso);
+		const day = new Intl.RelativeTimeFormat(i18n.locale, { numeric: 'auto' }).format(-days, 'day');
+		const time = new Intl.DateTimeFormat(i18n.locale, { timeStyle: 'short' }).format(then);
+		return `${day.charAt(0).toUpperCase()}${day.slice(1)}, ${time}`;
 	}
 
-	function renameTyped(event: Event & { currentTarget: HTMLInputElement }) {
-		if (ask?.kind !== 'rename') return;
-		const field = event.currentTarget;
-		const kept = cleanName(field.value);
-		if (kept !== field.value.trim()) {
-			const at = field.selectionStart ?? kept.length;
-			field.value = kept;
-			field.setSelectionRange(Math.min(at, kept.length), Math.min(at, kept.length));
-		}
-		ask = { ...ask, typed: kept };
+	let body = $state<HTMLElement | null>(null);
+	/** How tall the part that stays above the list is: a card under it is not in view. */
+	let head = $state(0);
+
+	/**
+	 * The focus on this card, and the card in view. What was pressed is gone or has moved,
+	 * and without a place for the focus the window no longer hears Escape.
+	 */
+	async function land(name: string | undefined, part: '.open' | '.more' = '.more') {
+		if (name && !found.some((entry) => entry.name === name)) words = '';
+		await tick();
+		const card = [...(body?.querySelectorAll<HTMLElement>('.project') ?? [])].find(
+			(one) => one.dataset.name === name
+		);
+		const target = card?.querySelector(part) ?? body?.querySelector('.from-computer');
+		(target as HTMLElement | null)?.focus({ preventScroll: true });
+		card?.scrollIntoView({ block: 'nearest' });
 	}
 
-	async function save(overwrite = false) {
+	async function choose(entry: ProjectEntry) {
+		if (projects.busy) return;
+		// The open one is already on the bed, with changes the file may not have yet.
+		if (entry.current || (await projects.open(entry.name))) open = false;
+		else if (!projects.blocked) land(entry.name, '.open');
+	}
+
+	const renameOff = $derived.by(() => {
+		if (ask?.kind !== 'rename') return undefined;
+		if (projects.busy) return t('reason.busy');
+		if (!ask.entry.untitled && cleanName(typed) === ask.entry.name) return t('projects.rename.same');
+		return projects.refusal(typed, ask.entry.name);
+	});
+
+	async function rename() {
+		if (ask?.kind !== 'rename' || renameOff) return;
 		const name = cleanName(typed);
-		if (!name) return;
-		if (!overwrite && projects.taken(name)) {
-			ask = { kind: 'overwrite', name };
-			return;
-		}
-		const entry = await projects.save(name, overwrite);
-		if (entry) {
-			ask = null;
-			// Before `open = false`, so the effect above sees it set the moment it
-			// reacts to the close — this is what tells that effect not to call
-			// `onDismissed`.
-			settled = true;
-			open = false;
-			onSaved?.(entry);
-		}
+		if (!(await projects.rename(ask.entry.name, name))) return;
+		ask = null;
+		land(name);
 	}
 
-	async function applyRename() {
-		if (ask?.kind !== 'rename') return;
-		const { from, typed: to } = ask;
-		if (!to || to === from) {
-			ask = null;
-			return;
-		}
-		if (await projects.rename(from, to)) ask = null;
+	/** The question goes, and nothing else: closing the window ends the undo of a delete. */
+	function leave() {
+		const name = ask?.entry.name;
+		ask = null;
+		land(name);
 	}
 
-	async function applyDelete() {
-		if (ask?.kind !== 'delete') return;
-		if (await projects.remove(ask.name)) ask = null;
+	async function remove() {
+		if (ask?.kind !== 'delete' || projects.busy) return;
+		const { entry } = ask;
+		const at = found.findIndex((one) => one.name === entry.name);
+		const undo = await projects.remove(entry.name);
+		if (undo === null) return;
+		deleted = [{ name: entry.name, shown: shownName(entry), undo }, ...deleted];
+		ask = null;
+		land((found[at] ?? found[at - 1])?.name);
 	}
 
-	function menuFor(entry: ProjectEntry, at: HTMLElement) {
-		const box = at.getBoundingClientRect();
+	async function undo() {
+		const [last, ...rest] = deleted;
+		if (!last || projects.busy || !(await projects.undoRemove(last.undo))) return;
+		deleted = rest;
+		land(last.name);
+	}
+
+	async function duplicate(entry: ProjectEntry) {
+		const name = await projects.duplicate(entry.name);
+		if (name !== null) land(name, '.open');
+		else land(entry.name);
+	}
+
+	function menuFor(entry: ProjectEntry, button: HTMLElement) {
+		const box = button.getBoundingClientRect();
+		const off = projects.busy ? t('reason.busy') : undefined;
 		rowMenu = {
+			label: shownName(entry),
 			x: box.right,
 			y: box.bottom,
 			list: [
@@ -180,13 +167,34 @@
 						{
 							id: 'project.rename',
 							label: t('projects.rename'),
-							run: () => (ask = { kind: 'rename', from: entry.name, typed: entry.name })
+							off,
+							run: () => {
+								typed = entry.untitled ? '' : entry.name;
+								ask = { kind: 'rename', entry };
+							}
 						},
+						{
+							id: 'project.duplicate',
+							label: t('projects.duplicate'),
+							off,
+							run: () => duplicate(entry)
+						},
+						{
+							id: 'project.fetch',
+							label: t('projects.download'),
+							run: () =>
+								saveFile(
+									`/api/projects/${encodeURIComponent(entry.name)}/export.openkerf`,
+									`${entry.name}.openkerf`
+								)
+						},
+						'separator',
 						{
 							id: 'project.delete',
 							label: t('projects.delete'),
 							danger: true,
-							run: () => (ask = { kind: 'delete', name: entry.name })
+							off,
+							run: () => (ask = { kind: 'delete', entry })
 						}
 					]
 				}
@@ -195,122 +203,197 @@
 	}
 </script>
 
-<Dialog title={shown === 'saveAs' ? t('projects.saveAs.title') : t('projects.title')} bind:open size="m" footer={shown === 'saveAs' || ask ? projectFooter : undefined}>
-	{#if projects.error}
-		<Notice tone="danger" live>{projects.error}</Notice>
-	{/if}
-	{#if projects.list.length === 0}
-		<EmptyState title={t('projects.empty.title')} text={t('projects.empty')}>
-			{#snippet action()}
-				{#if shown === 'open'}
-					<button class="btn" onclick={() => (switched = 'saveAs')}>{t('projects.saveAs.title')}</button>
-				{/if}
-			{/snippet}
-		</EmptyState>
-	{:else}
-		<div class="rows" role="list">
-			<div class="head label-section"><span>{t('projects.column.name')}</span><span>{t('projects.column.saved')}</span><span></span></div>
-			{#each projects.list as entry (entry.name)}
-				<div
-					class="row"
-					class:current={entry.current}
-					role="listitem"
-					ondblclick={() => (shown === 'saveAs' ? (typed = entry.name) : chooseOpen(entry.name))}
-				>
-					<span class="name">{entry.name}{#if entry.current} <em>{t('projects.current')}</em>{/if}</span>
-					<span class="when">{when(entry.saved_at)}</span>
-					<span class="verbs">
-						{#if shown === 'open'}
-							<button class="btn open" onclick={() => chooseOpen(entry.name)}>{t('projects.open')}</button>
-						{:else}
-							<button class="btn" onclick={() => (typed = entry.name)}>{t('ux.projects.useName')}</button>
-						{/if}
-						<button class="btn ghost icon more" aria-haspopup="menu" aria-label={t('common.more')} title={t('common.more')} onclick={(e) => menuFor(entry, e.currentTarget as HTMLElement)}><Icon name="more" /></button>
-					</span>
+<Dialog title={t('projects.title')} bind:open size="l" footer={ask ? question : undefined}>
+	<div class="projects" bind:this={body} style="--head: {head}px">
+		<div class="head" bind:clientHeight={head}>
+			{#if projects.unread}
+				<Notice tone="danger" live>
+					<span>{t('projects.unread')}</span>
+					<button class="link" onclick={() => projects.load()}>{t('keeping.retry')}</button>
+				</Notice>
+			{/if}
+			{#if projects.error}<Notice tone="danger" live>{again(projects.error)}</Notice>{/if}
+			{#if deleted.length}
+				<Notice live class="deleted">
+					<span>{t('projects.deleted', { name: deleted[0].shown })}</span>
+					<button class="link" onclick={undo}>{t('projects.undo')}</button>
+				</Notice>
+			{/if}
+			{#if projects.list.length || !projects.loaded}
+				<div class="top">
+					{#if searching}
+						<input
+							class="search"
+							type="search"
+							bind:value={words}
+							placeholder={t('projects.search')}
+							aria-label={t('projects.search')}
+							onkeydown={(e) => {
+								if (e.key !== 'Escape' || !words) return;
+								e.preventDefault();
+								e.stopPropagation();
+								words = '';
+							}}
+						/>
+					{/if}
+					<button class="btn from-computer" title={t('projects.fromComputer.title')} onclick={onFromComputer}>{t('projects.fromComputer')}</button>
 				</div>
-			{/each}
+			{/if}
 		</div>
-	{/if}
+		{#if projects.list.length}
+			<ul class="cards">
+				{#each found as entry (entry.name)}
+					<li class="project" class:current={entry.current} data-name={entry.name}>
+						<button
+							class="open"
+							aria-label={t('projects.open', { name: shownName(entry), when: when(entry.saved_at) })}
+							aria-current={entry.current || undefined}
+							title={shownName(entry)}
+							onclick={() => choose(entry)}
+						>
+							<span class="picture">
+								{#if entry.picture}
+									<img src={pictureOf(entry.name, entry.saved_at)} alt="" loading="lazy" draggable="false" />
+								{:else}
+									<Icon name="empty" size={20} />
+								{/if}
+								{#if entry.current}<span class="badge">{t('projects.current')}</span>{/if}
+							</span>
+							<span class="name">{shownName(entry)}</span>
+							<span class="when">{when(entry.saved_at)}</span>
+						</button>
+						<button
+							class="btn ghost icon more"
+							aria-haspopup="menu"
+							aria-label={t('projects.more', { name: shownName(entry) })}
+							title={t('common.more')}
+							onclick={(e) => menuFor(entry, e.currentTarget)}
+						><Icon name="more" /></button>
+					</li>
+				{/each}
+			</ul>
+			{#if !found.length}<p class="help">{t('projects.search.none', { words: words.trim() })}</p>{/if}
+		{:else if projects.loaded}
+			<EmptyState title={t('projects.empty.title')} text={t('projects.empty')}>
+				{#snippet action()}
+					<button class="btn from-computer" title={t('projects.fromComputer.title')} onclick={onFromComputer}>{t('projects.fromComputer')}</button>
+				{/snippet}
+			</EmptyState>
+		{:else if !projects.unread}
+			<p class="help" role="status">{t('projects.loading')}</p>
+		{/if}
+	</div>
 </Dialog>
 
-	{#snippet projectFooter()}
-	<div class="project-actions">
-	{#if shown === 'saveAs'}
-		<div class="saveas">
+{#snippet question()}
+	{#if ask?.kind === 'rename'}
+		<div class="asking" role="group">
 			<label class="field-label">
-				<span>{t('projects.name')}</span>
-				<input
-					class="project-name"
-					type="text"
-					maxlength={MAX_NAME}
-					value={typed}
-					oninput={nameTyped}
-					onkeydown={(e) => {
-						if (e.key === 'Enter' && !saveOff) save(false);
-					}}
-				/>
+				<span>{t('projects.rename.to', { name: shownName(ask.entry) })}</span>
+				<NameField bind:value={typed} class="rename-name" invalid={Boolean(typed && renameOff && !projects.busy)} onEnter={rename} />
 			</label>
-			<button class="btn primary save" disabled={Boolean(saveOff)} title={saveOff} onclick={() => save(false)}>{t('projects.save')}</button>
-		</div>
-	{/if}
-	{#if ask?.kind === 'overwrite'}
-		<p class="ask" role="alert">
-			{t('projects.overwrite.ask', { name: ask.name })}
-			<!-- The shared ask row: the way out first, the answer that overwrites last. -->
-			<span class="ask-actions">
-				<button class="btn" onclick={() => (ask = null)}>{t('common.cancel')}</button>
-				<button class="btn danger" onclick={() => save(true)}>{t('projects.overwrite')}</button>
-			</span>
-		</p>
-	{:else if ask?.kind === 'rename'}
-		<div class="ask rename" role="alert">
-			<label class="field-label">
-				<span>{t('projects.rename.to', { name: ask.from })}</span>
-				<input class="rename-name" type="text" maxlength={MAX_NAME} value={ask.typed} oninput={renameTyped} />
-			</label>
-			<span class="ask-actions">
-				<button class="btn" onclick={() => (ask = null)}>{t('common.cancel')}</button>
-				<button
-					class="btn primary"
-					disabled={!ask.typed || ask.typed === ask.from}
-					title={!ask.typed ? t('reason.needsProjectName') : ask.typed === ask.from ? t('projects.rename.same') : undefined}
-					onclick={applyRename}
-				>{t('projects.rename')}</button>
-			</span>
+			<button class="btn" onclick={leave}>{t('common.cancel')}</button>
+			<button class="btn primary" disabled={Boolean(renameOff)} title={renameOff} onclick={rename}>{t('projects.rename')}</button>
+			<p class="help name-off" role="status">{typed !== ask.entry.name && typed && !projects.busy ? (renameOff ?? '') : ''}</p>
 		</div>
 	{:else if ask?.kind === 'delete'}
-		<p class="ask" role="alert">
-			{t('projects.delete.ask', { name: ask.name })}
-			<span class="ask-actions">
-				<button class="btn" onclick={() => (ask = null)}>{t('common.cancel')}</button>
-				<button class="btn danger" onclick={applyDelete}>{t('projects.delete')}</button>
-			</span>
+		<p class="question" role="alert">
+			{t(ask.entry.current ? 'projects.delete.askOpen' : 'projects.delete.ask', { name: shownName(ask.entry) })}
 		</p>
+		<button class="btn" onclick={leave} {@attach (node) => node.focus()}>{t('common.cancel')}</button>
+		<button class="btn danger" onclick={remove}>{t('projects.delete')}</button>
 	{/if}
-	</div>
-	{/snippet}
+{/snippet}
+
+<!-- On its way down, so before the window hears it: Escape ends the question first. -->
+<svelte:window
+	onkeydowncapture={(e) => {
+		if (e.key !== 'Escape' || e.isComposing || !open || !ask) return;
+		e.preventDefault();
+		e.stopPropagation();
+		leave();
+	}}
+/>
+
 {#if rowMenu}
-	<Menu menu={rowMenu.list} x={rowMenu.x} y={rowMenu.y} onClose={() => (rowMenu = null)} />
+	<Menu menu={rowMenu.list} label={rowMenu.label} x={rowMenu.x} y={rowMenu.y} onClose={() => (rowMenu = null)} />
 {/if}
 
 <style>
-	.project-actions { width: 100%; }
-	.rows { display: grid; gap: 2px; }
-	.head, .row { display: grid; grid-template-columns: 1fr auto auto; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-3); }
-	.row { border-radius: var(--radius-field); min-height: 44px; }
-	.row:hover { background: var(--hover); }
-	.row.current .name { font-weight: 600; }
-	.row em { font-style: normal; color: var(--text-2); font-size: var(--text-xs); margin-left: var(--space-2); }
-	.when { color: var(--text-2); font-size: var(--text-sm); white-space: nowrap; }
-	.verbs { display: flex; gap: var(--space-2); }
-	.saveas { display: flex; gap: var(--space-2); align-items: end; margin-top: 0; }
-	.saveas label { flex: 1; }
-	/* The field as tall as the Save beside it. */
-	.saveas input { min-height: max(36px, var(--target-min)); }
-	.ask { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; margin-top: var(--space-3); }
-	/* The question takes the room it needs and the answers hang at the end of the
-	   line — the same row as in every other window (`.ask-actions` in tokens.css). */
-	.ask .ask-actions { flex: 1; }
-	.ask.rename label { flex: 1; min-width: 180px; }
-	.ask.rename input { min-height: max(36px, var(--target-min)); width: 100%; }
+	/* As tall with one row of projects as with two: a window that jumps while the list
+	   comes in is a window you press beside. */
+	.projects { display: grid; align-content: start; gap: var(--space-3); min-height: 320px; }
+	/* It stays while the list goes by: an answer has to be where you are looking. As wide
+	   as the window, so no card shows beside it. */
+	.head {
+		position: sticky;
+		z-index: 1;
+		top: calc(-1 * var(--space-4));
+		display: grid;
+		gap: var(--space-3);
+		margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) 0;
+		padding: var(--space-4) var(--space-4) var(--space-2);
+		background: var(--surface-1);
+	}
+	.top { display: flex; gap: var(--space-2); justify-content: flex-end; }
+	.search { flex: 1; min-width: 0; }
+	.cards {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+		gap: var(--space-3);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.project { position: relative; min-width: 0; }
+	.project,
+	.project button { scroll-margin-top: var(--head); }
+	.open {
+		display: grid;
+		gap: var(--space-1);
+		width: 100%;
+		padding: var(--space-2);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-card);
+		background: var(--surface-1);
+		color: var(--text-1);
+		text-align: left;
+	}
+	.open:hover:not(:disabled) { background: var(--hover); }
+	.current .open { border-color: var(--accent); }
+	.picture {
+		position: relative;
+		display: grid;
+		place-items: center;
+		aspect-ratio: 4 / 3;
+		overflow: hidden;
+		border-radius: var(--radius-field);
+		background: var(--bed);
+		color: var(--text-2);
+	}
+	.picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+	.name {
+		overflow: hidden;
+		padding-right: calc(var(--icon-btn) + var(--space-1));
+		font-weight: 500;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.picture .badge { position: absolute; top: var(--space-1); left: var(--space-1); }
+	.when {
+		padding-right: calc(var(--icon-btn) + var(--space-1));
+		color: var(--text-2);
+		font-size: var(--text-xs);
+	}
+	.more { position: absolute; right: var(--space-2); bottom: var(--space-2); }
+	.asking {
+		display: grid;
+		flex: 1;
+		grid-template-columns: minmax(0, 1fr) auto auto;
+		gap: var(--space-1) var(--space-2);
+		align-items: end;
+	}
+	/* Its line is always there, so the window does not grow while you type. */
+	.name-off { grid-column: 1 / -1; min-height: 1.5em; }
+	.question { flex: 1; }
 </style>

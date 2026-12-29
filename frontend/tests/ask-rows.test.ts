@@ -10,7 +10,8 @@
  * row built beside the page — never on a running job.
  *
  * Why it exists. `one-ask.test.ts` reads the source; this reads the screen, because the
- * fault was a place and a distance. Measured at 1440 on the untouched build:
+ * fault was a place and a distance. Measured at 1440 on the build before it
+ * (the first window has since gone: a project saves itself):
  *
  *   Unsaved changes    Save | Discard | Cancel — the primary at x 680.9, Cancel at 838.6
  *   Layer, remove      Cancel | Remove at the *start* of the line, 101.8 px of panel to
@@ -44,7 +45,6 @@ const post = (path: string, body?: unknown) =>
 
 /** Two layers, two shapes and a second sheet: enough for all three questions. */
 async function aDesign() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	for (const layer of [
 		{ type: 'cut', label: 'Outline', speed: 12, power_percent: 65 },
@@ -60,7 +60,6 @@ async function aDesign() {
 			height_mm: 30
 		});
 	await post('/api/sheets', { name: 'Second sheet' });
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 }
 
 type Row = {
@@ -109,10 +108,10 @@ function holds(row: Row | null, where: string) {
 	assert.ok(row.buttons.length >= 2, `${where}: fewer than two buttons`);
 	assert.equal(row.justify, 'flex-end', `${where}: the row does not stand at the end of its line`);
 	assert.ok(row.topSpread <= 1, `${where}: the buttons are ${row.topSpread} px apart vertically`);
-	assert.match(row.buttons[0].label, /^(Cancel|Leave it|Not now)/, `${where}: the way out is not the first button — the row reads ${row.buttons.map((b) => b.label).join(' | ')}`);
+	assert.match(row.buttons[0].label, /^(Cancel|Stay connected|Keep sheet|Not now)/, `${where}: the way out is not the first button — the row reads ${row.buttons.map((b) => b.label).join(' | ')}`);
 	assert.doesNotMatch(
 		row.buttons[row.buttons.length - 1].label,
-		/^(Cancel|Leave it|Not now)/,
+		/^(Cancel|Stay connected|Keep sheet|Not now)/,
 		`${where}: the way out is the last button`
 	);
 	for (let i = 1; i < row.buttons.length; i++) {
@@ -141,20 +140,21 @@ after(async () => {
 	await browser?.close();
 });
 
-test('the unsaved-changes question is answered at the end of its footer', async (t) => {
+test('the question about a project that is deleted is answered at the end of its footer', async (t) => {
 	if (!reachable || !browser) return noServer(t, BASE);
+	await post('/api/projects/Ask%20rows');
 	const page = await fresh();
 	try {
 		await page.goto(`${BASE}/?tab=layers`, { waitUntil: 'domcontentloaded' });
 		await page.waitForSelector('.panel', { timeout: 20000 });
 		await page.waitForFunction(() => document.fonts?.status === 'loaded', null, { timeout: 20000 });
 		await page.waitForTimeout(3000);
-		await page.locator('.project-button').first().click({ timeout: 10000 });
-		await page.waitForTimeout(300);
-		await page.getByRole('menuitem', { name: /New/i }).first().click({ timeout: 10000, force: true });
-		await page.waitForSelector('[role=dialog] .ask-actions, [role=dialog] .answers', { timeout: 10000 });
+		await page.keyboard.press('ControlOrMeta+o');
+		await page.locator('[role=dialog] .project:has-text("Ask rows") .more').click({ timeout: 10000 });
+		await page.getByRole('menuitem', { name: 'Delete' }).click({ timeout: 10000 });
+		await page.waitForSelector('[role=dialog] .ask-actions', { timeout: 10000 });
 		const row = await page.evaluate(measureRow, ['[role=dialog] .ask-actions', '[role=dialog] .answers']);
-		holds(row, 'the unsaved-changes window');
+		holds(row, 'the Open window');
 		// Nothing is thrown away: the question is left the way it was found.
 		await page.keyboard.press('Escape');
 	} finally {
@@ -170,16 +170,12 @@ test('the layer removal is answered at the end of the panel', async (t) => {
 		await page.waitForSelector('.panel', { timeout: 20000 });
 		await page.waitForFunction(() => document.fonts?.status === 'loaded', null, { timeout: 20000 });
 		await page.waitForTimeout(3000);
-		// The layer card opens by its name; before P19 it opened by its colour chip.
-		const opener = page.locator('.layer .layer-open').first();
-		await ((await opener.count()) ? opener : page.locator('.layer [aria-expanded]').first()).click({
-			timeout: 10000
-		});
-		await page.waitForTimeout(400);
-		await page.getByRole('button', { name: /Remove layer/i }).first().click({ timeout: 10000 });
-		await page.waitForSelector('.confirm', { timeout: 10000 });
-		const row = await page.evaluate(measureRow, ['.confirm .ask-actions', '.confirm']);
-		holds(row, "the layer card's confirmation");
+		// Asked from the menu of the edit area, and answered in that area.
+		await page.locator('.layer-editor .more').click({ timeout: 10000 });
+		await page.getByRole('menuitem', { name: /Remove layer/i }).click({ timeout: 10000 });
+		await page.waitForSelector('.layer-editor .ask', { timeout: 10000 });
+		const row = await page.evaluate(measureRow, ['.layer-editor .ask-actions']);
+		holds(row, "the layer's confirmation");
 		await page.getByRole('button', { name: /^Cancel$/ }).first().click();
 	} finally {
 		await page.context().close();
@@ -197,7 +193,7 @@ test('the sheet removal is answered at the end of its line', async (t) => {
 		await page.locator('.sheets .sheet[aria-pressed=true]').first().click({ timeout: 10000, force: true });
 		await page.waitForTimeout(300);
 		await page
-			.getByRole('button', { name: /Remove the sheet/i })
+			.getByRole('button', { name: /Remove sheet/i })
 			.first()
 			.click({ timeout: 10000, force: true });
 		await page.waitForSelector('.confirm', { timeout: 10000 });

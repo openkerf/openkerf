@@ -53,7 +53,7 @@ const markup = (text: string) => text.replace(/<style>[\s\S]*<\/style>/, '');
  * `common.close` is not one of them. A window whose only button is Close is answered by
  * that button, and it is the primary there.
  */
-const WAY_OUT = ['common.cancel', 'recovery.later', 'status.disconnect.keep'];
+const WAY_OUT = ['common.cancel', 'status.disconnect.keep'];
 
 /**
  * The windows and confirmations this pattern covers.
@@ -64,16 +64,18 @@ const WAY_OUT = ['common.cancel', 'recovery.later', 'status.disconnect.keep'];
  * measurements; bringing one in is adding a line here.
  */
 const COVERED = [
-	'components/UnsavedChanges.svelte',
-	'components/CornersDialog.svelte',
-	'components/Offset.svelte',
-	'components/StencilDialog.svelte',
-	'components/TextDialog.svelte',
+	'components/NameProject.svelte',
+	// Corners, Offset, Make a stencil and Text are pages of the panel; this is their one row.
+	'components/PanelPage.svelte',
+	'components/CornersPage.svelte',
+	'components/OffsetPage.svelte',
+	'components/StencilPage.svelte',
+	'components/TextPage.svelte',
 	'components/CameraCalibration.svelte',
 	'components/SheetMaterial.svelte',
 	'components/SheetTabs.svelte',
 	'components/Projects.svelte',
-	'components/DesignPanel.svelte',
+	'components/LayersPanel.svelte',
 	'components/StatusBar.svelte',
 	'components/JobControls.svelte',
 	'../routes/+page.svelte'
@@ -187,4 +189,16 @@ test('the running job has no button rule left over from the four-button grid', (
 		row.indexOf('control.stop()') < row.indexOf('control.pause()'),
 		'stop is not the first button in the running row'
 	);
+});
+
+test('a page of the panel answers in its own footer, below the part that scrolls', () => {
+	const page = markup(source.get(join(lib, 'components', 'PanelPage.svelte'))!);
+	const footer = /<footer>([\s\S]*?)<\/footer>/.exec(page)?.[1] ?? '';
+	assert.match(footer, /class="ask-actions"/);
+	assert.ok(page.indexOf('class="content"') < page.indexOf('<footer>'));
+	for (const name of ['CornersPage', 'OffsetPage', 'StencilPage', 'TextPage']) {
+		const text = source.get(join(lib, 'components', `${name}.svelte`))!;
+		assert.match(text, /<PanelPage[\s\S]*?\bapply=\{\{/, `${name} has no main button`);
+		assert.doesNotMatch(markup(text), /btn primary/, `${name} has a second main button`);
+	}
 });

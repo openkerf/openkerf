@@ -120,7 +120,7 @@ def test_importing_the_same_font_twice_is_refused(fonts, tmp_path, monkeypatch):
     source = a_font(tmp_path / "Once.otf")
     fonts.import_font(str(source))
 
-    with pytest.raises(DesignError, match="already there"):
+    with pytest.raises(DesignError, match="already been added"):
         fonts.import_font(str(source))
 
 

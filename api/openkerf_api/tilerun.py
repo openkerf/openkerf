@@ -207,6 +207,9 @@ class TileMutator:
         mx = self.matrix()
         vervangers = []
         for child in list(operation.children):
+            if getattr(child, "hidden", False):
+                # The engine passes a hidden shape by; the copy made below is not hidden.
+                continue
             geom = self._geometry(child)
             if geom is None:
                 # A node without geometry — an image. See `_belongs_here`: it comes along
@@ -328,7 +331,10 @@ class TileRun:
         for sheet in self.sheets.state()["sheets"]:
             if sheet.get("active"):
                 return sheet
-        raise DesignError("There is no active sheet.")
+        raise DesignError(
+            "There is no active sheet. Choose one above the bed.",
+            code="tiles.noSheet",
+        )
 
     def _settings(self, sheet) -> TilingSettings:
         block = sheet.get("tiling") or {}
@@ -348,14 +354,20 @@ class TileRun:
         sheet = self._sheet()
         bed = self.drawing.bed_mm()
         if bed is None:
-            raise DesignError("This machine reports no bed size.")
+            raise DesignError(
+                "This machine does not report how big its bed is. Fill in the bed size "
+                "in the machine settings.",
+                code="tiles.noBedSize",
+            )
         settings = self._settings(sheet)
         try:
             tiles = tile_layout(
                 sheet["width_mm"], sheet["height_mm"], bed[0], bed[1], settings
             )
         except TilingError as e:
-            raise DesignError(str(e)) from e
+            raise DesignError(
+                str(e), code=e.code, values=e.values, technical=e.technical
+            ) from e
 
         spans = self._shape_spans()
         tiles = self._nudge_seams(tiles, spans, settings)
@@ -449,9 +461,10 @@ class TileRun:
             if not past:
                 name = getattr(node, "label", None) or "an image"
                 raise DesignError(
-                    f"{name} lies across the seam between two tiles. An image "
-                    "cannot be cut in half: move it so that it falls within one tile, "
-                    "or make the overlap larger."
+                    f"“{name}” lies across two tiles, and an image cannot be cut in "
+                    "two. Move it into one tile, or make the overlap bigger.",
+                    code="tiles.imageOnSeam",
+                    values={"name": name},
                 )
 
     def _marks(self, tiles, settings) -> list[dict]:
@@ -474,7 +487,11 @@ class TileRun:
                 een, twee = marker_spots(zone, blokkade, settings.marker_size_mm)
             except TilingError as e:
                 raise DesignError(
-                    f"Between tile {left.index + 1} and {right.index + 1}: {e}"
+                    f"Between tile {left.index + 1} and {right.index + 1} there is no "
+                    "room for the two marks. Make the overlap bigger, or move a shape "
+                    "away from there.",
+                    code="tiles.noRoomForMarks",
+                    values={"left": left.index + 1, "right": right.index + 1},
                 ) from e
             marks.append(
                 {
@@ -591,9 +608,10 @@ class TileRun:
                 **data,
                 "aligned": False,
                 "stale": True,
+                "code": "tiles.sheetGone",
                 "message": (
-                    "The sheet this tile run belongs to is gone or is no longer "
-                    "active. Choose that sheet again, or stop the run."
+                    "The sheet of this tile run is gone or no longer active. Choose that "
+                    "sheet again, or stop the run."
                 ),
             }
         stale = data.get("sheet_id") != sheet["id"] or data.get(
@@ -614,10 +632,11 @@ class TileRun:
                 round(self._alignment.distance_error_mm, 2) if self._alignment else None
             ),
             "stale": stale,
+            "code": "tiles.stale" if stale else None,
             "message": (
-                "The design or the plate has changed since this run began. The "
-                "tiles already burned belong to the old design; carrying on "
-                "would give you half old and half new."
+                "The design or sheet changed after this tile run started. Undo that "
+                "change. Otherwise press “Stop these tiles” and start again on new "
+                "material."
                 if stale
                 else ""
             ),
@@ -627,7 +646,9 @@ class TileRun:
         sheet = self._sheet()
         if not (sheet.get("tiling") or {}).get("enabled"):
             raise DesignError(
-                "Tiles are switched off for this sheet. Switch them on at the plate size."
+                "This sheet is not divided into tiles. Switch on tiles at the size of "
+                "the sheet.",
+                code="tiles.switchedOff",
             )
         layout = self.layout()  # refuses here already when no marks fit
         self._alignment = None
@@ -655,26 +676,37 @@ class TileRun:
         # depths while they are tapping a mark.
         state = self.state()
         if state is None:
-            raise DesignError("There is no tile run going.")
+            raise DesignError(
+                "There is no tile run going. Start one first.",
+                code="tiles.noRun",
+            )
         if state["stale"]:
-            raise DesignError(state["message"])
+            raise DesignError(state["message"], code=state["code"])
         data = self._read()
         measured = [Point(float(p["x_mm"]), float(p["y_mm"])) for p in points]
         try:
             if reference == "plate_corner":
                 if not measured:
-                    raise DesignError("Tap the corner of the plate first.")
+                    raise DesignError(
+                        "The corner of the sheet has not been taken yet.",
+                        code="tiles.needsCorner",
+                    )
                 self._alignment = alignment_from_corner(Point(0.0, 0.0), measured[0])
             else:
                 if len(measured) != 2:
-                    raise DesignError("Aligning asks for two tapped marks.")
+                    raise DesignError(
+                        "Aligning needs two marks.",
+                        code="tiles.needsTwoMarks",
+                    )
                 marks = self._marks_for(data["current"] - 1)
                 self._alignment = alignment(
                     marks[0], marks[1], measured[0], measured[1]
                 )
         except TilingError as e:
             self._alignment = None
-            raise DesignError(str(e)) from e
+            raise DesignError(
+                str(e), code=e.code, values=e.values, technical=e.technical
+            ) from e
         # `state()` now carries `angle_deg`/`distance_error_mm` itself, so this is no longer
         # the only answer that passes them along.
         return self.state()
@@ -683,7 +715,10 @@ class TileRun:
         for mark in self.layout()["marks"]:
             if mark["boundary"] == boundary:
                 return tuple(Point(p["x_mm"], p["y_mm"]) for p in mark["points"])
-        raise DesignError("No marks have been calculated for this tile.")
+        raise DesignError(
+            "There are no marks for this tile. Press “Stop these tiles” and start again.",
+            code="tiles.noMarks",
+        )
 
     def burn(self, confirm_reburn: bool = False) -> dict:
         # First whether the series is still valid, only then whether it is aligned. The
@@ -692,21 +727,25 @@ class TileRun:
         # `align`.
         state = self.state()
         if state is None:
-            raise DesignError("There is no tile run going.")
+            raise DesignError(
+                "There is no tile run going. Start one first.",
+                code="tiles.noRun",
+            )
         if state["stale"]:
-            raise DesignError(state["message"])
+            raise DesignError(state["message"], code=state["code"])
         if self._alignment is None:
             raise DesignError(
-                "This tile has not been aligned yet. Tap the two marks first, "
-                "otherwise the machine does not know where the plate is."
+                "This tile has not been aligned, so OpenKerf does not know where the "
+                "sheet lies. Take the two marks first.",
+                code="tiles.notAligned",
             )
         data = self._read()
         index = data["current"]
         if index in data.get("burned", []) and not confirm_reburn:
             raise DesignError(
-                "This tile has already been burned. Burning it again means the "
-                "laser goes over work that is already there — only do that when the "
-                "previous attempt was aborted. Confirm to carry on."
+                "This tile is already burned. Burning again goes over the same work: "
+                "only do that when the last attempt failed. Confirm to go on.",
+                code="tiles.alreadyBurned",
             )
 
         layout = self.layout()
@@ -809,14 +848,20 @@ class TileRun:
             outside = max(outside, -mx, -my, mx - bed[0], my - bed[1])
         if outside > 0:
             raise DesignError(
-                f"After the correction this tile falls {outside:.1f} mm outside the bed. "
-                "Lay the plate straighter or a little further in and tap again."
+                f"As the sheet lies now, this tile falls {outside:.1f} mm outside the "
+                "bed. Lay the sheet straighter or further in, and take the marks "
+                "again.",
+                code="tiles.offBed",
+                values={"outside": round(outside, 1)},
             )
 
     def advance(self) -> dict:
         data = self._read()
         if data is None:
-            raise DesignError("There is no tile run going.")
+            raise DesignError(
+                "There is no tile run going. Start one first.",
+                code="tiles.noRun",
+            )
         done = sorted(set(data["done"]) | {data["current"]})
         next_index = data["current"] + 1
         self._alignment = None  # the board is going to shift; the old state lapses

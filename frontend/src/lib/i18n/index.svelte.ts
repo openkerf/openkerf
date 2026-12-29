@@ -16,11 +16,13 @@ import {
 	ago,
 	bindLanguage,
 	dateTime,
+	toDate,
 	detect,
 	list,
 	locale,
 	mm,
 	number,
+	plain,
 	t,
 	type Language,
 	type MessageKey
@@ -28,7 +30,12 @@ import {
 
 export {
 	LANGUAGES,
+	again,
+	keep,
+	noAnswer,
+	readNumber,
 	t,
+	withMark,
 	type Catalogue,
 	type Language,
 	type Message,
@@ -84,6 +91,11 @@ class I18n {
 		return number(value, decimals);
 	}
 
+	/** Without a thousands mark: a column of values, or a field. */
+	plain(value: number): string {
+		return plain(value);
+	}
+
 	list(parts: string[]): string {
 		return list(parts);
 	}
@@ -94,6 +106,11 @@ class I18n {
 
 	ago(when: string | number | Date | null | undefined): string {
 		return ago(when);
+	}
+
+	/** The moment a server's date means; it stores UTC without saying so. */
+	date(when: string | number | Date): Date | null {
+		return toDate(when);
 	}
 
 	dateTime(when: string | number | Date | null | undefined): string {

@@ -64,7 +64,6 @@ before(async () => {
 			body: JSON.stringify({ info: 'ruida-beta', label: 'Nodes test bench' })
 		});
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await fetch(`${BASE}/api/design/clear`, { method: 'POST' });
 
 	browser = await chromium.launch();
@@ -93,7 +92,7 @@ test('with no selection the tool says what it needs', async (t) => {
 	// Two shapes to work with.
 	for (const [tool, x, y] of [
 		['Rectangle', 80, 60],
-		['Circle', 200, 60]
+		['Ellipse', 200, 60]
 	] as const) {
 		await page.getByRole('button', { name: tool, exact: true }).click();
 		await page.waitForTimeout(300);
@@ -112,7 +111,7 @@ test('with no selection the tool says what it needs', async (t) => {
 	await page.waitForTimeout(1000);
 
 	const text = await onScreen();
-	assert.match(text, /Nodes works on one shape/, `no explanation on screen:\n${text.slice(0, 400)}`);
+	assert.match(text, /Click the shape whose nodes you want to edit/, `no explanation on screen:\n${text.slice(0, 400)}`);
 });
 
 test('with two shapes selected it says how many too many there are', async (t) => {
@@ -157,6 +156,6 @@ test('with exactly one shape the explanation goes quiet and the points are there
 	assert.ok((await page.$$eval('.knot', (n) => n.length)) > 0, 'there should be points');
 	const text = await onScreen();
 	// An explanation that stays up while the tool simply works is noise.
-	assert.doesNotMatch(text, /Nodes works on one shape/);
+	assert.doesNotMatch(text, /Click the shape whose nodes you want to edit/);
 	assert.doesNotMatch(text, /no loose points/);
 });

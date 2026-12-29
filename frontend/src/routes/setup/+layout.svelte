@@ -29,7 +29,7 @@
 
 <header class="topbar">
 	<div class="brand"><Logo />OpenKerf</div>
-	<span class="crumb">{t('setup.crumb')}</span>
+	<span class="crumb">{t('topbar.machine.setup')}</span>
 	<div class="spacer"></div>
 	<!-- One sentence, not "Back" glued to "to the work area": two halves only make a
 	     sentence in languages that put the words in the same order. -->

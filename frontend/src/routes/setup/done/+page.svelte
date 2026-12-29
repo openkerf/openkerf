@@ -10,13 +10,15 @@
 	 * It also claimed success without checking whether there was anything: anybody
 	 * arriving here without `machine` in the URL read "The machine has been created".
 	 */
+	import { sheetLabel } from '$lib/sheet-name';
 	import { onMount } from 'svelte';
 	import { page } from '$app/stores';
 	import StarterOffer from '$components/StarterOffer.svelte';
 	import Notice from '$components/Notice.svelte';
 	import Why from '$components/Why.svelte';
-	import { t } from '$lib/i18n/index.svelte';
+	import { again, i18n, t } from '$lib/i18n/index.svelte';
 	import { createStore } from '$lib/setup.svelte';
+	import { needsAddress } from '$lib/machines.svelte';
 	import { SheetStore } from '$lib/sheets.svelte';
 
 	const store = createStore();
@@ -24,6 +26,7 @@
 	let machinePath = $derived($page.url.searchParams.get('machine') ?? '');
 	let machine = $derived(store.machines.find((m) => m.path === machinePath) ?? null);
 	let loaded = $state(false);
+	let address = $state<unknown>('0.0.0.0');
 
 	/**
 	 * The sheet does not follow the machine by itself (gap E2).
@@ -54,7 +57,7 @@
 	});
 
 	function size(value: number) {
-		return String(Math.round(value * 10) / 10).replace('.', ',');
+		return i18n.number(value, 1);
 	}
 
 	async function useBedSize() {
@@ -66,6 +69,10 @@
 
 	onMount(async () => {
 		await store.loadMachines();
+		if (machine) {
+			const sheets = await store.loadSettings(machinePath);
+			address = sheets.flatMap((s) => s.fields).find((f) => f.attr === 'address')?.value;
+		}
 		loaded = true;
 		// The bed size in millimetres comes from the status: the engine's settings hand
 		// back "24.0in", and that is the wrong unit to compute with here.
@@ -103,10 +110,20 @@
 			{t('setup.gone.bookmark')}
 		</p>
 		<div class="ask-actions">
-			<a class="btn primary" href="/setup">{t('setup.toYourMachines')}</a>
+			<a class="btn primary" href="/setup">{t('setup.toOverview')}</a>
 		</div>
 	{:else}
-		<h1 class="title">{machine ? t('setup.ready', { machine: machine.label }) : t('setup.ready.plain')}</h1>
+		<h1 class="title">{machine ? t(needsAddress(machine, address) ? 'setup.added' : 'setup.ready', { machine: machine.label }) : t('setup.ready.plain')}</h1>
+		{#if needsAddress(machine, address)}
+			<div class="after">
+				<Notice tone="warn">
+					{t('setup.address.missing')}
+					<a class="link" href="/setup/settings?machine={encodeURIComponent(machinePath)}"
+						>{t('setup.address.enter')}</a
+					>
+				</Notice>
+			</div>
+		{/if}
 		<p>{t('setup.firstJob')}</p>
 
 		{#if sheetQuestion}
@@ -117,7 +134,7 @@
 				<h2 class="title">{t('setup.sheetFits')}</h2>
 				<p>
 					{t('setup.sheetFits.body', {
-						sheet: `${sheetQuestion.sheet.name} — ${size(sheetQuestion.sheet.width_mm)} × ${size(
+						sheet: `${sheetLabel(sheetQuestion.sheet.name)}, ${size(sheetQuestion.sheet.width_mm)} × ${size(
 							sheetQuestion.sheet.height_mm
 						)} mm`,
 						machine: machine?.label ?? t('setup.sheetFits.thisMachine'),
@@ -135,13 +152,13 @@
 						{t('setup.sheetToBed')}
 					</button>
 				</div>
-				{#if sheets.error}<Notice tone="danger" live>{sheets.error}</Notice>{/if}
+				{#if sheets.error}<Notice tone="danger" live>{again(sheets.error)}</Notice>{/if}
 			</div>
 		{:else if sheetAnswer === 'adjusted' && sheets.active}
 			<div class="after">
 				<Notice tone="ok" live>
 					{t('setup.sheetNow', {
-						sheet: sheets.active.name,
+						sheet: sheetLabel(sheets.active.name),
 						size: `${size(sheets.active.width_mm)} × ${size(sheets.active.height_mm)} mm`
 					})}
 				</Notice>

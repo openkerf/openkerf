@@ -48,7 +48,6 @@ const post = (path: string, body?: unknown) =>
 
 /** Three rectangles a bridge could sit on, one per state the sentence has to tell apart. */
 async function aDesign() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	await post('/api/design/operations', {
 		type: 'cut',

@@ -1,5 +1,5 @@
 """
-Dropping per pass (point 3 from Jelle's second test round).
+Dropping per pass (point 3 from the owner's second test round).
 
 The engine does not know this: to it `passes` is a counter on one cutcode object and all the
 passes share one settings dict. What it *does* have is `util console` — an operation that runs

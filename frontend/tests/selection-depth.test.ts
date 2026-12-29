@@ -61,7 +61,6 @@ before(async () => {
 	if (!machines.some((m) => m.configured)) {
 		await post('/api/machines', { info: 'ruida-beta', label: 'Selection test bench' });
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await fetch(`${BASE}/api/design/clear`, { method: 'POST' });
 	// A big outline rectangle with a circle inside it, and a second rectangle whose
 	// left edge crosses the first one's top edge: one shape inside another, and one

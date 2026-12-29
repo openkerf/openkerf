@@ -31,7 +31,8 @@ await assertScratch(BASE);
 // Relative to this script, so it works from `frontend/` and on somebody else's
 // machine. It was an absolute path with a home directory in it, which in a public
 // repository is both a name nobody needs and a script that only runs here.
-const OUT = new URL('../../docs/images', import.meta.url).pathname;
+// `OK_OUT` puts a trial run somewhere else, so that trying a scene leaves the handbook alone.
+const OUT = process.env.OK_OUT ?? new URL('../../docs/images', import.meta.url).pathname;
 const filters = process.argv.slice(2);
 const only = filters.length ? filters : null;
 
@@ -98,14 +99,9 @@ async function theHandbookMachineIsActive() {
 }
 
 /**
- * An empty bed, one sheet, no recovery file.
- *
- * The recovery file is the reason this exists: leave one behind and the next run
- * opens with a dialog over the screen asking whether to restore it, and every
- * picture after that has a modal in it. That cost the i18n round a set of shots.
+ * An empty bed with one sheet, and no project open.
  */
 async function clear() {
-	await fetch(BASE + '/api/design/autosave', { method: 'DELETE' });
 	// A list attached for the series pictures would still be attached for every
 	// picture after them: the names stay on the bed, the Job tab keeps its block
 	// about a series nobody started here, and the next person to open the app in
@@ -259,7 +255,7 @@ async function seed() {
 	// time the drawing is done the list is longer than this one. Reading `ops[3]` then
 	// gave an engine-made "Engrave, 20 mm/s" instead of "Logo area", the QR code went
 	// into it, "Logo area" stayed empty and was pruned away — and the picture showed a
-	// layer table nobody seeded, with 2:22 under it instead of 1:19.
+	// layer table nobody seeded, with 2:22 under it instead of the right time.
 	const made = [];
 	for (const layer of layers) {
 		const answer = await api('POST', '/api/design/operations', layer);
@@ -342,7 +338,7 @@ async function seed() {
  * the app the reader works in included, shares one `operations.cfg`. That is the same
  * hole the library had, and it cost this set a picture: the pre-flight came back with a
  * fourth layer of "Engrave, 20 mm/s, 100%" where the seeding asks for "Logo area, 300
- * mm/s, 30%", and 2:22 on the clock instead of 1:19. That layer came out of the
+ * mm/s, 30%", and 2:22 on the clock instead of the right time. That layer came out of the
  * `[_default …]` sections of somebody's own file, which is what the engine files a new
  * shape under when its colour has no layer yet. So the pictures were of a state this
  * script had not seeded, and the run wrote its own layers back into the reader's app.
@@ -491,11 +487,15 @@ const TOOL = {
 	library: `${RAIL}[title="Material library"]`
 };
 const DIALOG = '[role="dialog"]';
+/** A page in the panel at the right: the text, the corners, the stencil. */
+const PAGE = '.panel section.page';
 
 // ══════════════════════════════════════════════════ 1. the cold start and setup
 
 if (wanted('00')) {
 	await seedHero();
+	// The cut last: otherwise the panel says so, and rightly.
+	await api('POST', '/api/design/operations/sort');
 	await scene('00-openkerf.png', '/?tab=layers', {}, async (page) => {
 		// Zoom to fit, so the composition fills the bed instead of sitting in a corner of
 		// it, and give the drawing a moment to render before the shutter.
@@ -602,7 +602,7 @@ await scene('16-testgrid.png', '/?tab=design', {}, async (page) => {
 // ══════════════════════════════════════════════════════ 3. the drawing on the bed
 
 if (
-	['06', '07', '08', '09', '10', '11', '12', '14', '15', '18', '19', '20', '21', '24', '25', '47', '48'].some(
+	['06', '07', '08', '09', '10', '11', '12', '14', '15', '18', '19', '20', '21', '24', '25', '47', '48', '55'].some(
 		wanted
 	)
 ) {
@@ -683,16 +683,6 @@ await scene('08-under-pointer.png', '/?tab=design', {}, async (page) => {
 	await page.waitForTimeout(400);
 });
 
-await scene('09-layers.png', '/?tab=layers');
-
-// The layer's name is its opener: clicking it folds the layer open on the settings —
-// colour, name, kind of operation and burn order. (The chip beside it opens the ten
-// colour swatches and nothing else.)
-await scene('10-layer-detail.png', '/?tab=layers', {}, async (page) => {
-	await page.locator('.layer .layer-open').first().click();
-	await page.waitForTimeout(500);
-});
-
 // The colour strip is a band at the foot of the canvas. A full screen makes it a
 // stripe you have to be told to look for, so this one is cropped to the strip with
 // a little of the bed above it for its bearings.
@@ -756,42 +746,60 @@ await scene(
 	}
 );
 
-/**
- * The Projects window with two projects in it, the open one marked.
- *
- * Seeded through the routes, not the mouse: the design on the bed is saved twice under
- * two names, so the list has something to show and the second is the open one.
- */
-await scene('47-projects.png', '/?tab=design', { selector: DIALOG, pad: 0 }, async (page) => {
-	await api('POST', '/api/projects/Box%20panels?overwrite=true');
-	await api('POST', '/api/projects/Kastje?overwrite=true');
-	await page.locator('button.project-button').click();
-	await page.getByRole('menuitem', { name: 'Open…' }).click();
-	await page.waitForSelector(`${DIALOG} .row`, { timeout: 10000 });
-	await page.waitForTimeout(800);
-});
+/** The bed as the project of that name, and the pages about saving start from it. */
+async function savedAs(name) {
+	const { project } = await api('GET', '/api/design');
+	if (project.name === name) return;
+	// Left by an earlier run on this scratch server.
+	const old = (await api('GET', '/api/projects')).some((e) => e.name === name);
+	if (old) await api('DELETE', `/api/projects/${encodeURIComponent(name)}`);
+	await api('POST', `/api/projects/${encodeURIComponent(name)}`);
+}
 
 /**
- * The top bar naming the open project, with the menu open under it.
+ * The Open window with two projects in it, the open one marked.
  *
- * Saved under its own name first, self-contained the way every other shot is: a run of
- * this scene alone must not depend on scene 47 having left "Kastje" as the open project.
- * One more shape after the save is what puts the dot after the name.
+ * Seeded through the routes, not the mouse: the design on the bed is saved, and once more
+ * as a copy.
  */
+await scene('47-projects.png', '/?tab=design', { selector: DIALOG, pad: 0 }, async (page) => {
+	const names = (await api('GET', '/api/projects')).map((e) => e.name);
+	if (!names.includes('Box panels')) await savedAs('Box panels');
+	if (!names.includes('Kastje')) await savedAs('Kastje');
+	await page.keyboard.press('ControlOrMeta+o');
+	await page.waitForSelector(`${DIALOG} .project`, { timeout: 10000 });
+	await page.waitForTimeout(1500);
+});
+
+/** The top bar with the name of the project, Saved beside it, and the menu open. */
 await scene(
 	'48-topbar-project.png',
 	'/?tab=design',
 	{ selector: ['.topbar', '[role="menu"]'], pad: 0 },
 	async (page) => {
-		await api('POST', '/api/projects/Kastje?overwrite=true');
-		await api('POST', '/api/design/elements', { type: 'rect', x_mm: 400, y_mm: 250, width_mm: 10, height_mm: 10 });
-		await page.reload({ waitUntil: 'domcontentloaded' });
-		await page.waitForTimeout(2000);
+		await savedAs('Kastje');
+		await page.locator('.keeping .on', { hasText: 'Saved' }).waitFor({ timeout: 20000 });
 		await page.locator('button.project-button').click();
 		await page.waitForSelector('[role="menu"]', { timeout: 5000 });
 		await page.waitForTimeout(600);
 	}
 );
+
+/** Previous versions: Save keeps one, so three saves with a shape between them are three rows. */
+await scene('55-versions.png', '/?tab=design', { selector: DIALOG, pad: 0 }, async (page) => {
+	await savedAs('Kastje');
+	const before = (await api('GET', '/api/design')).elements.map((e) => e.id);
+	for (const x of [400, 420, 440]) {
+		await api('POST', '/api/design/elements', { type: 'rect', x_mm: x, y_mm: 250, width_mm: 10, height_mm: 10 });
+		await api('POST', '/api/project/save');
+	}
+	const ids = (await api('GET', '/api/design')).elements.map((e) => e.id);
+	await api('POST', '/api/design/elements/delete', { ids: ids.filter((id) => !before.includes(id)) });
+	await page.locator('button.project-button').click();
+	await page.getByRole('menuitem', { name: 'Previous versions…' }).click();
+	await page.waitForSelector(`${DIALOG} .version`, { timeout: 10000 });
+	await page.waitForTimeout(1500);
+});
 
 await scene('14-library.png', '/?tab=design', {}, async (page) => {
 	await page.locator(TOOL.library).click();
@@ -803,7 +811,7 @@ await scene('14-library.png', '/?tab=design', {}, async (page) => {
  * A setting with its back story open: where the numbers came from, on which
  * machine, and the photograph of the square they were read off. That is the half
  * of the library that makes it more than a table of numbers, so it is worth its
- * own picture. It lives behind the row's ⋮ menu, under "Provenance and evidence".
+ * own picture. It lives behind the row's ⋮ menu, under "Source and photo".
  */
 await scene('15-library-preset.png', '/?tab=design', {}, async (page) => {
 	await page.locator(TOOL.library).click();
@@ -821,7 +829,7 @@ await scene('15-library-preset.png', '/?tab=design', {}, async (page) => {
 	if (!(await more.count())) throw new Error('15: no settings in the library to open');
 	await more.click();
 	await page.waitForTimeout(500);
-	const provenance = page.locator('button', { hasText: 'Provenance and evidence' }).first();
+	const provenance = page.locator('button', { hasText: 'Source and photo' }).first();
 	if (await provenance.count()) await provenance.click();
 	await page.waitForTimeout(900);
 });
@@ -852,16 +860,16 @@ await scene('19-clipart.png', '/?tab=design', {}, async (page) => {
 	await page.waitForTimeout(6000);
 });
 
-// The text tool is a mode: pick it, click the bed, and the box asking what it
-// should say opens at that point.
+// The text tool is a mode: pick it, click the bed, and the page asking what it
+// should say opens in the panel, with the text on the bed at that point.
 await scene('20-text.png', '/?tab=design', {}, async (page) => {
 	await page.locator(TOOL.text).click();
 	const stage = await page.locator('.stage').boundingBox();
 	await page.mouse.click(stage.x + stage.width * 0.55, stage.y + stage.height * 0.62);
 	await page.waitForTimeout(900);
-	const field = page.locator(`${DIALOG} textarea, ${DIALOG} input[type="text"]`).first();
-	if (await field.count()) await field.fill('Made on the 5030');
-	await page.waitForTimeout(400);
+	await page.locator(`${PAGE} textarea, ${PAGE} input[type="text"]`).first().fill('Made on the 5030');
+	// The text on the bed is the server's answer to the last key.
+	await page.waitForTimeout(1200);
 });
 
 await scene('25-language.png', '/?tab=design', {}, async (page) => {
@@ -941,9 +949,9 @@ if (wanted('22')) {
 `
 	);
 	await scene('22-import.png', '/?tab=design', {}, async (page) => {
-		// The import sits in the top bar at this width, as a file field behind a
-		// label. Feeding the field directly is what a click on that label leads to.
-		const input = page.locator('input[type="file"][accept*=".svg"]').first();
+		// The field behind *Add a design…*; the one behind *From this computer…* opens
+		// the file as a project instead.
+		const input = page.locator('input[aria-label="Choose a design to add to this sheet"]');
 		await input.setInputFiles(file);
 		await page.waitForTimeout(3000);
 	});
@@ -1166,12 +1174,8 @@ if (wanted('29')) {
 	await put({ type: 'rect', x_mm: 180, y_mm: 40, width_mm: 80, height_mm: 80 }, cut);
 	await put({ type: 'rect', x_mm: 40, y_mm: 160, width_mm: 220, height_mm: 15 }, engrave);
 	await api('POST', '/api/design/operations/prune');
-	// The whole window does not fit in any picture, and no viewport changes that: the
-	// dialog is capped at min(80vh, 760px) while the drawing alone is 58vh, so the body
-	// always scrolls. Measured: at 1400 px high the path itself had scrolled out of the
-	// top of the crop (contour 4 at the edge, the squares gone). So this picture is the
-	// top of the window — the order, the travel and the clock — and the sums, the legend
-	// and the note about what the clock cannot promise are quoted in docs/job.md instead.
+	// The drawing stands beside the numbers and is as high as the window leaves it, so the
+	// whole window is in the picture: the order, the travel, the clock and the figures.
 	await scene('29-cutpath.png', '/?tab=job', { selector: DIALOG }, async (page) => {
 		// The pre-flight builds its estimate first; the button under the drawing only
 		// exists once the panel has drawn the pre-flight at all.
@@ -1277,12 +1281,12 @@ if (wanted('31')) {
 }
 
 /**
- * The duplicates question, with real numbers in it.
+ * What removing duplicates says, with real numbers in it.
  *
  * Three copies of one rectangle and two of one circle: two places, three shapes too
- * many — so the sentence in the picture is the plural one with both counts, which is
- * the wording the page quotes. The dialog is opened from the bed's own menu, because
- * that is the way in that searches the whole sheet.
+ * many — so the sentence in the picture is the plural one, which is the wording the page
+ * quotes, with Undo beside it. It goes through the bed's own menu, because that is the way
+ * in that searches the whole sheet.
  */
 if (wanted('32')) {
 	await clear();
@@ -1303,8 +1307,8 @@ if (wanted('32')) {
 		});
 		await page.waitForTimeout(500);
 		await page.getByRole('menuitem', { name: /Remove duplicates/ }).first().click();
-		await page.waitForSelector(DIALOG, { timeout: 10000 });
-		await page.waitForTimeout(600);
+		await page.getByText('3 duplicates removed.').first().waitFor({ timeout: 10000 });
+		await page.waitForTimeout(400);
 	});
 }
 
@@ -1763,7 +1767,7 @@ if (wanted('38')) {
 			await page.waitForSelector(DIALOG, { timeout: 10000 });
 			// The sum is a debounced read, so it is on screen a moment after the window.
 			await page.waitForTimeout(1200);
-			await page.getByRole('button', { name: /^Lay out/ }).click();
+			await page.getByRole('button', { name: /^Place \d/ }).click();
 			await page.waitForTimeout(2000);
 			// And then out of the way: the window itself is already shot 35, and what
 			// this section is about is the plate it produced — sixteen tags, sixteen
@@ -1790,7 +1794,7 @@ if (wanted('38')) {
  * exactly as shot 01 answers the machine list. Everything the picture shows is
  * the app's own rendering of those two answers.
  *
- * Nothing is pressed but "Show what would suit this laser". **Add these** writes
+ * Nothing is pressed but "Show starting values". **Add** writes
  * to the library, and a documentation script does not write to somebody's
  * library.
  *
@@ -1903,11 +1907,11 @@ if (wanted('39')) {
 			await page.locator(TOOL.library).click();
 			await page.waitForSelector(DIALOG, { timeout: 10000 });
 			await page.waitForTimeout(2600);
-			// The offer lives in the fold "Find starting points" under the search and the
-			// filters, closed until you open it; the button is inside.
-			await page.locator(`${DIALOG} details.starter-disclosure > summary`).click();
+			// The offer is a view of its own, the first row under More.
+			await page.locator(`${DIALOG} .bar button[aria-haspopup=menu]`).click();
+			await page.getByRole('menuitem', { name: 'Find starting values' }).click();
 			await page.waitForTimeout(400);
-			await page.getByRole('button', { name: 'Show what would suit this laser' }).click();
+			await page.getByRole('button', { name: 'Show starting values' }).click();
 			await page.waitForTimeout(1200);
 		}
 	);
@@ -2077,22 +2081,21 @@ if (wanted('45')) {
 		font_size_mm: 60,
 		font: OUTLINE
 	});
-	const made = await api('POST', '/api/design/stencil', {
-		ids: written?.ids,
-		bridge_mm: 3,
-		per_island: 2
-	});
-	if (!made) {
+	if (!written) {
 		console.log('  – 45-stencil.png skipped: no outline typeface at ' + OUTLINE);
 	} else {
+		// The page with its numbers, and the bridges on the bed while nothing is applied yet.
 		// A short window on purpose: the lettering is 256 x 56 mm on a bed of 500 x 300, so
-		// on a full-height window "fit" leaves two thirds of the picture as empty bed. At
-		// 640 the bed area is about as wide as the text is, and the bridges — which are
-		// millimetre gaps — are big enough to see.
-		await scene('45-stencil.png', '/?tab=design', { selector: '.bed', height: 640 }, async (page) => {
-			await page.keyboard.press('Escape');
+		// on a full-height window "fit" leaves two thirds of the picture as empty bed.
+		const id = written.ids?.[0] ?? '';
+		await scene('45-stencil.png', `/?tab=design&select=${encodeURIComponent(id)}`, { height: 640 }, async (page) => {
 			await page.keyboard.press('3');
-			await page.waitForTimeout(1000);
+			await page.waitForTimeout(800);
+			const letter = await page.locator(`[data-el="${id}"]`).first().boundingBox();
+			await page.mouse.click(letter.x + letter.width / 2, letter.y + letter.height / 2, { button: 'right' });
+			await page.getByRole('menuitem', { name: 'Make a stencil…' }).click();
+			await page.getByText('4 islands would fall out. 8 bridges go in.').first().waitFor({ timeout: 10000 });
+			await page.waitForTimeout(800);
 		});
 	}
 	await seed();
@@ -2127,8 +2130,7 @@ if (wanted('41') || wanted('42') || wanted('43') || wanted('44')) {
 			});
 		}
 		if (wanted('43')) {
-			// Same as 41 and 42: an autosaved design from an earlier run puts the recovery
-			// dialog over the rail, and then nothing on this form can be reached.
+			// Same as 41 and 42: start from an empty bed.
 			await clear();
 			// The two switches on the form, both on, with what each of them then says. On
 			// the scratch library for the same reason as 41 and 42: with a material that has
@@ -2154,7 +2156,7 @@ if (wanted('41') || wanted('42') || wanted('43') || wanted('44')) {
 				// settings the form adopts, so either switch may already be on.
 				await page.locator('.schakelaars label:has-text("QR code") input').setChecked(true);
 				await page
-					.locator('.schakelaars label:has-text("Cut the board loose") input')
+					.locator('.schakelaars label:has-text("Cut the test grid out") input')
 					.setChecked(true);
 				// The preview is debounced by 250 ms and then has to come back; every line
 				// under both switches is a number out of that answer.
@@ -2186,7 +2188,8 @@ if (wanted('41') || wanted('42') || wanted('43') || wanted('44')) {
 				async (page) => {
 					await page.locator(TOOL.testgrid).click();
 					await page.waitForSelector(DIALOG, { timeout: 10000 });
-					// The panel loads its list on mount and the board was made a moment
+					await page.getByText('Read a burned test grid', { exact: true }).first().click();
+					// The view loads its list on mount and the board was made a moment
 					// ago; 800 ms is the round trip, not a guess about rendering.
 					await page.waitForTimeout(800);
 					// The board is chosen, because a closed `<select>` reading "Choose a
@@ -2321,18 +2324,64 @@ for (const [name, mode] of [
 }
 
 /**
- * Removing a layer that still holds shapes: the question under the row, with the layer the
- * app proposes for them already chosen. "Fine lines" holds two rectangles, and the proposal
- * is the other engrave layer. Nothing is pressed — "Move and remove" would change the
+ * The Layers tab, as it is when somebody works with it: the engraving first and the cut
+ * last, and a sheet that says what it is made of. `seed()` puts the cut first, and then the
+ * panel says that cutting comes before engraving — right, and not what these pictures are
+ * about. So the list goes through the app's own *Sort by burn order*, and that is why these
+ * stand here and not in their numerical place: the shots in between want `seed()`'s order.
+ *
+ * 10 also needs a setting the library knows for that sheet. Material and setting are made
+ * for the picture and taken away after it.
+ */
+if (wanted('09') || wanted('10')) {
+	await seed();
+	await api('POST', '/api/design/operations/sort');
+	// Not birch: the boards of 41 to 44 leave settings for that behind, and then the picture
+	// would show one of those.
+	const material = await api('POST', '/api/library/materials', { name: 'Poplar plywood', category: 'wood' });
+	const machine = await api('GET', '/api/library/active-machine');
+	const known = await api('POST', '/api/library/presets', {
+		material_id: material?.id,
+		machine_id: machine?.id,
+		operation: 'snijden',
+		thickness_mm: 3,
+		speed_mm_s: 14,
+		power_percent: 60,
+		passes: 1
+	});
+	const answer = await api('GET', '/api/sheets');
+	const sheets = answer?.sheets ?? answer ?? [];
+	const sheet = sheets.find((s) => s.active) ?? sheets[0];
+	const on = (material_id, thickness_mm) =>
+		api('PATCH', `/api/sheets/${sheet?.id}`, { material_id, thickness_mm });
+	await on(material?.id, 3);
+	try {
+		await scene('09-layers.png', '/?tab=layers');
+		await scene('10-layer-detail.png', '/?tab=layers', { selector: '.panel' }, async (page) => {
+			await page.locator('[data-layer]', { hasText: 'Outline' }).locator('[data-col="name"]').click();
+			await page.locator('.layer-editor .known').waitFor({ timeout: 5000 });
+		});
+	} finally {
+		await on(null, null);
+		if (known?.id) await api('DELETE', `/api/library/presets/${known.id}`);
+		if (material?.id) await api('DELETE', `/api/library/materials/${material.id}`);
+	}
+}
+
+/**
+ * Removing a layer that still holds shapes: the question in the edit area, with the layer
+ * the app proposes for them already chosen. "Fine lines" holds two rectangles, and the
+ * proposal is the other line layer. Nothing is pressed — "Move and remove" would change the
  * drawing, and the picture is of the question.
  */
 if (wanted('52')) {
 	await seed();
+	await api('POST', '/api/design/operations/sort');
 	await scene('52-layer-remove.png', '/?tab=layers', { selector: '.panel' }, async (page) => {
+		await page.locator('[data-layer]', { hasText: 'Fine lines' }).locator('[data-col="name"]').click();
 		await page.getByRole('button', { name: 'More for Fine lines' }).click();
 		await page.getByRole('menuitem', { name: /^Remove layer/ }).click();
-		await page.locator('.confirm.drop-ask').waitFor({ timeout: 5000 });
-		await page.locator('.confirm.drop-ask').scrollIntoViewIfNeeded();
+		await page.locator('.layer-editor .ask').waitFor({ timeout: 5000 });
 		await page.waitForTimeout(400);
 	});
 }

@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { sheetLabel } from '$lib/sheet-name';
+	import { onMount, tick, untrack } from 'svelte';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/stores';
-	import { jobBusy, jobPhase, machineState, mayLeaveWorkArea, transportAllowed } from '$lib/api';
+	import { headIsHeld, jobBusy, jobPhase, machineState, mayLeaveWorkArea, transportAllowed } from '$lib/api';
 	import { Controller } from '$lib/control.svelte';
 	import {
 		DEFAULT_BRIDGES,
@@ -20,16 +21,24 @@
 	import { ProjectsStore } from '$lib/projects.svelte';
 	import { StatusConnection } from '$lib/status.svelte';
 	import { connection } from '$lib/connection.svelte';
+	import { shown } from '$lib/shown.svelte';
+	import { gridRun, gridShapes, otherWork } from '$lib/gridrun.svelte';
+	import { windowForms } from '$lib/window-forms.svelte';
+	import type { Box } from '$lib/free-spot';
 	import Canvas from '$components/Canvas.svelte';
 	import DesignPanel from '$components/DesignPanel.svelte';
+	import LayersPanel from '$components/LayersPanel.svelte';
 	import CutPath from '$components/CutPath.svelte';
 	import JobPanel from '$components/JobPanel.svelte';
 	import StatusBar from '$components/StatusBar.svelte';
 	import ToolRail from '$components/ToolRail.svelte';
 	import Dialog from '$components/Dialog.svelte';
 	import Projects from '$components/Projects.svelte';
-	import UnsavedChanges from '$components/UnsavedChanges.svelte';
+	import NameProject from '$components/NameProject.svelte';
+	import Versions from '$components/Versions.svelte';
+	import Notice from '$components/Notice.svelte';
 	import MaterialLibrary from '$components/MaterialLibrary.svelte';
+	import ControllerFiles from '$components/ControllerFiles.svelte';
 	import Generators from '$components/Generators.svelte';
 	import CameraCalibration from '$components/CameraCalibration.svelte';
 	import Clipart from '$components/Clipart.svelte';
@@ -41,16 +50,17 @@ import Series from '$components/Series.svelte';
 	import { CameraStore } from '$lib/camera.svelte';
 	import { TilingStore } from '$lib/tiling.svelte';
 import { SeriesStore } from '$lib/series.svelte';
-	import TestGrid from '$components/TestGrid.svelte';
-	import TestGridResult from '$components/TestGridResult.svelte';
-	import TextDialog from '$components/TextDialog.svelte';
+	import TestGridWindow from '$components/TestGridWindow.svelte';
 	import TopBar from '$components/TopBar.svelte';
 	import ActionBar from '$components/ActionBar.svelte';
 	import Menu from '$components/Menu.svelte';
 	import Icon from '$components/Icon.svelte';
-	import CornersDialog from '$components/CornersDialog.svelte';
-	import StencilDialog from '$components/StencilDialog.svelte';
-	import Offset from '$components/Offset.svelte';
+	import PanelPage from '$components/PanelPage.svelte';
+	import CornersPage from '$components/CornersPage.svelte';
+	import OffsetPage from '$components/OffsetPage.svelte';
+	import StencilPage from '$components/StencilPage.svelte';
+	import TextPage from '$components/TextPage.svelte';
+	import { PanelPages, type PageId } from '$lib/panel-page.svelte';
 	import {
 		KEYS,
 		comboOf,
@@ -63,7 +73,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		historyActions,
 		arrangeActions,
 		alignActions,
-		projectActions,
+		projectMenu as projectRows,
 		type Action,
 		type Context as ActionContext,
 		type Handlers,
@@ -71,7 +81,10 @@ import { SeriesStore } from '$lib/series.svelte';
 		type NodeHandlers,
 		type Menu as MenuList
 	} from '$lib/actions';
-	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { controllerRefusal } from '$lib/controller';
+	import { again, i18n, keep, t } from '$lib/i18n/index.svelte';
+	import { apiError } from '$lib/i18n/core.ts';
+	import { layerLabel } from '$lib/layers';
 	import AlarmCard from '$components/AlarmCard.svelte';
 	import NotificationCard from '$components/NotificationCard.svelte';
 	import { Notifications, Watchdog } from '$lib/notifications.svelte';
@@ -82,8 +95,6 @@ import { SeriesStore } from '$lib/series.svelte';
 	// decides when there is something to say; it sends nothing to the machine.
 	const notifications = new Notifications();
 	const watchdog = new Watchdog(notifications);
-	/** Is the settings card open? Reachable beside the panel tabs. */
-	let notificationsOpen = $state(false);
 	/** The prompt card: only on screen just after a job has started. */
 	let promptOpen = $state(false);
 	const design = new DesignStore();
@@ -91,14 +102,21 @@ import { SeriesStore } from '$lib/series.svelte';
 		typeof localStorage === 'undefined' ? '' : (localStorage.getItem('openkerf.token') ?? '');
 	const library = new LibraryStore(token);
 	const projects = new ProjectsStore();
-	// `DesignStore` does not know about `ProjectsStore` — the two are built
-	// independently here, as `library` and `edits` are — so this is done here rather
-	// than inside `design.load()`. Every snapshot from `/api/design` already carries
-	// `project` and `dirty`; this is the one place that reads them into the store the
-	// top bar, the keyboard and the Projects window all follow.
+	/** What the engine reads as a drawing. */
+	const DESIGN_FILES =
+		'.svg,.dxf,.rd,.egv,.gcode,.nc,.lbrn,.lbrn2,.ezd,.xcs,.png,.jpg,.jpeg,.gif,.bmp';
+	// Two roads bring the open project and whether it is saved: every design snapshot, and
+	// the live connection, which says it the moment that changes.
+	$effect(() => projects.follow(design.design));
+	$effect(() => projects.follow(status.snapshot));
+	$effect(() => shown.see(design.design?.work));
+	// What the server has on the bed goes along too. Not every change gives a signal, and
+	// this page may only say "ready to burn" about what it shows.
+	let onTheBed = $derived(status.snapshot?.work);
 	$effect(() => {
-		projects.follow(design.design);
+		if (onTheBed && onTheBed !== untrack(() => shown.work)) void design.load();
 	});
+	shown.onChanged = () => void design.load();
 	const edits = new EditController(() =>
 		typeof localStorage === 'undefined' ? '' : (localStorage.getItem('openkerf.token') ?? '')
 	);
@@ -165,7 +183,10 @@ import { SeriesStore } from '$lib/series.svelte';
 		if (notifications.shouldAsk) promptOpen = true;
 		watchdog.started();
 	}
-	control.onStarted = celebrate;
+	control.onStarted = () => {
+		gridRun.started();
+		celebrate();
+	};
 	$effect(() => {
 		const now = Boolean(status.activeJob?.running);
 		// It should celebrate even when somebody else started it (another browser, the console).
@@ -190,7 +211,7 @@ import { SeriesStore } from '$lib/series.svelte';
 	async function setImage(body: Record<string, unknown>) {
 		const id = design.selectedId;
 		if (!id) return;
-		await post(`/api/design/elements/${encodeURIComponent(id)}/image`, body);
+		await edits.send(`/api/design/elements/${encodeURIComponent(id)}/image`, body);
 		await design.load();
 		await loadImageState();
 	}
@@ -208,53 +229,90 @@ import { SeriesStore } from '$lib/series.svelte';
 	// read it — this window, the context panel and the run block in the Job panel —
 	// and one of them gets it from the status payload rather than from its own load.
 	const series = new SeriesStore(token, () => status.device);
-	/** An action that replaces the current work, awaiting a yes. */
-	type Replacement =
-		| { kind: 'project'; file: File }
-		| { kind: 'fresh' }
-		| { kind: 'server'; name: string };
-	let pending = $state<Replacement | null>(null);
-	/** The Projects window: open, and in which mode. */
+	/** The window behind Open…, the one that asks a name, and the previous versions. */
 	let projectsOpen = $state(false);
-	let projectsMode = $state<'open' | 'saveAs'>('open');
-	/** The unsaved-changes question, in front of `pending`. */
-	let unsavedOpen = $state(false);
-	/** What to do once a save started from the question has landed. */
-	let afterSave: (() => Promise<void>) | null = null;
-	/**
-	 * `pending` and `afterSave` live and die together — set only when the
-	 * unsaved-changes question's "Save" is chosen, cleared only here.
-	 *
-	 * Two, and only two, callers: a save that actually landed (`Projects`'s
-	 * `onSaved`), and the Save-as window it opened closing *without* one
-	 * (`Projects`'s `onDismissed` — Escape, the cross, the backdrop). Without the
-	 * second caller, a dismissed Save-as left both set, and the next unrelated,
-	 * successful save ran the stale `pending` — measured: New → the question →
-	 * Save → Escape out of the Save-as window → a later Save as… under another
-	 * name wiped the just-saved work.
-	 */
-	function clearContinuation() {
-		pending = null;
-		afterSave = null;
-	}
-	/** The hidden file field behind Upload…, clicked from the project menu. */
+	let nameOpen = $state(false);
+	let nameCopy = $state(false);
+	let versionsOpen = $state(false);
+	/** The hidden file field behind *From this computer…*. */
 	let fileInput = $state<HTMLInputElement | null>(null);
-	/** And the one behind Import…, which adds to the sheet instead of replacing the work. */
-	let importInput = $state<HTMLInputElement | null>(null);
-	// Work from a previous session. Never restore it silently: anybody who wants to
-	// start with an empty canvas must be able to.
-	let recovery = $state<{ exists: boolean; when: string | null } | null>(null);
-	let textOpen = $state(false);
+	/** And the one behind *Add a design…*, which adds to the sheet instead. */
+	let addInput = $state<HTMLInputElement | null>(null);
+	// Other work on the bed: everything that is about the work is read again.
+	projects.onReplaced = async () => {
+		design.select(null);
+		await Promise.all([design.load(), library.load(), sheets.load(), series.load()]);
+	};
+	/** Where the text tool was clicked; null while the page is about a text on the bed. */
 	let textAt = $state<{ x: number; y: number } | null>(null);
-	let editingText = $state<string | null>(null);
 	let estimate = $state<number | null>(null);
 	let gridOpen = $state(false);
+	/** "On the machine": the files a Ruida keeps, read from its controller. */
+	let controllerOpen = $state(false);
 	let freshGrid = $state<number | null>(null);
-	// A stamp rather than a flag: coming back a second time has to scroll again, and a
-	// boolean that is already true says nothing happened.
-	let readBoard = $state<number | null>(null);
-	/** Changing the current sheet's material (decision B1). */
-	let materialOpen = $state(false);
+	/** Which half of the test grid window is up: making one, or reading a burned one. */
+	let gridView = $state<'make' | 'read'>('make');
+	function readGrid(id: number | null = null) {
+		if (id !== null) freshGrid = id;
+		gridView = 'read';
+		gridOpen = true;
+	}
+	function makeGrid() {
+		gridView = 'make';
+		gridOpen = true;
+	}
+	// From the drawn grid to the check on the Burn tab, and back when it has burned.
+	function checkGrid(id: number, name: string) {
+		gridOpen = false;
+		gridRun.check(id, name);
+		panelOpen = true;
+		selectTab('job');
+	}
+	const inMm = (elements: DesignElement[]): Box[] => {
+		const units = design.design?.units_per_mm ?? 1;
+		return elements.flatMap(({ bounds }) => {
+			if (!bounds) return [];
+			const [x0, y0, x1, y1] = bounds.map((one) => one / units);
+			return [{ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }];
+		});
+	};
+	/** Where a grid lies, from the drawing itself: its squares and all that is with them. */
+	function gridBox(id: number): Box | null {
+		const all = inMm(gridShapes(id, design.elements, design.operations));
+		if (!all.length) return null;
+		const x = Math.min(...all.map((one) => one.x));
+		const y = Math.min(...all.map((one) => one.y));
+		return {
+			x,
+			y,
+			width: Math.max(...all.map((one) => one.x + one.width)) - x,
+			height: Math.max(...all.map((one) => one.y + one.height)) - y
+		};
+	}
+	gridRun.onRead = readGrid;
+	/** Layers on or off for the burn of a grid; gives back which ones are that way now. */
+	gridRun.onSwitch = async (layers, on) => {
+		for (const id of layers)
+			await edits.send(`/api/design/operations/${encodeURIComponent(id)}`, { output: on }, 'PATCH');
+		await design.load();
+		return layers.filter((id) => design.operations.find((op) => op.id === id)?.output !== !on);
+	};
+	$effect(() => {
+		const others = otherWork(gridRun.id, design.elements, design.operations);
+		const off = new Set(design.operations.filter((op) => !op.output).map((op) => op.id));
+		untrack(() => {
+			gridRun.others = others;
+			// Switched on again in the Layers tab, or with undo: then it is not left out.
+			if (gridRun.leftOut.some((id) => !off.has(id)))
+				gridRun.leftOut = gridRun.leftOut.filter((id) => off.has(id));
+		});
+	});
+	$effect(() => {
+		gridRun.status(status.device, status.connected);
+	});
+	$effect(() => {
+		gridRun.onBed(design.operations.flatMap((op) => (op.grid ? [op.grid.grid_id] : [])));
+	});
 	let sheetMaterial = $derived(
 		library.materials.find((m) => m.id === sheets.active?.material_id)?.name ?? null
 	);
@@ -263,9 +321,21 @@ import { SeriesStore } from '$lib/series.svelte';
 	// different ones on renumbering). A kept selection could point at a *different*
 	// element afterwards, so we let it go.
 	async function history(action: 'undo' | 'redo') {
+		const held = document.activeElement !== document.body;
 		const result = action === 'undo' ? await edits.undo() : await edits.redo();
 		if (result.idsInvalidated) design.select(null);
 		await design.load();
+		if (held) landFocus();
+	}
+
+	/** When what had the focus went with an edit: to what was said about it, else to the bed. */
+	function landFocus() {
+		void tick().then(() => {
+			for (const place of ['.tidied button', '.stage [aria-haspopup="menu"]', '[role="tab"][tabindex="0"]']) {
+				if (document.activeElement !== document.body) return;
+				document.querySelector<HTMLElement>(place)?.focus();
+			}
+		});
 	}
 
 	async function setPosition(x: number, y: number) {
@@ -288,21 +358,6 @@ import { SeriesStore } from '$lib/series.svelte';
 		await design.load();
 	}
 
-	/**
-	 * Opening replaces, it does not add.
-	 *
-	 * The engine loads a file on top of what is already there. That is sometimes handy
-	 * but it is not what "opening" means, so we empty it first — and we ask first when
-	 * work would disappear because of it.
-	 *
-	 * The question hung off `dirty`, and that is one step too strict. A freshly
-	 * imported drawing sits at `dirty === false` (`/api/job/load` calls
-	 * `document.clean()` — rightly, it is identical to the file), and at that moment
-	 * there is no autosave either. Measured: import a drawing, import another, and the
-	 * first is gone — without a question, without a message, without anything to fall
-	 * back on. What is on the bed is work, whether it was typed or opened; so we ask as
-	 * soon as there is something there.
-	 */
 	async function openFile(file: File) {
 		if (!canEdit) return;
 		await importInto(file);
@@ -330,133 +385,55 @@ import { SeriesStore } from '$lib/series.svelte';
 		// A label that did not come in outranks "imported and selected": it is the one
 		// that would otherwise be found out at the machine.
 		if (unreadableTexts.length) {
-			layoutNotice = t('notice.import.textsMissing', {
-				n: unreadableTexts.length,
-				texts: i18n.list(unreadableTexts.map((text) => `“${text}”`))
-			});
+			layoutNotice = keep(() =>
+				t('notice.import.textsMissing', {
+					n: unreadableTexts.length,
+					texts: i18n.list(unreadableTexts.map((text) => `“${text}”`))
+				})
+			);
 			return;
 		}
 		// The API refuses a file without shapes, so an empty import does not get here;
 		// the guard is there so a future route that does allow it says nothing rather
 		// than "0 shapes imported".
 		if (!added.length) return;
-		layoutNotice = t('notice.import.added', { n: added.length });
+		layoutNotice = keep(() => t('notice.import.added', { n: added.length }));
 	}
 
-	/**
-	 * New, Open… and Upload… all replace the whole of the work, so they ask first
-	 * when there is something to lose.
-	 *
-	 * The question used to fire on any work at all, saved or not — reasonable before
-	 * there was a server to save to, since nothing on the bed had a second copy
-	 * anywhere. Now that a project can be saved and reopened, a design that matches
-	 * what is saved (`design.dirty` is false) loses nothing by being replaced — *if*
-	 * it is a named project: it is still there, under its name, in the Projects
-	 * window. Untitled work on the bed is never known to be saved, even when
-	 * `dirty` is false — importing into an empty bed is exactly that (`server.py`
-	 * marks it clean because it equals the file on disk, not because it has a
-	 * second copy anywhere reachable from this screen) — so the question is asked
-	 * whenever there is work *and* either it is dirty or it belongs to no project.
-	 * The question itself is the ordinary Save / Discard / Cancel triptych every
-	 * desktop app uses (`UnsavedChanges.svelte`).
-	 *
-	 * `beforeunload` asks the same question, through this same function, rather
-	 * than reading `design.dirty` alone: untitled work that is not `dirty` still
-	 * has no second copy anywhere, and closing the tab on it loses it exactly as
-	 * silently as New or Open would.
-	 */
-	function hasUnsavedWork(): boolean {
-		const thereIsWork = !design.isEmpty || sheets.sheets.length > 1;
-		const untitled = (projects.current?.name ?? null) === null;
-		return thereIsWork && (design.dirty || untitled);
-	}
-	async function maybeAskFirst(action: Replacement) {
-		if (!hasUnsavedWork()) {
-			await runIt(action);
-			return;
-		}
-		pending = action;
-		unsavedOpen = true;
-	}
-
-	/** Starting over. See `/api/project/new`: the library stays. */
+	/** Starting over; the library stays. The work on the bed is in its own project. */
 	async function newProject() {
-		if (!canEdit) return;
-		await maybeAskFirst({ kind: 'fresh' });
+		if (canEdit) await projects.fresh();
 	}
 
-	async function runIt(action: Replacement) {
-		if (action.kind === 'project') {
-			await laadProject(action.file);
-		} else if (action.kind === 'server') {
-			// Same reloads as `laadProject`: a server project carries library and sheets
-			// along too. Only on success: `projects.open` sets `projects.error` on a
-			// refusal (the project is gone, say), and the Projects window — which the
-			// caller keeps open until this returns true — is what shows it.
-			if (await projects.open(action.name)) {
-				design.select(null);
-				await Promise.all([design.load(), library.load(), sheets.load()]);
-				projectsOpen = false;
-			}
-		} else {
-			const response = await fetch('/api/project/new', {
-				method: 'POST',
-				headers: authHeaders()
-			});
-			if (!response.ok) return;
-			design.select(null);
-			await Promise.all([design.load(), sheets.load()]);
-		}
+	/** *Try again* in the question about unsaved changes was tried, and saving still fails. */
+	let stillNotSaved = $state(false);
+	$effect(() => {
+		if (!projects.blocked) stillNotSaved = false;
+	});
+
+	/** New, Open or whatever else was asked for before the question came. */
+	async function goOn(how: 'again' | 'anyway') {
+		if (projects.busy) return;
+		const order = projects.blocked?.[how];
+		projects.blocked = null;
+		if (await order?.()) projectsOpen = versionsOpen = false;
 	}
 
-	/**
-	 * Save under the name already in use; an untitled project has none, so that
-	 * goes through Save as… instead.
-	 *
-	 * `afterSave` is how the unsaved-changes question chains into the action it was
-	 * guarding: "Save" there sets it to run `pending` once the save has actually
-	 * landed, so a failed save never throws away what it was meant to protect.
-	 */
+	/** ⌘S: in the file now, and a version of it. Work without a name gets one first. */
 	async function saveProject() {
-		if (projects.current?.name) {
-			const entry = await projects.save(projects.current.name);
-			// `design.dirty`, which the top bar's dot, `maybeAskFirst` and
-			// `beforeunload` all read, only changes on a fresh snapshot — the same
-			// reload `downloadProject` already does after its own landed save.
-			if (entry) {
-				await design.load();
-				await afterSave?.();
-			}
-			afterSave = null;
-			return;
+		if (projects.current?.name && !projects.current.untitled) await projects.save();
+		else {
+			nameCopy = false;
+			nameOpen = true;
 		}
-		saveProjectAs();
 	}
 	function saveProjectAs() {
-		projectsMode = 'saveAs';
-		projectsOpen = true;
-	}
-	function openProjects() {
-		projectsMode = 'open';
-		projectsOpen = true;
-	}
-	/**
-	 * Through `saveFile`, not a bare `<a download>`: the server calls
-	 * `document.clean()` on this route (`saving.ts` carries the measurement), and a
-	 * download that does not also refresh `design` leaves the top bar's dot lit and
-	 * the New/Open/Upload question firing over nothing.
-	 */
-	async function downloadProject() {
-		const name = `${projects.current?.name ?? 'project'}.openkerf`;
-		if (await saveFile('/api/project/export.openkerf', name)) await design.load();
+		// Nothing to copy from yet: then this is the first name.
+		nameCopy = Boolean(projects.current?.name && !projects.current.untitled);
+		nameOpen = true;
 	}
 
-	function authHeaders(): Record<string, string> {
-		const token = localStorage.getItem('openkerf.token') ?? '';
-		return token ? { Authorization: `Bearer ${token}` } : {};
-	}
-
-	/** Write routes carry the token; one place instead of at every call. */
+	/** A write route whose refusal the caller shows itself; every other goes through `edits`. */
 	async function post(path: string, body: unknown) {
 		const token = localStorage.getItem('openkerf.token') ?? '';
 		return fetch(path, {
@@ -469,25 +446,9 @@ import { SeriesStore } from '$lib/series.svelte';
 		});
 	}
 
+	/** *From this computer…*: a project of its own, whatever kind of file it is. */
 	async function openProject(file: File) {
-		if (!canEdit) return;
-		await maybeAskFirst({ kind: 'project', file });
-	}
-
-	/** A project also carries the library context, so it has a route of its own. */
-	async function laadProject(file: File) {
-		const form = new FormData();
-		form.append('file', file);
-		const token = localStorage.getItem('openkerf.token') ?? '';
-		const response = await fetch('/api/project/open', {
-			method: 'POST',
-			headers: token ? { Authorization: `Bearer ${token}` } : {},
-			body: form
-		});
-		if (response.ok) {
-			design.select(null);
-			await Promise.all([design.load(), library.load(), sheets.load()]);
-		}
+		if (canEdit && (await projects.bring(file))) projectsOpen = false;
 	}
 
 	/** Placing adds too, and here that was always the case. */
@@ -527,25 +488,71 @@ import { SeriesStore } from '$lib/series.svelte';
 		if (await edits.duplicate(design.selectedIds)) await design.load();
 	}
 
-	/** What the last corner operation had to report; the panel shows it. */
-	let cornerNotice = $state<string | null>(null);
 	/** What the last tidy-up action did (split, layer, clean up). */
 	let layoutNotice = $state<string | null>(null);
+	/** A notice about where something burns is true for this drawing and this selection only. */
+	let burnsAt: { notice: string; about: string } | null = null;
+	const aboutNow = () => `${design.design?.work} ${design.selectedIds.join()}`;
+	$effect(() => {
+		const now = aboutNow();
+		untrack(() => {
+			if (burnsAt && layoutNotice === burnsAt.notice && now !== burnsAt.about) layoutNotice = null;
+		});
+	});
 
-	async function corners(style: 'round' | 'chamfer', sizeMm: number) {
-		if (!canEdit || !hasSelection) return;
-		cornerNotice = null;
-		const outcome = await edits.corners(design.selectedIds, style, sizeMm);
-		if (!outcome) return;
-		if (outcome.paths.length) {
-			// Chamfered shapes have become paths and have a new id; the old selection
-			// points at something that no longer exists.
-			design.select(null);
+	/** How many times a page has changed the shapes; "Restore" counts from there. */
+	let applied = $state(0);
+
+	/**
+	 * What *Apply* on a page does: the edit, then the design, and only then the page away,
+	 * so that the bed goes from the picture to the shape without the old one in between.
+	 */
+	async function applyPage(edit: () => Promise<{ select?: string[] } | null | false>) {
+		if (!canEdit || edits.busy) return;
+		const id = pages.open;
+		pages.hold();
+		const done = await edit();
+		if (!done) {
+			// Refused: the page says it where the value is, and once is enough.
+			if (pages.open === id) pages.release();
+			if (pages.open === id && edits.error) {
+				pages.refuse(edits.error);
+				edits.error = null;
+			}
+			return;
 		}
 		await design.load();
-		if (outcome.skipped) {
-			cornerNotice = t('notice.corners.skipped', { n: outcome.skipped });
-		}
+		if (done.select?.length) design.selectMany(done.select);
+		applied += 1;
+		if (pages.open === id) closePage();
+	}
+
+	const corners = (style: 'round' | 'chamfer', sizeMm: number) =>
+		applyPage(async () => {
+			layoutNotice = null;
+			const outcome = await edits.corners(design.selectedIds, style, sizeMm);
+			if (outcome?.skipped) layoutNotice = keep(() => t('notice.corners.skipped', { n: outcome.skipped }));
+			// A shape that became a path has a new id; the selection goes along with it.
+			return outcome && { select: [...outcome.rounded, ...outcome.paths] };
+		});
+
+	async function placeText(id: string | null, options: Record<string, unknown>) {
+		await applyPage(async () => {
+			if (id) {
+				// Text is a path, but the engine keeps the source and draws it again.
+				if (!(await edits.updateText(id, options)).ok) return null;
+				delete pages.edited[id];
+				return {};
+			}
+			if (!textAt) return null;
+			const at = { x_mm: textAt.x, y_mm: textAt.y };
+			if (!(await edits.draw({ type: 'text', ...at, ...options })).ok) return null;
+			// The typeface and the height stay for the next text; the words are used.
+			pages.newText.text = '';
+			return {};
+		});
+		// One text per click, as with the other shapes.
+		if (!id && pages.open === null) tool = 'select';
 	}
 
 	async function splitSelection() {
@@ -559,9 +566,9 @@ import { SeriesStore } from '$lib/series.svelte';
 		await design.load();
 		if (outcome.count) {
 			design.selectMany(outcome.ids);
-			layoutNotice = t('notice.split.done', { n: outcome.count });
+			layoutNotice = keep(() => t('notice.split.done', { n: outcome.count }));
 		} else {
-			layoutNotice = t('notice.split.nothing');
+			layoutNotice = keep(() => t('notice.split.nothing'));
 		}
 	}
 
@@ -579,9 +586,11 @@ import { SeriesStore } from '$lib/series.svelte';
 		if (!outcome) return;
 		await design.load();
 		const count = filled ? outcome.filled : outcome.cleared;
-		layoutNotice =
-			t(filled ? 'notice.fill.filled' : 'notice.fill.cleared', { n: count }) +
-			(outcome.skipped ? ` ${t('notice.fill.skipped', { n: outcome.skipped })}` : '');
+		layoutNotice = keep(
+			() =>
+				t(filled ? 'notice.fill.filled' : 'notice.fill.cleared', { n: count }) +
+				(outcome.skipped ? ` ${t('notice.fill.skipped', { n: outcome.skipped })}` : '')
+		);
 	}
 
 	/**
@@ -610,14 +619,13 @@ import { SeriesStore } from '$lib/series.svelte';
 			return;
 		}
 		await design.load();
-		bridgeNotice = t(
-			outcome.skipped ? 'notice.bridges.doneSkipped' : 'notice.bridges.done',
-			{
+		bridgeNotice = keep(() =>
+			t(outcome.skipped ? 'notice.bridges.doneSkipped' : 'notice.bridges.done', {
 				n: outcome.bridged,
 				count: outcome.count,
 				length: i18n.number(outcome.length_mm),
 				skipped: outcome.skipped
-			}
+			})
 		);
 	}
 
@@ -632,7 +640,7 @@ import { SeriesStore } from '$lib/series.svelte';
 			return;
 		}
 		await design.load();
-		bridgeNotice = t('notice.bridges.cleared', { n: outcome.cleared });
+		bridgeNotice = keep(() => t('notice.bridges.cleared', { n: outcome.cleared }));
 	}
 
 	/**
@@ -642,40 +650,50 @@ import { SeriesStore } from '$lib/series.svelte';
 	 * apart from its handles: without a word, the first thing a user does is try to
 	 * drag it and read a refusal instead.
 	 */
-	/** Ask the API what lies on top of what; the answer opens the question. */
-	async function lookForDuplicates() {
-		if (!canEdit) return;
-		layoutNotice = null;
-		const picked = design.selectedIds;
-		const query = picked.length ? `?ids=${picked.map(encodeURIComponent).join(',')}` : '';
-		const response = await fetch(`/api/design/duplicates${query}`);
-		if (!response.ok) return;
-		const found = await response.json();
-		// Also when there is nothing: the answer belongs where the question was asked.
-		// A note in the side panel would be invisible with nothing selected, which is
-		// exactly the case you get from the bed's own menu.
-		duplicates = found;
-	}
+	/**
+	 * What *Remove duplicates* did, over the bed: with nothing selected the panel shows no
+	 * notice, and the drawing looks the same before and after, so the number is all there is
+	 * to see. It is about the design as it is now, so it goes when that changes, and *Undo*
+	 * can never take back something else.
+	 */
+	let tidied = $state<{ text: string; undo: boolean; work?: string } | null>(null);
+	$effect(() => {
+		const work = design.design?.work;
+		if (untrack(() => tidied) && work !== untrack(() => tidied?.work)) tidied = null;
+	});
 
+	/** It does not ask first: undo brings every shape back in its layer, in one step. */
 	async function removeDuplicates() {
-		const found = duplicates;
-		duplicates = null;
-		if (!found) return;
-		const picked = design.selectedIds;
-		const outcome = await post('/api/design/duplicates/remove', {
-			ids: picked.length ? picked : undefined
+		if (!canEdit) return;
+		tidied = null;
+		const ids = design.selectedIds.length ? design.selectedIds : undefined;
+		const query = ids ? `?ids=${ids.map(encodeURIComponent).join(',')}` : '';
+		const looked = await edits.send(`/api/design/duplicates${query}`, undefined, 'GET');
+		if (!looked) return;
+		const found: { stacks: number; skipped: number; groups: string[][] } = await looked.json();
+		let removed = 0;
+		if (found.stacks) {
+			const answer = await edits.send('/api/design/duplicates/remove', { ids });
+			if (!answer) return;
+			const body = await answer.json();
+			removed = body.removed;
+			await design.load();
+			// Select what stayed: it shows where the stacks were.
+			const gone = new Set<string>(body.removed_ids ?? []);
+			design.selectMany(found.groups.flat().filter((id) => !gone.has(id)));
+		}
+		const report = keep(() => {
+			const said = removed
+				? t('notice.duplicates.removed', { n: removed })
+				: t(found.stacks ? 'duplicates.locked' : 'duplicates.none');
+			return found.skipped ? `${said} ${t('duplicates.skipped', { n: found.skipped })}` : said;
 		});
-		if (!outcome.ok) return;
-		const body = await outcome.json().catch(() => null);
-		await design.load();
-		// Select what stayed: it puts the count in a panel that is only there with a
-		// selection, and it shows *where* the stacks were — the drawing itself gives no
-		// sign that anything happened.
-		const stacks: string[][] = found.groups ?? [];
-		const gone = new Set<string>(body?.removed_ids ?? []);
-		const keepers = stacks.flat().filter((id) => !gone.has(id));
-		if (keepers.length) design.selectMany(keepers);
-		layoutNotice = t('notice.duplicates.removed', { n: body?.removed ?? found.extra });
+		tidied = {
+			text: report,
+			undo: removed > 0,
+			work: design.design?.work
+		};
+		landFocus();
 	}
 
 	async function lockSelection(locked: boolean) {
@@ -684,32 +702,34 @@ import { SeriesStore } from '$lib/series.svelte';
 		const ids = design.selectedIds;
 		if (!(await edits.setLocked(ids, locked)).ok) return;
 		await design.load();
-		layoutNotice = t(locked ? 'notice.lock.locked' : 'notice.lock.unlocked', {
-			n: ids.length
-		});
+		layoutNotice = keep(() =>
+			t(locked ? 'notice.lock.locked' : 'notice.lock.unlocked', { n: ids.length })
+		);
 	}
 
 	async function toALayer(kind: 'cut' | 'engrave' | 'raster') {
 		if (!canEdit || !hasSelection) return;
 		layoutNotice = null;
-		const outcome = await edits.singleLayer(design.selectedIds, kind);
+		const outcome = await edits.singleLayer(design.selectedIds, { kind });
 		if (!outcome) return;
 		await design.load();
 		const layer = design.operations.find((o) => o.id === outcome.operation_id);
-		const name =
-			layer?.label ??
-			t(
-				({
-					cut: 'panel.kind.cut',
-					engrave: 'panel.kind.engrave',
-					raster: 'panel.kind.raster'
-				} as const)[kind]
-			);
 		const howMany = outcome.assigned || design.selectedIds.length;
-		layoutNotice = t('notice.layer.assigned', {
-			n: howMany,
-			layer: t(outcome.created ? 'notice.layer.newLayer' : 'notice.layer.existing', { name: name }),
-			removed: outcome.removed ? t('notice.layer.removedFrom', { n: outcome.removed }) : ''
+		layoutNotice = keep(() => {
+			const name =
+				(layer && layerLabel(layer)) ??
+				t(
+					({
+						cut: 'panel.kind.cut',
+						engrave: 'panel.kind.engrave',
+						raster: 'panel.kind.raster'
+					} as const)[kind]
+				);
+			return t('notice.layer.assigned', {
+				n: howMany,
+				layer: t(outcome.created ? 'notice.layer.newLayer' : 'notice.layer.existing', { name }),
+				removed: outcome.removed ? t('notice.layer.removedFrom', { n: outcome.removed }) : ''
+			});
 		});
 	}
 
@@ -718,10 +738,10 @@ import { SeriesStore } from '$lib/series.svelte';
 		layoutNotice = null;
 		const outcome = await edits.prune();
 		if (!outcome) return;
-		await design.load();
-		layoutNotice = outcome.removed
-			? t('notice.prune.done', { n: outcome.removed })
-			: t('notice.prune.none');
+		void design.load();
+		layoutNotice = keep(() =>
+			outcome.removed ? t('notice.prune.done', { n: outcome.removed }) : t('notice.prune.none')
+		);
 	}
 
 	async function arrange(action: string) {
@@ -729,16 +749,13 @@ import { SeriesStore } from '$lib/series.svelte';
 		if (!canEdit || (!hasSelection && action !== 'rescue')) return;
 		const ids = design.selectedIds;
 		if (action === 'offset') {
-			// The question lives in a dialog of its own (`Offset.svelte`); there used to
-			// be a `window.prompt` here, and that fell outside the theme *and* validated
-			// nothing.
-			offsetOpen = true;
+			openPage('offset');
 			return;
 		}
 		if (action === 'rescue') {
 			// Putting everything on the bed, including what you cannot point at because
 			// it is off screen.
-			await post('/api/design/nest', {
+			await edits.send('/api/design/nest', {
 				ids: design.elements.filter((e) => !e.hidden).map((e) => e.id),
 				margin_mm: 5
 			});
@@ -746,14 +763,27 @@ import { SeriesStore } from '$lib/series.svelte';
 			return;
 		}
 		if (action === 'nest') {
-			await post('/api/design/nest', { ids, margin_mm: 3 });
+			await edits.send('/api/design/nest', { ids, margin_mm: 3 });
 			await design.load();
 			return;
 		}
-		if (action === 'simplify' || action === 'hatch' || action === 'wobble') {
-			const result =
-				action === 'simplify' ? await edits.simplify(ids) : await edits.effect(ids, action);
-			if (result.ok) await design.load();
+		if (action === 'simplify') {
+			if ((await edits.simplify(ids)).ok) await design.load();
+			return;
+		}
+		if (action === 'hatch' || action === 'wobble') {
+			layoutNotice = null;
+			const layer = (await edits.effect(ids, action))?.layer;
+			if (!layer) return;
+			await design.load();
+			layoutNotice = keep(() =>
+				t(action === 'hatch' ? 'notice.effect.hatch' : 'notice.effect.wobble', {
+					layer: layerLabel(layer),
+					speed: i18n.number(layer.speed_mm_s),
+					power: i18n.number(layer.power_percent)
+				})
+			);
+			burnsAt = { notice: layoutNotice, about: aboutNow() };
 			return;
 		}
 		const result =
@@ -796,8 +826,74 @@ import { SeriesStore } from '$lib/series.svelte';
 	let tab = $state<'design' | 'layers' | 'job'>('job');
 
 	function selectTab(next: 'design' | 'layers' | 'job') {
+		pages.close();
 		tab = next;
 		syncUrl();
+	}
+
+	/**
+	 * A page in the panel, in place of what the tab shows: a value to try out on the
+	 * selection, or a setting of the sheet or the app. Whatever closes it leaves the design
+	 * alone; only its own main button does not.
+	 */
+	const pages = new PanelPages();
+	/** Where it was opened from, to go back to: the tab, the fold of the panel, the focus. */
+	let pageFrom: { tab: typeof tab; panelOpen: boolean; focus: HTMLElement | null } | null = null;
+	/** The strip under the bed is not there on the Burn tab. It stays as it is while a page is
+	 *  open: the bed would change size under the picture. */
+	let quietPalette = $state(true);
+	$effect(() => {
+		if (pages.open === null) quietPalette = tab === 'job';
+	});
+
+	function openPage(id: PageId) {
+		if (pages.open === null)
+			pageFrom = { tab, panelOpen, focus: document.activeElement as HTMLElement | null };
+		// Material and notifications are about no selection, so they stay in the tab you are in.
+		if (id !== 'material' && id !== 'notifications') tab = 'design';
+		if (id !== 'text') textAt = null;
+		panelOpen = true;
+		pages.show(id);
+		syncUrl();
+	}
+
+	/** Cancel, the arrow, Escape, and the last step of *Apply*. */
+	function closePage() {
+		const from = pageFrom;
+		const inside = Boolean(document.activeElement?.closest('.page'));
+		pages.close();
+		pageFrom = null;
+		if (!from) return;
+		tab = from.tab;
+		panelOpen = from.panelOpen;
+		syncUrl();
+		// The focus only when it was in the page: somebody may be at work on the bed.
+		void tick().then(() => {
+			const at = document.activeElement;
+			if (!inside && at !== document.body) return;
+			for (const one of [from.focus, document.getElementById(`paneltab-${tab}`)])
+				if (one && one !== document.body && one.checkVisibility()) {
+					one.focus();
+					if (document.activeElement === one) return;
+				}
+		});
+	}
+
+	// Another tool is another task.
+	let toolBefore: Tool = 'select';
+	$effect(() => {
+		const now = tool;
+		untrack(() => {
+			if (now !== toolBefore && pages.open !== null) closePage();
+			toolBefore = now;
+		});
+	});
+
+	/** The page for the text that is selected. */
+	function editText(id: string | null) {
+		if (id) design.select(id);
+		textAt = null;
+		openPage('text');
 	}
 
 	/** The panel's three tabs, in order. One list for the buttons and for the keys. */
@@ -874,15 +970,6 @@ import { SeriesStore } from '$lib/series.svelte';
 		const wantedTab = $page.url.searchParams.get('tab');
 		if (wantedTab === 'design' || wantedTab === 'layers') tab = wantedTab;
 		design.load().then(async () => {
-			// Only offer it when there is nothing there: restoring on top of existing
-			// work gives a mishmash, and the API refuses that too.
-			if (design.isEmpty) {
-				const response = await fetch('/api/design/autosave');
-				if (response.ok) {
-					const state = await response.json();
-					if (state.exists) recovery = state;
-				}
-			}
 			const wanted = $page.url.searchParams.get('select');
 			if (wanted) {
 				// Only what is still there. A bookmark or a reload can name a shape that
@@ -993,8 +1080,8 @@ import { SeriesStore } from '$lib/series.svelte';
 
 	async function klembordActie(wat: 'copy' | 'cut', ids: string[]) {
 		if (!ids.length || !canEdit) return;
-		const response = await post(`/api/design/clipboard/${wat}`, { ids });
-		if (!response.ok) return;
+		const response = await edits.send(`/api/design/clipboard/${wat}`, { ids });
+		if (!response) return;
 		clipboard = (await response.json()).count ?? 0;
 		if (wat === 'cut') {
 			design.select(null);
@@ -1004,11 +1091,11 @@ import { SeriesStore } from '$lib/series.svelte';
 
 	async function plakken(point?: { x: number; y: number }) {
 		if (!canEdit || !clipboard) return;
-		const response = await post('/api/design/clipboard/paste', {
+		const response = await edits.send('/api/design/clipboard/paste', {
 			x_mm: point?.x ?? null,
 			y_mm: point?.y ?? null
 		});
-		if (!response.ok) return;
+		if (!response) return;
 		const outcome = await response.json().catch(() => null);
 		await design.load();
 		if (outcome?.ids?.length) design.selectMany(outcome.ids);
@@ -1045,12 +1132,6 @@ import { SeriesStore } from '$lib/series.svelte';
 		untrack(() => (bridgeNotice = null));
 	});
 
-	let cornersOpen = $state(false);
-	let stencilOpen = $state(false);
-	let stencilPreviewRound = 0;
-	$effect(() => { if (!stencilOpen) stencilPreviewRound += 1; });
-	let stencilReport = $state<Awaited<ReturnType<typeof edits.stencil>> | null>(null);
-	let stencilError = $state<string | null>(null);
 	/**
 	 * The cut-path window (gap S1).
 	 *
@@ -1059,10 +1140,9 @@ import { SeriesStore } from '$lib/series.svelte';
 	 * by the page above both of them.
 	 */
 	let cutPathOpen = $state(false);
-	let offsetOpen = $state(false);
 
 	/** Which menu is open, and where. */
-	let menu = $state<{ list: MenuList; x: number; y: number } | null>(null);
+	let menu = $state<{ label: string; list: MenuList; x: number; y: number } | null>(null);
 	/** Where the bed was clicked — "paste here" promises that place. */
 	let menuPoint = $state<{ x: number; y: number } | null>(null);
 	/**
@@ -1075,20 +1155,6 @@ import { SeriesStore } from '$lib/series.svelte';
 	let underPointer = $state<string[]>([]);
 	/** Where you are in a pile of shapes after an Alt+click; the action bar says it. */
 	let deeper = $state<{ index: number; total: number } | null>(null);
-	/**
-	 * What a look for duplicates found, while the question is on screen.
-	 *
-	 * Looking and removing are two steps on purpose: removing changes nothing you can
-	 * see — the drawing looks the same, because what goes was lying underneath — so the
-	 * number in the question is the only evidence the user gets.
-	 */
-	let duplicates = $state<{
-		looked_at: number;
-		skipped: number;
-		stacks: number;
-		extra: number;
-		groups?: string[][];
-	} | null>(null);
 
 	/**
 	 * Put a column of the list into the selected text.
@@ -1123,8 +1189,10 @@ import { SeriesStore } from '$lib/series.svelte';
 	async function setBurnOnce(once: boolean) {
 		const ids = design.selectedIds;
 		if (!ids.length) return;
-		for (const id of ids)
-			await post(`/api/design/elements/${encodeURIComponent(id)}/once`, { once });
+		for (const id of ids) {
+			const path = `/api/design/elements/${encodeURIComponent(id)}/once`;
+			if (!(await edits.send(path, { once }))) break;
+		}
 		await design.load();
 	}
 
@@ -1141,14 +1209,8 @@ import { SeriesStore } from '$lib/series.svelte';
 		rotate: (degrees) => rotate(degrees),
 		split: splitSelection,
 		fill: (on) => setFill(on),
-		corners: () => (cornersOpen = true),
-		stencil: () => {
-			// The window measures on opening, so the last answer of a previous shape does
-			// not stand over a new one.
-			stencilReport = null;
-			stencilError = null;
-			stencilOpen = true;
-		},
+		corners: () => openPage('corners'),
+		stencil: () => openPage('stencil'),
 		// `DEFAULT_BRIDGES` and not the two numbers again: the panel's switch offers the same
 		// default, and the menu label names it ("Add bridges (4 × 2 mm)"). Written twice they
 		// drift, and then the row promises one thing and does another.
@@ -1167,33 +1229,28 @@ import { SeriesStore } from '$lib/series.svelte';
 				await design.load();
 			}
 		},
-		editText: () => {
-			editingText = design.selectedId;
-			textOpen = true;
-		},
+		editText: () => editText(null),
 		insertColumn: (column) => insertColumn(column),
 		burnOnce: (once) => setBurnOnce(once),
 		series: () => (seriesOpen = true),
 		// The other four workspaces, so the menu has the same doors the rail has.
 		library: () => (libraryOpen = true),
-		testGrid: () => (gridOpen = true),
+		testGrid: makeGrid,
+		controller: () => (controllerOpen = true),
 		generators: () => (generatorsOpen = true),
 		clipart: () => (clipartOpen = true),
 		crop: () => (cropping = true),
 		uncrop: async () => {
 			const id = design.selectedId;
 			if (!id) return;
-			await fetch(`/api/design/elements/${encodeURIComponent(id)}/crop`, {
-				method: 'DELETE',
-				headers: authHeaders()
-			});
+			await edits.send(`/api/design/elements/${encodeURIComponent(id)}/crop`, undefined, 'DELETE');
 			await design.load();
 			await loadImageState();
 		},
 		vectorise: async () => {
 			const id = design.selectedId;
 			if (!id) return;
-			await post(`/api/design/elements/${encodeURIComponent(id)}/vectorise`, {
+			await edits.send(`/api/design/elements/${encodeURIComponent(id)}/vectorise`, {
 				method: 'vectrace'
 			});
 			await design.load();
@@ -1207,23 +1264,18 @@ import { SeriesStore } from '$lib/series.svelte';
 		cutPath: () => (cutPathOpen = true),
 		selectOne: (id) => design.select(id),
 		setLocked: (locked) => lockSelection(locked),
-		duplicates: () => lookForDuplicates(),
-		// The project verbs: the button in the top bar, its menu and the two dialogs
-		// behind it. `newProject` already existed for the tool rail's own menu; the
-		// other five are defined above, beside it.
+		duplicates: () => removeDuplicates(),
+		// The project verbs; the rows and their order are `projectMenu` in `actions.ts`.
 		newProject,
-		openProjects,
+		openProjects: () => (projectsOpen = true),
 		saveProject,
 		saveProjectAs,
-		downloadProject,
-		uploadProject: () => fileInput?.click(),
-		importFile: () => importInput?.click(),
+		openVersions: () => (versionsOpen = true),
+		downloadProject: () =>
+			saveFile('/api/project/export.openkerf', `${projects.current?.name ?? 'project'}.openkerf`),
+		addDesign: () => addInput?.click(),
 		// The sheet as SVG — MeerK40t's own writer, so the layers come back on reload.
-		// Through `saveFile`, and a reload after it: the server declares the design
-		// clean on this route, and the dot beside the project name has to hear that.
-		exportSheet: async () => {
-			if (await saveFile('/api/design/export.svg', 'design.svg')) await design.load();
-		}
+		exportSheet: () => saveFile('/api/design/export.svg', 'design.svg')
 	};
 
 	/**
@@ -1252,6 +1304,12 @@ import { SeriesStore } from '$lib/series.svelte';
 	/** The bridges on the selection; the menu row, the shortcut and the panel all read it. */
 	let bridgeState = $derived(bridgeSummary(design.elements.filter((e) => design.isSelected(e.id))));
 
+	/** Can the active machine's controller be read: a Ruida, and on the line? */
+	let controllerGate = $derived({
+		ruida: Boolean(control.capabilities?.controller?.files),
+		connected: device?.connection?.state === 'connected'
+	});
+
 	let actionContext = $derived.by<ActionContext>(() => {
 		const chosen = design.elements.filter((e) => design.isSelected(e.id));
 		const image = chosen.length === 1 && Boolean(chosen[0]?.image);
@@ -1275,7 +1333,7 @@ import { SeriesStore } from '$lib/series.svelte';
 				id: op.id,
 				// The number the panel's chip carries, from the same list it counts over.
 				number: index + 1,
-				label: op.label,
+				label: layerLabel(op),
 				inside: design.selectedIds.every((id) => op.element_ids.includes(id))
 			})),
 			sheets: sheets.sheets
@@ -1288,6 +1346,7 @@ import { SeriesStore } from '$lib/series.svelte';
 			snap: state?.snap ?? true,
 			layerNumbers: state?.layerNumbers ?? true,
 			empty: design.isEmpty,
+			project: Boolean(projects.current?.saved_at),
 			// By name, in the order they lie: the top one first. With the measure behind
 			// it, because a pile is usually two shapes of the same kind — a list that
 			// says "Rectangle" twice is no choice at all.
@@ -1308,24 +1367,12 @@ import { SeriesStore } from '$lib/series.svelte';
 			// wordings to show; the cast goes when the type grows.
 			once:
 				chosen.length > 0 &&
-				chosen.every((e) => Boolean((e as { once?: boolean }).once))
+				chosen.every((e) => Boolean((e as { once?: boolean }).once)),
+			controller: controllerGate
 		};
 	});
 
-	/**
-	 * The project menu: New, Open…, Save and Save as… stand above the first separator,
-	 * Download and Upload… below it, and Import… and Export — the sheet in hand rather
-	 * than the whole project — close the list. Built from `projectActions` instead of
-	 * being written out by hand in `TopBar.svelte`.
-	 */
-	let projectMenu = $derived.by<MenuList>(() => {
-		const rows = projectActions(actionContext, handlers);
-		return [
-			{
-				items: [...rows.slice(0, 4), 'separator', ...rows.slice(4, 6), 'separator', ...rows.slice(6)]
-			}
-		];
-	});
+	let projectMenu = $derived.by<MenuList>(() => projectRows(actionContext, handlers));
 
 	/**
 	 * The menu row for this key combination, if there is one and it is refused.
@@ -1359,7 +1406,12 @@ import { SeriesStore } from '$lib/series.svelte';
 	function openObjectMenu(event: MouseEvent, under: string[] = []) {
 		menuPoint = null;
 		underPointer = under;
-		menu = { list: objectMenu(actionContext, handlers), x: event.clientX, y: event.clientY };
+		menu = {
+			label: t('panel.selection'),
+			list: objectMenu(actionContext, handlers),
+			x: event.clientX,
+			y: event.clientY
+		};
 	}
 
 	/**
@@ -1390,13 +1442,24 @@ import { SeriesStore } from '$lib/series.svelte';
 	function openNodeMenu(event: MouseEvent) {
 		menuPoint = null;
 		underPointer = [];
-		menu = { list: nodeMenu(nodeContext(), nodeHandlers), x: event.clientX, y: event.clientY };
+		menu = {
+			// Made where it is shown, so that a menu that is open follows the language.
+			get label() {
+				return t('menu.point');
+			},
+			get list() {
+				return nodeMenu(nodeContext(), nodeHandlers);
+			},
+			x: event.clientX,
+			y: event.clientY
+		};
 	}
 
 	function openCanvasMenu(event: MouseEvent, point: { x: number; y: number }) {
 		menuPoint = point;
 		underPointer = [];
 		menu = {
+			label: t('menu.bed'),
 			list: canvasMenu(actionContext, handlers, point),
 			x: event.clientX,
 			y: event.clientY
@@ -1427,6 +1490,8 @@ import { SeriesStore } from '$lib/series.svelte';
 			else handlers.saveProjectAs();
 			return;
 		}
+		// Under a window the drawing is out of reach: Backspace deleted the shape behind it.
+		if (document.documentElement.dataset.modal) return;
 		const target = event.target as HTMLElement | null;
 		if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
 		const canvas = canvasControl?.state();
@@ -1452,7 +1517,9 @@ import { SeriesStore } from '$lib/series.svelte';
 		}
 
 		if (combo === 'escape') {
-			design.select(null);
+			// One thing at a time: the page first, and what is selected stays selected.
+			if (pages.open !== null) closePage();
+			else design.select(null);
 			return;
 		}
 
@@ -1485,11 +1552,9 @@ import { SeriesStore } from '$lib/series.svelte';
 			[KEYS.cutPath]: handlers.cutPath,
 			[KEYS.zoomIn]: () => canvasControl?.step(1.25),
 			[KEYS.zoomOut]: () => canvasControl?.step(1 / 1.25),
-			// The project menu's own shortcut for Open…; `refusedRow` below only
-			// searches the object and canvas menus, so this carries its own refusal —
-			// the same one `projectActions` computes for the row itself. Save and Save
-			// as… are handled above, before the field bail-out, and are not repeated
-			// here.
+			// `refusedRow` below only searches the object and canvas menus, so this carries
+			// its own refusal, the one the row itself has. Save and Save a copy… are
+			// handled above, before the field bail-out.
 			[KEYS.open]: () => {
 				if (!writeRefusal(actionContext)) handlers.openProjects();
 			}
@@ -1525,15 +1590,34 @@ import { SeriesStore } from '$lib/series.svelte';
 		}
 	}
 
-	/** Closing the tab with unsaved work asks too — the browser's own wording, not
-	 *  ours, but the same question `hasUnsavedWork` asks in front of New, Open and
-	 *  Upload: untitled work that is not `dirty` still has nowhere else it lives. */
+	// The reason that applies, in the order in which each can be lifted.
+	const frameOff = $derived(
+		control.needsToken
+			? t('job.blocked.token')
+			: !control.capabilities?.motion?.move
+				? t('topbar.frame.cannot')
+				: headIsHeld(device, status.activeJob)
+					? t('job.blocked.duringJob')
+					: (design.elements?.length ?? 0) === 0
+						? t('reason.bedEmpty')
+						: undefined
+	);
+	const pauseOff = $derived(
+		control.capabilities?.actions?.pause === false
+			? t('transport.pause.unsupported')
+			: control.needsToken
+				? t('job.blocked.token')
+				: jobBusy(phase)
+					? undefined
+					: t('transport.pause.nothing')
+	);
+
+	// Closing the tab loses nothing, except when writing fails. The words are the browser's.
 	$effect(() => {
+		if (!projects.failed) return;
 		const warn = (e: BeforeUnloadEvent) => {
-			if (hasUnsavedWork()) {
-				e.preventDefault();
-				e.returnValue = t('unsaved.leave');
-			}
+			e.preventDefault();
+			e.returnValue = t('keeping.leave');
 		};
 		window.addEventListener('beforeunload', warn);
 		return () => window.removeEventListener('beforeunload', warn);
@@ -1559,29 +1643,26 @@ import { SeriesStore } from '$lib/series.svelte';
 	onStop={() => control.stop()}
 	material={sheetMaterial}
 	thicknessMm={sheets.active?.thickness_mm ?? null}
-	onOpenMaterial={() => (materialOpen = true)}
+	onOpenMaterial={() => openPage('material')}
 	designLoaded={design.loaded}
-	canFrame={(design.elements?.length ?? 0) > 0 &&
-		(control.capabilities?.motion?.move ?? false) &&
-		!control.needsToken}
+	{frameOff}
+	{pauseOff}
 	onFrame={() => {
 		// No dialog: this is a check movement, not an irreversible step. Through the
 		// controller, so that a complaining machine gets on screen.
 		control.frame();
 	}}
-	projectName={projects.current?.name ?? null}
-	dirty={design.dirty}
+	{projects}
+	mayName={canEdit}
 	{projectMenu}
 />
-<!-- Upload…: a local .openkerf/.zip file replaces the work, same as opening one always
-     did — `project.upload`'s handler clicks this. Not visible, and not in TopBar: one
-     hidden field for the one route that needs it. -->
+<!-- *From this computer…*: a project file, or a drawing that becomes a project. -->
 <input
 	bind:this={fileInput}
 	type="file"
 	style="position: absolute; width: 0; height: 0; opacity: 0;"
-	aria-label={t('topbar.project.pick')}
-	accept=".openkerf,.zip"
+	aria-label={t('projects.fromComputer.title')}
+	accept=".openkerf,.zip,{DESIGN_FILES}"
 	onchange={(e) => {
 		const input = e.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
@@ -1590,14 +1671,13 @@ import { SeriesStore } from '$lib/series.svelte';
 	}}
 />
 
-<!-- Import…: the project menu's row clicks this. Adds to the sheet; the file types are
-     the ones the engine reads. -->
+<!-- *Add a design…*: a file on this sheet, beside what is there. -->
 <input
-	bind:this={importInput}
+	bind:this={addInput}
 	type="file"
 	style="position: absolute; width: 0; height: 0; opacity: 0;"
-	aria-label={t('topbar.import.aria')}
-	accept=".svg,.dxf,.rd,.egv,.gcode,.nc,.lbrn,.lbrn2,.ezd,.xcs,.png,.jpg,.jpeg,.gif,.bmp"
+	aria-label={t('topbar.add.aria')}
+	accept={DESIGN_FILES}
 	onchange={(e) => {
 		const input = e.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
@@ -1614,11 +1694,14 @@ import { SeriesStore } from '$lib/series.svelte';
 		{projectInRail}
 		bind:tool
 		{canEdit}
-		onOpenGrid={() => (gridOpen = true)}
+		onOpenGrid={makeGrid}
 		onOpenLibrary={() => (libraryOpen = true)}
 		onOpenGenerators={() => (generatorsOpen = true)}
 		onOpenClipart={() => (clipartOpen = true)}
 		onOpenSeries={() => (seriesOpen = true)}
+		controllerShown={controllerGate.ruida}
+		controllerOff={controllerRefusal(controllerGate, canEdit, !connection.online)}
+		onOpenController={() => (controllerOpen = true)}
 		onPlaceImage={placeImage}
 		{projectMenu}
 	/>
@@ -1633,6 +1716,23 @@ import { SeriesStore } from '$lib/series.svelte';
 		     through it. The same approach as `--palette-height` below the canvas: measure,
 		     do not calculate. -->
 		<div class="bovenrand" bind:clientHeight={topEdgeHeight}>
+		{#if projects.wentBack}
+			<Notice tone="ok" live class="went-back">
+				<span>{t('versions.restored', { when: i18n.dateTime(projects.wentBack) })}</span>
+				<button class="link" onclick={() => (projects.wentBack = null)}>{t('common.close')}</button>
+			</Notice>
+		{/if}
+		{#if projects.failed}
+			<Notice tone="danger" live class="not-saved">
+				<span>{t('keeping.failed.notice', { reason: projects.trouble ?? '' })}</span>
+				<button
+					class="link"
+					disabled={!canEdit}
+					title={!canEdit ? t('reason.needsToken') : undefined}
+					onclick={() => projects.busy || projects.save()}
+				>{t('keeping.retry')}</button>
+			</Notice>
+		{/if}
 		<!-- Align, group, mirror and the history: verbs on the selection, so against the
 		     bed and not in the properties panel. See DESIGN-SYSTEM v4, "Where does an
 		     action belong". -->
@@ -1650,6 +1750,7 @@ import { SeriesStore } from '$lib/series.svelte';
 					// the selection's rows when there is one, the design's rows when there
 					// is not. It used to be `objectMenu` always, and with nothing selected
 					// that is nineteen grey rows under a button that says "All operations".
+					label: t(hasSelection ? 'panel.selection' : 'menu.bed'),
 					list: barMenu(actionContext, handlers),
 					x: box.left,
 					y: box.bottom + 4
@@ -1661,7 +1762,7 @@ import { SeriesStore } from '$lib/series.svelte';
 			{library}
 			{canEdit}
 			elements={design.elements?.length ?? 0}
-			onEditMaterial={() => (materialOpen = true)}
+			onEditMaterial={() => openPage('material')}
 			onSwitched={async () => {
 				design.select(null);
 				await design.load();
@@ -1669,7 +1770,13 @@ import { SeriesStore } from '$lib/series.svelte';
 		/>
 		</div>
 		<Canvas
-            quietPalette={tab === 'job'}
+			startOff={writeRefusal(actionContext)}
+			onOpenProject={() => handlers.openProjects()}
+			onAddDesign={() => handlers.addDesign()}
+			{quietPalette}
+			picture={pages.preview}
+			textMark={pages.open === 'text' ? textAt : null}
+			onEditText={editText}
 			onPointerMm={(point) => (pointerMm = point)}
 			onContextObject={openObjectMenu}
 			onDeeper={(info) => (deeper = info)}
@@ -1683,8 +1790,8 @@ import { SeriesStore } from '$lib/series.svelte';
 			onEdited={() => design.load()}
 			onDrawn={draw}
 			onTextAt={(at) => {
+				openPage('text');
 				textAt = at;
-				textOpen = true;
 			}}
 			cameraSrc={camera.src}
 			cameraOpacity={camera.opacity}
@@ -1700,14 +1807,14 @@ import { SeriesStore } from '$lib/series.svelte';
 			onContextNode={(e) => openNodeMenu(e)}
 			onPath={async (points, closed) => {
 				if (!canEdit) return;
-				await post('/api/design/path', { points, closed });
+				await edits.send('/api/design/path', { points, closed });
 				await design.load();
 			}}
 			bind:cropping
 			onCrop={async (rect) => {
 				const id = design.selectedId;
 				if (!id) return;
-				await post(`/api/design/elements/${encodeURIComponent(id)}/crop`, {
+				await edits.send(`/api/design/elements/${encodeURIComponent(id)}/crop`, {
 					x_mm: rect.x,
 					y_mm: rect.y,
 					width_mm: rect.width,
@@ -1717,6 +1824,23 @@ import { SeriesStore } from '$lib/series.svelte';
 				await loadImageState();
 			}}
 		/>
+		{#if tidied}
+			<div class="tidied" style:top="calc({topEdgeHeight}px + var(--space-3))">
+				<Notice tone={tidied.undo ? 'ok' : 'info'} live>
+					<span>{again(tidied.text)}</span>
+					{#if tidied.undo}
+						<button class="link" onclick={() => history('undo')}>{t('action.undo')}</button>
+					{/if}
+					<button
+						class="link"
+						onclick={() => {
+							tidied = null;
+							landFocus();
+						}}>{t('common.close')}</button
+					>
+				</Notice>
+			</div>
+		{/if}
 		{#if wow}
 			<!-- Once, on starting: that is when it actually happens. -->
 			<JobStart label={status.activeJob?.label ?? null} />
@@ -1756,7 +1880,7 @@ import { SeriesStore } from '$lib/series.svelte';
 					role="tab"
 					id="paneltab-{item.id}"
 					aria-selected={tab === item.id}
-					aria-controls="panel-tabpanel"
+					aria-controls={pages.open ? 'panel-page' : 'panel-tabpanel'}
 					tabindex={tab === item.id ? 0 : -1}
 					onclick={() => selectTab(item.id)}
 					onkeydown={tabKeys}
@@ -1772,10 +1896,10 @@ import { SeriesStore } from '$lib/series.svelte';
 			<button
 				class="btn ghost icon bell"
 				class:quiet={!notifications.active}
-				aria-haspopup="dialog"
+				aria-expanded={pages.open === 'notifications'}
 				title={notifications.active ? t('tabs.notifications.on') : t('tabs.notifications.off')}
-				aria-label={notifications.active ? t('tabs.notifications.onAria') : t('tabs.notifications.offAria')}
-				onclick={() => (notificationsOpen = true)}
+				aria-label={notifications.active ? t('tabs.notifications.on') : t('tabs.notifications.off')}
+				onclick={() => (pages.open === 'notifications' ? closePage() : openPage('notifications'))}
 			>
 				<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
 					<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
@@ -1786,19 +1910,52 @@ import { SeriesStore } from '$lib/series.svelte';
 				</svg>
 			</button>
 		</div>
-		<div class="panel-scroll" role="tabpanel" id="panel-tabpanel" aria-labelledby="paneltab-{tab}">
-			{#if tab === 'design' || tab === 'layers'}
-				<DesignPanel
-					show={tab === 'layers' ? 'layers' : 'selection'}
-					bed={device?.bed?.width_mm && device?.bed?.height_mm
-						? { width: device.bed.width_mm, height: device.bed.height_mm }
-						: null}
+		{#if pages.open}
+			{@const off = writeRefusal(actionContext)}
+			{@const tools = { pages, design, edits, off, onClose: closePage }}
+			<div class="page-place" role="tabpanel" id="panel-page" aria-labelledby="paneltab-{tab}">
+				{#if pages.open === 'corners'}
+					<CornersPage {...tools} onApply={corners} />
+				{:else if pages.open === 'offset'}
+					<OffsetPage
+						{...tools}
+						onApply={(distance) =>
+							applyPage(async () => {
+								const { ok, ids } = await edits.offset(design.selectedIds, distance);
+								// The new paths are in no layer yet: selected, one colour puts them in.
+								return ok && { select: ids };
+							})}
+					/>
+				{:else if pages.open === 'stencil'}
+					<StencilPage
+						{...tools}
+						onApply={(bridge, per) =>
+							applyPage(async () => (await edits.stencil(design.selectedIds, bridge, per)) && {})}
+					/>
+				{:else if pages.open === 'text'}
+					<TextPage {...tools} at={textAt} onApply={placeText} />
+				{:else if pages.open === 'material'}
+					<PanelPage title={t('sheetMaterial.title')} onBack={closePage}>
+						{#if sheets.active}
+							<SheetMaterial {sheets} {library} sheet={sheets.active} />
+						{/if}
+					</PanelPage>
+				{:else}
+					<PanelPage title={t('notifications.title')} onBack={closePage}>
+						<NotificationCard {notifications} />
+					</PanelPage>
+				{/if}
+			</div>
+		{/if}
+		<!-- Hidden and not gone: back from a page, the tab is as you left it. -->
+		<div class="panel-scroll" class:flush={tab === 'layers'} hidden={pages.open !== null} role="tabpanel" id="panel-tabpanel" aria-labelledby="paneltab-{tab}">
+			{#if tab === 'layers'}
+				<LayersPanel
 					{design}
 					{edits}
 					{canEdit}
-					{series}
-					onRotate={rotate}
-					onAssign={assign}
+					{library}
+					sheet={sheets.active}
 					onChooseMaterial={(id) => {
 						// From the layer to the library, which is the direction the question
 						// comes from: this shape has to be cut, so what is it made of? The
@@ -1807,27 +1964,39 @@ import { SeriesStore } from '$lib/series.svelte';
 						libraryLayer = id;
 						libraryOpen = true;
 					}}
+					onSheetMaterial={() => openPage('material')}
 					onLayerChange={() => design.load()}
+					onPrune={tidyUp}
+				/>
+			{:else if tab === 'design'}
+				<DesignPanel
+					bed={device?.bed?.width_mm && device?.bed?.height_mm
+						? { width: device.bed.width_mm, height: device.bed.height_mm }
+						: null}
+					{design}
+					{edits}
+					{canEdit}
+					{series}
+					{applied}
+					onRotate={rotate}
 					onUnlock={() => lockSelection(false)}
 					box={design.liveBox}
 					onSetPosition={setPosition}
 					onSetSize={setSize}
 					onArrange={arrange}
-					cornerNote={cornerNotice}
-					onPrune={tidyUp}
-					tidyNote={layoutNotice}
+					tidyNote={again(layoutNotice)}
 					image={imageState as never}
 					onImageSet={(name, enabled, values) =>
 						setImage({ adjustment: name, enabled, values })}
 					onImageClear={() => setImage({ clear: true })}
 					onBridges={setBridges}
 					onBridgesOff={clearBridges}
-					bridgeNote={bridgeNotice}
+					bridgeNote={again(bridgeNotice)}
 					bridgeRevision={bridgeRevision}
 					onImageDpi={async (dpi) => {
 						const id = design.selectedId;
 						if (!id) return;
-						await post(`/api/design/elements/${encodeURIComponent(id)}/image`, { dpi });
+						await edits.send(`/api/design/elements/${encodeURIComponent(id)}/image`, { dpi });
 						await design.load();
 					}}
 				/>
@@ -1841,7 +2010,7 @@ import { SeriesStore } from '$lib/series.svelte';
 					activeJob={status.activeJob}
 					nothingBurns={design.burnsNothing}
 					designLoaded={design.loaded}
-					sheetName={sheets.active?.name ?? ''}
+					sheetName={sheetLabel(sheets.active?.name ?? '')}
 					revision={design.revision}
 					selectedIds={design.selectedIds}
 					bind:preflight
@@ -1863,7 +2032,7 @@ import { SeriesStore } from '$lib/series.svelte';
 					onCutPath={() => (cutPathOpen = true)}
 					colorFor={(id) => design.colorFor(id)}
 		onFocus={async (mm) => {
-						await post('/api/machine/focus', { distance_mm: mm });
+						await edits.send('/api/machine/focus', { distance_mm: mm });
 					}}
 				/>
 			{/if}
@@ -1904,7 +2073,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		     Its own frame, a readable line width, and dismissible. -->
 		<div class="camerror notice danger" role="alert">
 			<span class="notice-icon"><Icon name="danger" /></span>
-			<p class="notice-body wrap">{camera.error}</p>
+			<p class="notice-body wrap">{again(camera.error)}</p>
 			<button
 				class="btn ghost icon"
 				aria-label={t('common.dismiss')}
@@ -1929,129 +2098,39 @@ import { SeriesStore } from '$lib/series.svelte';
 
 <!-- Libraries and tools as dialogs of their own: in 280px you cannot search and
      compare. See DESIGN-SYSTEM.md. -->
-<TextDialog
-	bind:open={textOpen}
-	initial={editingText ? (design.elements.find((e) => e.id === editingText)?.text ?? null) : null}
-	onConfirm={async (options) => {
-		if (editingText) {
-			// Text is a path, but the engine keeps the source and re-renders.
-			if ((await edits.updateText(editingText, options)).ok) await design.load();
-			editingText = null;
-		} else if (textAt) {
-			draw({ type: 'text', x_mm: textAt.x, y_mm: textAt.y, ...options });
-		}
-		textAt = null;
-	}}
-/>
+<!-- Both step aside for the question below: a window never lies on a window. -->
+<Projects {projects} bind:open={() => projectsOpen && !projects.blocked, (open) => (projectsOpen = open)} onFromComputer={() => fileInput?.click()} />
+<NameProject {projects} bind:open={nameOpen} copy={nameCopy} />
+<Versions {projects} bind:open={() => versionsOpen && !projects.blocked, (open) => (versionsOpen = open)} />
 
-<!-- Work from a previous session: offer it, do not push it. -->
+<!-- Only when writing fails: going on would lose the latest change, so that is asked. -->
 <Dialog
-	title={t('recovery.title')}
-	open={recovery?.exists === true}
-	size="s"
+	title={t('keeping.ask.title')}
+	bind:open={() => projects.blocked !== null, (open) => !open && (projects.blocked = null)}
+	size="m"
 >
-	<p class="ask">
-		{t('recovery.body', { when: i18n.dateTime(recovery?.when) })}
+	{#if stillNotSaved}<Notice tone="danger" live>{t('keeping.ask.failed')}</Notice>{/if}
+	<p>
+		{t('keeping.ask.body', {
+			reason: projects.trouble ?? t('api.project.notWritten'),
+			name: projects.shown
+		})}
 	</p>
-	<!-- The window's footer: the way out first, the answer that throws the recovered
-	     work away in the middle with 24 px on either side, the primary last. -->
 	{#snippet footer()}
-		<button class="btn" onclick={() => (recovery = null)}>{t('recovery.later')}</button>
+		<button class="btn" onclick={() => (projects.blocked = null)}>{t('common.cancel')}</button>
 		<button
-			class="btn gone"
-			onclick={async () => {
-				await fetch('/api/design/autosave', { method: 'DELETE', headers: authHeaders() });
-				recovery = null;
-			}}
-		>{t('recovery.discard')}</button>
+			class="btn danger"
+			onclick={() => goOn('anyway')}
+		>{t('keeping.ask.discard')}</button>
 		<button
 			class="btn primary"
 			onclick={async () => {
-				recovery = null;
-				await post('/api/design/autosave/restore', {});
-				await design.load();
+				if (projects.busy) return;
+				stillNotSaved = false;
+				if (await projects.save()) await goOn('again');
+				else stillNotSaved = true;
 			}}
-		>{t('recovery.restore')}</button>
-	{/snippet}
-</Dialog>
-
-<!-- The Projects window: Open… lists what is on the server, Save as… puts the work
-     there under a name. One component, `mode` says which. `onDismissed` is the
-     window closing *without* a save (Escape, the cross, the backdrop) — see
-     `clearContinuation` above for why that has to clear `pending`/`afterSave` too.
-
-     `onOpen` does not close the window itself: `runIt`'s `kind: 'server'` branch does,
-     and only once `projects.open` has actually landed. A project can be gone by the
-     time its row is clicked — deleted from elsewhere, or a running series refusing the
-     replace — and closing here first meant that refusal rendered into a window that had
-     already vanished, so nobody saw it (`projects.error` is read by this window alone). -->
-<Projects
-	{projects}
-	bind:open={projectsOpen}
-	mode={projectsMode}
-	onOpen={(name) => {
-		maybeAskFirst({ kind: 'server', name });
-	}}
-	onSaved={async () => {
-		// Same reload `saveProject` does after its own landed save: `design.dirty`
-		// only changes on a fresh snapshot, and this window's Save as… is the other
-		// way a save lands.
-		await design.load();
-		await afterSave?.();
-		clearContinuation();
-	}}
-	onDismissed={clearContinuation}
-/>
-
-<!-- New, Open… and Upload… all replace the whole of the work: this is the question
-     in front of them when it is not saved. Save chains into Save as… by itself when
-     the project is untitled (`saveProject`), and only runs `pending` once that save
-     has actually landed. -->
-<UnsavedChanges
-	bind:open={unsavedOpen}
-	name={projects.current?.name ?? null}
-	onSave={() => {
-		afterSave = async () => {
-			if (pending) await runIt(pending);
-			pending = null;
-		};
-		saveProject();
-	}}
-	onDiscard={() => {
-		const action = pending;
-		clearContinuation();
-		if (action) runIt(action);
-	}}
-/>
-
-<!-- What lies on top of what: the count, why it matters, and one button that does
-     it. A confirm and not a straight action, because the drawing looks identical
-     afterwards — the only proof is the sentence in the notice. -->
-<Dialog title={t('duplicates.title')} open={duplicates !== null} size="s">
-	{#if duplicates}
-		<p class="ask">
-			{duplicates.stacks === 0
-				? t('duplicates.none')
-				: duplicates.stacks > 1
-					? t('duplicates.foundSpread', { n: duplicates.extra, stacks: duplicates.stacks })
-					: t('duplicates.found', { n: duplicates.extra })}
-		</p>
-		{#if duplicates.stacks}
-			<p class="ask nuance">{t('duplicates.why')}</p>
-		{/if}
-		{#if duplicates.skipped}
-			<p class="ask nuance">{t('duplicates.skipped', { n: duplicates.skipped })}</p>
-		{/if}
-	{/if}
-	{#snippet footer()}
-		{#if duplicates?.stacks}
-			<button class="btn" onclick={() => (duplicates = null)}>{t('common.cancel')}</button>
-			<button class="btn primary" onclick={removeDuplicates}
-				>{t('duplicates.remove', { n: duplicates.extra })}</button
-			>
-		{:else}
-			<button class="btn primary" onclick={() => (duplicates = null)}>{t('common.close')}</button>
-		{/if}
+		>{t('keeping.retry')}</button>
 	{/snippet}
 </Dialog>
 
@@ -2063,12 +2142,8 @@ import { SeriesStore } from '$lib/series.svelte';
 	</div>
 {/if}
 
-<Dialog title={t('notifications.title')} bind:open={notificationsOpen} size="s">
-	<NotificationCard {notifications} />
-</Dialog>
-
 {#if menu}
-	<Menu menu={menu.list} x={menu.x} y={menu.y} onClose={() => (menu = null)} />
+	<Menu menu={menu.list} label={menu.label} x={menu.x} y={menu.y} onClose={() => (menu = null)} />
 {/if}
 
 <!-- The cut path: a workspace, so a window of its own (the placement rule). The bed
@@ -2080,53 +2155,6 @@ import { SeriesStore } from '$lib/series.svelte';
 	bed={device?.bed ?? null}
 	sheet={sheets.active}
 	colorFor={(id) => design.colorFor(id)}
-/>
-
-<CornersDialog
-	bind:open={cornersOpen}
-	count={design.selectedIds.length}
-	busy={edits.busy}
-	notice={cornerNotice}
-	onToepassen={async (stijl, size) => {
-		await corners(stijl, size);
-		if (!cornerNotice) cornersOpen = false;
-	}}
-/>
-
-<StencilDialog
-	bind:open={stencilOpen}
-	count={design.selectedIds.length}
-	busy={edits.busy}
-	report={stencilReport}
-	error={stencilError}
-	onLook={async (bridgeMm, perIsland) => {
-		const round = ++stencilPreviewRound;
-		const answer = await edits.stencil(design.selectedIds, bridgeMm, perIsland, true, (message) => {
-			if (round === stencilPreviewRound && stencilOpen) stencilError = message;
-		});
-		if (round !== stencilPreviewRound || !stencilOpen) return;
-		stencilReport = answer;
-		if (answer) stencilError = null;
-	}}
-	onApply={async (bridgeMm, perIsland) => {
-		const answer = await edits.stencil(design.selectedIds, bridgeMm, perIsland);
-		if (!answer) {
-			stencilError = edits.error;
-			return;
-		}
-		stencilOpen = false;
-		await design.load();
-	}}
-/>
-
-<Offset
-	bind:open={offsetOpen}
-	count={design.selectedIds.length}
-	busy={edits.busy}
-	onToepassen={async (distance) => {
-		offsetOpen = false;
-		if ((await edits.offset(design.selectedIds, distance)).ok) await design.load();
-	}}
 />
 
 <CameraCalibration bind:open={calibrateOpen} {camera} />
@@ -2142,10 +2170,8 @@ import { SeriesStore } from '$lib/series.svelte';
 	{library}
 	{canEdit}
 	onEditMaterial={() => {
-		// One modal at a time: the material dialog is a decision you make once, and two
-		// stacked windows leave the reader guessing which Escape closes what.
 		seriesOpen = false;
-		materialOpen = true;
+		openPage('material');
 	}}
 	onChanged={() => design.load()}
 	onDeleteShape={async (id) => {
@@ -2169,7 +2195,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		});
 		if (!response.ok) {
 			const detail = await response.json().catch(() => null);
-			return { error: detail?.detail ?? t('notice.failed') };
+			return { error: apiError(response, detail?.detail) };
 		}
 		const result = await response.json().catch(() => null);
 		await Promise.all([design.load(), sheets.load()]);
@@ -2184,31 +2210,15 @@ import { SeriesStore } from '$lib/series.svelte';
 	}}
 />
 
-<!-- The sheet's material: a small dialog, two choices. It cannot be in the top bar —
-     that scrolls horizontally and clips every dropdown — and on a tablet a dialog can
-     be operated with a finger as well. -->
-<Dialog title={t('sheetMaterial.title')} bind:open={materialOpen} size="s">
-	{#if sheets.active}
-		<SheetMaterial
-			{sheets}
-			{library}
-			sheet={sheets.active}
-			onDone={() => (materialOpen = false)}
-		/>
-	{/if}
-</Dialog>
-
-<!-- Wider than the 640px that used to be here. Since the library has two panels —
-     materials on the left, settings on the right — 640 is just too narrow: the setting
-     itself kept 380px and then thickness, values, source and the button squeeze onto one
-     line. -->
-<Dialog title={t('library.title')} bind:open={libraryOpen} size="xl">
+{#if libraryOpen}
 	<MaterialLibrary
+		bind:open={libraryOpen}
 		{library}
 		operations={design.operations}
 		sheetMaterialId={sheets.active?.material_id ?? null}
 		sheetMaterialName={sheetMaterial}
 		targetLayer={libraryLayer}
+		sheetThicknessMm={sheets.active?.thickness_mm ?? null}
 		{canEdit}
 		onApplied={() => design.load()}
 		token={token()}
@@ -2216,35 +2226,45 @@ import { SeriesStore } from '$lib/series.svelte';
 			// From the material to the grid: that is where the question arises.
 			libraryOpen = false;
 			gridMaterial = id;
-			gridOpen = true;
+			windowForms.gridFrom = {};
+			makeGrid();
 		}}
 		onReadBoard={() => {
 			// The same window, but the reader is coming back with a plank in their hand
 			// rather than going out to burn one — so it opens at the half that reads a
-			// board back, and the drawing form above it is not what they are looking at.
+			// board back.
 			libraryOpen = false;
-			gridOpen = true;
-			readBoard = Date.now();
+			readGrid();
 		}}
 	/>
-</Dialog>
+{/if}
 
-<Dialog title={t('testgrid.title')} bind:open={gridOpen} size="l">
-	<TestGrid
-		{device}
-		{library}
-		{canEdit}
-		materialId={gridMaterial ?? sheets.active?.material_id ?? null}
-		thicknessMm={sheets.active?.thickness_mm ?? null}
-		onGenerated={(id) => {
-			// A freshly burned grid: step 3 should be on it straight away instead of
-			// hanging on "choose a grid…".
-			freshGrid = id;
-			design.load();
-		}}
-	/>
-	<TestGridResult {library} {canEdit} focusGrid={freshGrid} scrollTo={readBoard} />
-</Dialog>
+<!-- What the Ruida keeps in its own memory. Read when it opens and on "Read again",
+     never on a timer: every read talks to the machine. -->
+<ControllerFiles bind:open={controllerOpen} token={token()} />
+
+<TestGridWindow
+	bind:open={gridOpen}
+	bind:view={gridView}
+	{library}
+	{canEdit}
+	materialId={gridMaterial ?? sheets.active?.material_id ?? null}
+	thicknessMm={sheets.active?.thickness_mm ?? null}
+	focusGrid={freshGrid}
+	others={gridOpen ? inMm(design.elements) : []}
+	room={sheets.active && {
+		width: Math.min(sheets.active.width_mm, device?.bed?.width_mm || Infinity),
+		height: Math.min(sheets.active.height_mm, device?.bed?.height_mm || Infinity)
+	}}
+	boxOf={gridBox}
+	onGenerated={(id) => {
+		// A freshly burned grid: step 3 should be on it straight away instead of
+		// hanging on "choose a grid…".
+		freshGrid = id;
+		design.load();
+	}}
+	onCheck={checkGrid}
+/>
 
 <style>
 	/* The two bars above the canvas as one block, so that it can measure itself. */
@@ -2451,21 +2471,39 @@ import { SeriesStore } from '$lib/series.svelte';
 	.bell.quiet {
 		color: var(--text-2);
 	}
-	:global(.ask) { margin: 0 0 var(--space-4); }
-	/* The nuance sits below the main sentence and must not drown it out. */
-	:global(.ask.nuance) {
-		font-size: var(--text-sm);
-		color: var(--text-2);
+	/* Over the bed and not above it: a line in the flow would push the bed down. */
+	.tidied {
+		position: absolute;
+		left: 50%;
+		translate: -50% 0;
+		z-index: 60;
+		width: max-content;
+		max-width: min(480px, calc(100% - 2 * var(--space-4)));
+		border-radius: var(--radius-field);
+		background: var(--surface-1);
+		box-shadow: var(--lift-2);
 	}
-	/* The ask row and its buttons are both in tokens.css now: the row said here what
-	   `.ask-actions` says there, and the three rules under it restarted the shared
-	   button (padding, border, radius, hover, the primary's fill) that P20 had already
-	   moved. The 24 px around "Discard" is the row's own rule now, and at every width
-	   rather than on a touch screen alone. */
+	.tidied :global(.notice-body) {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-1) var(--space-4);
+	}
 	.panel-scroll {
 		flex: 1;
 		overflow-y: auto;
 		padding: var(--space-4);
+	}
+	.page-place {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	/* The Layers tab lays out its own height: its rows run from edge to edge and its edit
+	   area stands at the bottom. It scrolls as a whole only in a window too low for both. */
+	.panel-scroll.flush {
+		padding: 0;
 	}
 
 	/* In a narrow window the panel folds below the canvas, the rail disappears. */

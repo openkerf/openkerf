@@ -8,9 +8,17 @@
  * point at an element.
  */
 
-import { apiError, t } from './i18n/core.ts';
+import { apiError, noAnswer, t } from './i18n/core.ts';
+import type { Preview } from './panel-page.svelte.ts';
 
-export type EditResult = { ok: boolean; idsInvalidated: boolean };
+export type EditResult = {
+	ok: boolean;
+	idsInvalidated: boolean;
+	/** What the server made: a new layer, or the layer a change of kind put in its place. */
+	id?: string;
+	/** The shapes it made. */
+	ids?: string[];
+};
 
 export class EditController {
 	busy = $state(false);
@@ -43,13 +51,38 @@ export class EditController {
 				return { ok: false, idsInvalidated: false };
 			}
 			const data = await response.json();
-			return { ok: true, idsInvalidated: Boolean(data?.ids_invalidated) };
+			return {
+				ok: true,
+				idsInvalidated: Boolean(data?.ids_invalidated),
+				id: typeof data?.id === 'string' ? data.id : undefined,
+				ids: Array.isArray(data?.ids) ? data.ids : undefined
+			};
 		} catch (e) {
-			this.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			this.error = noAnswer(e);
 			return { ok: false, idsInvalidated: false };
 		} finally {
 			this.busy = false;
 		}
+	}
+
+	/**
+	 * Send an edit this store has no verb for, and say its refusal where the others are said.
+	 * Null when it was refused or never arrived.
+	 */
+	async send(path: string, body?: unknown, method = 'POST'): Promise<Response | null> {
+		this.error = null;
+		try {
+			const response = await fetch(path, {
+				method,
+				headers: this.#headers(),
+				body: body === undefined ? undefined : JSON.stringify(body)
+			});
+			if (response.ok) return response;
+			this.error = await describe(response);
+		} catch (e) {
+			this.error = noAnswer(e);
+		}
+		return null;
 	}
 
 	move(ids: string[] | string, dxMm: number, dyMm: number) {
@@ -206,7 +239,7 @@ export class EditController {
 			}
 			return { ok: true, idsInvalidated: false };
 		} catch (e) {
-			this.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			this.error = noAnswer(e);
 			return { ok: false, idsInvalidated: false };
 		} finally {
 			this.busy = false;
@@ -243,7 +276,7 @@ export class EditController {
 			}
 			return await response.json();
 		} catch (e) {
-			this.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			this.error = noAnswer(e);
 			return null;
 		} finally {
 			this.busy = false;
@@ -310,7 +343,7 @@ export class EditController {
 			}
 			return await response.json();
 		} catch (e) {
-			this.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			this.error = noAnswer(e);
 			return null;
 		} finally {
 			this.busy = false;
@@ -326,7 +359,7 @@ export class EditController {
 	}
 
 	/**
-	 * CornersDialog afronden of afschuinen.
+	 * Round or chamfer corners.
 	 *
 	 * Returns the answer itself instead of only `ok`, because there are two things in
 	 * it the user has to see: how many corners were skipped (sides too short, or an arc
@@ -353,18 +386,26 @@ export class EditController {
 		return this.#postJson('/api/design/split', { ids });
 	}
 
-	/** Putting the selection in one layer, and out of all the others. */
+	/**
+	 * Putting the selection in one layer, and out of all the others: the first layer of a
+	 * kind, or the one with this id. `refused` counts the shapes that layer cannot hold;
+	 * those are still where they were.
+	 */
 	async singleLayer(
 		ids: string[],
-		kind: 'cut' | 'engrave' | 'raster'
+		into: { kind: 'cut' | 'engrave' | 'raster' } | { layer: string }
 	): Promise<{
 		operation_id: string;
 		type: string;
 		assigned: number;
 		removed: number;
 		created: boolean;
+		refused?: number;
 	} | null> {
-		return this.#postJson('/api/design/single-layer', { ids, type: kind });
+		return this.#postJson('/api/design/single-layer', {
+			ids,
+			...('layer' in into ? { operation_id: into.layer } : { type: into.kind })
+		});
 	}
 
 	/**
@@ -411,7 +452,7 @@ export class EditController {
 			}
 			return await response.json();
 		} catch (e) {
-			this.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			this.error = noAnswer(e);
 			return null;
 		} finally {
 			this.busy = false;
@@ -437,63 +478,49 @@ export class EditController {
 			}
 			return await response.json();
 		} catch (e) {
-			this.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			this.error = noAnswer(e);
 			return null;
 		} finally {
 			this.busy = false;
 		}
 	}
 
-	/**
-	 * The stencil, and its own preview.
-	 *
-	 * One route with a `preview` flag rather than two: the measurement and the doing are
-	 * the same arithmetic on the same shapes, and a preview that is a second code path is a
-	 * preview that can disagree with what happens.
-	 */
-	async stencil(
-		ids: string[],
-		bridgeMm: number,
-		perIsland: number,
-		preview = false,
-		onError: (message: string | null) => void = (message) => { this.error = message; }
-	): Promise<{
-		islands: number;
-		bridges: number;
-		shortest_mm: number | null;
-		skipped: number;
-		/** Islands with nowhere to put a bridge of this width. They fall out. */
-		unbridged: number;
-		open_contours: number;
-	} | null> {
-		if (!preview) this.busy = true;
-		onError(null);
-		try {
-			const response = await fetch('/api/design/stencil', {
-				method: 'POST',
-				headers: this.#headers(),
-				body: JSON.stringify({
-					ids,
-					bridge_mm: bridgeMm,
-					per_island: perIsland,
-					preview
-				})
-			});
-			if (!response.ok) {
-				onError(await describe(response));
-				return null;
-			}
-			return await response.json();
-		} catch (e) {
-			onError(t('error.network', { message: e instanceof Error ? e.message : String(e) }));
-			return null;
-		} finally {
-			if (!preview) this.busy = false;
-		}
+	stencil(ids: string[], bridgeMm: number, perIsland: number): Promise<object | null> {
+		return this.#postJson('/api/design/stencil', {
+			ids,
+			bridge_mm: bridgeMm,
+			per_island: perIsland
+		});
 	}
 
-	effect(ids: string[], effect: string) {
-		return this.#post('/api/design/effect', { ids, effect });
+	/**
+	 * What an edit would make, without making it: the same route with `preview`, so the
+	 * picture and the edit are one calculation.
+	 *
+	 * It throws its refusal and leaves `error` and `busy` alone. The answer belongs to the
+	 * page that asked, and looking may not switch a button off.
+	 */
+	async look(path: string, body: Record<string, unknown>, signal: AbortSignal): Promise<Preview> {
+		let response: Response;
+		try {
+			response = await fetch(path, {
+				method: 'POST',
+				headers: this.#headers(),
+				body: JSON.stringify({ ...body, preview: true }),
+				signal
+			});
+		} catch (e) {
+			throw new Error(noAnswer(e));
+		}
+		if (!response.ok) throw new Error(await describe(response));
+		return response.json();
+	}
+
+	/** The layer it landed in comes back with its numbers, because nobody typed them. */
+	effect(ids: string[], effect: 'hatch' | 'wobble') {
+		return this.#postJson<{
+			layer: { id: string; label: string; speed_mm_s: number; power_percent: number };
+		}>('/api/design/effect', { ids, effect });
 	}
 
 	mirror(ids: string[], axis: 'horizontal' | 'vertical') {

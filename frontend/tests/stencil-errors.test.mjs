@@ -1,53 +1,92 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EditController } from '../src/lib/edits.svelte.ts';
+
+const old = globalThis.$state;
+globalThis.$state = Object.assign((value) => value, { raw: (value) => value });
+const { EditController } = await import('../src/lib/edits.svelte.ts');
+const { PanelPages, REST_MS } = await import('../src/lib/panel-page.svelte.ts');
+const rest = (ms = REST_MS + 30) => new Promise((done) => setTimeout(done, ms));
+
+test.after(() => {
+  globalThis.$state = old;
+});
+
+/** A server that answers when the test says so. */
+function server() {
+  const before = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = (path, init) =>
+    new Promise((resolve) =>
+      asked.push({
+        path,
+        body: JSON.parse(init.body),
+        refuse: (detail) => resolve(new Response(JSON.stringify({ detail }), { status: 409 })),
+        answer: (body) => resolve(new Response(JSON.stringify(body), { status: 200 }))
+      })
+    );
+  return { asked, stop: () => (globalThis.fetch = before) };
+}
 
 test('stencil preview reports locally while ordinary execution keeps global failures', async () => {
-  const oldFetch = globalThis.fetch;
-  const oldState = globalThis.$state;
-  globalThis.$state = (value) => value;
-  globalThis.fetch = async () => new Response(JSON.stringify({detail: 'No islands.'}), {status: 409});
+  const { asked, stop } = server();
   try {
     const edits = new EditController(() => '');
+    const pages = new PanelPages();
     edits.error = 'An unrelated error';
-    let local;
-    assert.equal(await edits.stencil(['shape'], 3, 2, true, (message) => { local = message; }), null);
-    assert.equal(local, 'No islands.');
+    pages.show('stencil');
+    pages.ask((signal) =>
+      edits.look('/api/design/stencil', { ids: ['shape'], bridge_mm: 3, per_island: 2 }, signal)
+    );
+    await rest();
+    assert.equal(asked[0].path, '/api/design/stencil');
+    assert.deepEqual(asked[0].body, { ids: ['shape'], bridge_mm: 3, per_island: 2, preview: true });
+    asked[0].refuse('No islands.');
+    await rest(10);
+    assert.equal(pages.refusal, 'No islands.');
+    assert.equal(pages.preview, null);
     assert.equal(edits.error, 'An unrelated error');
-    await edits.stencil(['shape'], 3, 2);
+    const made = edits.stencil(['shape'], 3, 2);
+    await rest(5);
+    assert.ok(!asked[1].body.preview, 'applying only looks');
+    asked[1].refuse('No islands.');
+    await made;
     assert.equal(edits.error, 'No islands.');
   } finally {
-    globalThis.fetch = oldFetch;
-    globalThis.$state = oldState;
+    stop();
   }
 });
 
-import { readFileSync } from 'node:fs';
-
 test('only the latest stencil preview may change the local result', async () => {
-  const page = readFileSync(new URL('../src/routes/+page.svelte', import.meta.url), 'utf8');
-  const handler = page.match(/onLook=\{(async \(bridgeMm, perIsland\) => \{[\s\S]*?)\}\n\tonApply=/)?.[1];
-  assert.ok(handler, 'the actual preview handler is available to exercise');
-  const requests = [];
-  const edits = { stencil: (...args) => new Promise((resolve) => {
-    args[4](null);
-    requests.push({ resolve, report: args[4] });
-  }) };
-  const fixture = new Function('edits', `
-    const design = {selectedIds: ['shape']};
-    let stencilPreviewRound = 0, stencilOpen = true, stencilReport = null, stencilError = null;
-    return { look: ${handler}, state: () => ({stencilReport, stencilError}), close: () => {stencilOpen = false;} };
-  `)(edits);
-  const first = fixture.look(3, 2), second = fixture.look(4, 2);
-  requests[0].report('Old refusal'); requests[0].resolve(null);
-  await first;
-  requests[1].resolve({bridges: 2}); await second;
-  assert.deepEqual(fixture.state(), {stencilReport: {bridges: 2}, stencilError: null});
-  const third = fixture.look(5, 2), fourth = fixture.look(6, 2);
-  requests[3].report('Current refusal'); requests[3].resolve(null); await fourth;
-  requests[2].resolve({bridges: 99}); await third;
-  assert.deepEqual(fixture.state(), {stencilReport: null, stencilError: 'Current refusal'});
-  const last = fixture.look(7, 2); fixture.close();
-  requests[4].report('Closed'); requests[4].resolve({bridges: 99}); await last;
-  assert.deepEqual(fixture.state(), {stencilReport: null, stencilError: null});
+  const { asked, stop } = server();
+  try {
+    const edits = new EditController(() => '');
+    const pages = new PanelPages();
+    const look = async (bridge_mm) => {
+      pages.ask((signal) => edits.look('/api/design/stencil', { ids: ['shape'], bridge_mm }, signal));
+      await rest();
+    };
+    const state = () => ({ bridges: pages.preview?.bridges ?? null, refusal: pages.refusal });
+    pages.show('stencil');
+    await look(3);
+    await look(4);
+    asked[0].refuse('Old refusal');
+    await rest(10);
+    asked[1].answer({ bridges: 2, shapes: [] });
+    await rest(10);
+    assert.deepEqual(state(), { bridges: 2, refusal: null });
+    await look(5);
+    await look(6);
+    asked[3].refuse('Current refusal');
+    await rest(10);
+    asked[2].answer({ bridges: 99, shapes: [] });
+    await rest(10);
+    assert.deepEqual(state(), { bridges: null, refusal: 'Current refusal' });
+    await look(7);
+    pages.close();
+    asked[4].answer({ bridges: 99, shapes: [] });
+    await rest(10);
+    assert.deepEqual(state(), { bridges: null, refusal: null });
+  } finally {
+    stop();
+  }
 });

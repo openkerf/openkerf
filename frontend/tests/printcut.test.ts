@@ -57,7 +57,6 @@ before(async () => {
 	if (!machines.some((m) => m.configured)) {
 		await post('/api/machines', { info: 'ruida-beta', label: 'Print and cut bench' });
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await fetch(`${BASE}/api/design/clear`, { method: 'POST' });
 	await post('/api/printcut/clear');
 	// Two registration marks far apart, plus some work between them.
@@ -108,7 +107,7 @@ test('without two shapes picked, the button says why it cannot', async (t) => {
 	if (!reachable) return noServer(t, BASE);
 	await open();
 
-	const button = page.getByRole('button', { name: 'Use the two selected shapes' });
+	const button = page.getByRole('button', { name: 'Use the selected shapes' });
 	assert.equal(await button.isEnabled(), false, 'the button was live with nothing picked');
 	assert.match(
 		(await button.getAttribute('title')) ?? '',
@@ -121,9 +120,9 @@ test('two marks picked, and it asks for the second point after the first', async
 	if (!reachable) return noServer(t, BASE);
 	await open(marks);
 
-	await page.getByRole('button', { name: 'Use the two selected shapes' }).click();
+	await page.getByRole('button', { name: 'Use the selected shapes' }).click();
 	await page.waitForTimeout(1000);
-	assert.match(await block(), /Drive the head over a mark/, 'it did not ask for a point');
+	assert.match(await block(), /Move the head over a mark/, 'it did not ask for a point');
 
 	// The head cannot be driven from a test, so the point is given as coordinates —
 	// the same route the buttons use, with the position filled in.
@@ -131,7 +130,7 @@ test('two marks picked, and it asks for the second point after the first', async
 	await open(marks);
 	assert.match(
 		await block(),
-		/One of the two marks has been measured/,
+		/One mark is measured\. Move the head over the other one/,
 		'after one point it did not ask for the other'
 	);
 });
@@ -144,27 +143,31 @@ test('with both points it reads back an offset you can check', async (t) => {
 	const shown = await block();
 	// The offset of the first mark: 32 − 30 and 31 − 30.
 	assert.match(shown, /2,.?0?,?\s*1/, `the offset was not shown: ${shown}`);
-	assert.match(shown, /sheet lies 0.05° out/, `the angle was not shown: ${shown}`);
+	assert.match(shown, /sheet is turned 0.05°/, `the angle was not shown: ${shown}`);
 	// And it says that the zero point stays out of it, because both would shift twice —
 	// behind the block's "Why?", so read from the text the fold holds, not what is open.
 	const why = await page.evaluate(() => document.querySelector('details.printcut')?.textContent ?? '');
-	assert.match(why, /zero point stays out of it/i);
+	assert.match(why, /zero point is not used while this is on/i);
 });
 
 test('forgetting the alignment gives the ordinary job back', async (t) => {
 	if (!reachable) return noServer(t, BASE);
 	await open(marks);
 
-	await page.getByRole('button', { name: 'Forget the alignment' }).click();
+	await page.getByRole('button', { name: 'Remove alignment' }).click();
 	await page.waitForTimeout(1000);
 
-	// "Off" as a value, the way the zero point above it says the same state; the
-	// sentence that used to stand here in full is behind it as a title. See
-	// `job-quiet.test.ts` for why the panel stopped explaining what is switched off.
+	// "Off" as a value, the way the zero point above it says the same state, and under it
+	// what it does and what to do first: a word alone left the reader with a grey button.
 	assert.match(await block(), /^Print and cut Off\b/);
-	assert.equal(
-		await page.locator('p.help.off[title]').last().getAttribute('title'),
-		'Off. The work burns where you drew it. Pick the two marks that are on your material as well — printed crosses, drilled holes, an engraved corner — and point them out here.'
+	// The fold shuts itself once there is no alignment: open it, as a hand would.
+	const fold = page.locator('details.printcut');
+	if (!(await fold.evaluate((d) => (d as HTMLDetailsElement).open)))
+		await fold.locator(':scope > summary').click();
+	await page.waitForTimeout(300);
+	assert.match(
+		await block(),
+		/Cuts along an existing print\. Select two marks that are also on your material\./
 	);
 	assert.equal((await (await fetch(`${BASE}/api/printcut`)).json()).aligned, false);
 });

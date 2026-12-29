@@ -190,7 +190,7 @@ def test_a_single_stroke_typeface_is_refused_in_its_own_words(client, kernel):
     answer = client.post("/api/design/stencil", json={"ids": [node.id]})
     assert answer.status_code == 409, answer.text
     assert answer.headers["X-OpenKerf-Error"] == "stencil.singleStroke"
-    assert "outline typeface" in answer.json()["detail"]
+    assert "outline font" in answer.json()["detail"]
 
 
 def test_a_shape_with_no_holes_says_so_differently(client, kernel):

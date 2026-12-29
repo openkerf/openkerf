@@ -80,7 +80,6 @@ const post = (path: string, body?: unknown) =>
  * cases the app used to say with the same sentence are both on the bed.
  */
 async function aBed() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	for (const layer of [
 		{ type: 'cut', label: 'Outline', speed: 12, power_percent: 65 },
@@ -121,7 +120,6 @@ async function aBed() {
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ output: false })
 	});
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	scene = {
 		offLabel: layers[2].label,
 		loose: elements[0].id,
@@ -156,14 +154,17 @@ async function header(id: string, width: number) {
 		await page.waitForTimeout(1000);
 		return await page.evaluate(() => {
 			const card = document.querySelector('.selected')!;
-			const head = card.querySelector('.head')!;
-			const chips = head.querySelector('.in-layers');
-			const chip = head.querySelector('.layer-ref, .no-layer');
+			// On a line of their own under the name, so that they are readable in full.
+			const chips = card.querySelector('.in-layers');
+			const chip = card.querySelector('.layer-ref, .no-layer');
 			return {
-				// The card, not the header: the word sits under the name, where the
-				// Layers row keeps it too — in the header there was no room for it.
+				// The word sits under the layer, where the Layers row keeps it too.
 				text: (card.textContent ?? '').replace(/\s+/g, ' ').trim(),
-				headText: (head.textContent ?? '').replace(/\s+/g, ' ').trim(),
+				chipsText: (chips?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+				/** Clipped anywhere in the chips, or a name that ends in dots. */
+				cut: [chips, ...(chips?.querySelectorAll('*') ?? [])].some(
+					(node) => node && node.clientWidth > 0 && node.scrollWidth > node.clientWidth
+				),
 				chipsWidth: Math.round(chips?.getBoundingClientRect().width ?? -1),
 				chipWidth: Math.round(chip?.getBoundingClientRect().width ?? -1)
 			};
@@ -179,7 +180,7 @@ for (const width of [1440, 1024]) {
 		const head = await header(scene.rectInOff, width);
 		assert.match(
 			head.text,
-			/does not burn/,
+			/switched off/,
 			`the selection card said "${head.text}" and not the Layers row's own word`
 		);
 		assert.ok(head.chipWidth > 0, `the layer chip is ${head.chipWidth} px wide`);
@@ -193,13 +194,14 @@ for (const width of [1440, 1024]) {
 			`the chips beside a long name are ${head.chipsWidth} px wide`
 		);
 		assert.ok(head.chipWidth > 0, `the layer chip is ${head.chipWidth} px wide`);
-		assert.match(head.text, /does not burn/, `the card said "${head.text}"`);
+		assert.match(head.text, /switched off/, `the card said "${head.text}"`);
 		// And the chip itself is whole, not clipped to make room for the word.
 		assert.match(
-			head.headText,
+			head.chipsText,
 			/Fine lines/,
-			`the header lost the layer name: "${head.headText}"`
+			`the card lost the layer name: "${head.chipsText}"`
 		);
+		assert.equal(head.cut, false, `the layer name is cut off: "${head.chipsText}"`);
 	});
 }
 
@@ -224,7 +226,7 @@ test('the pre-flight names the switched-off layer, in the same word', async (t) 
 		}));
 		const row = seen.rows.find((r) => r.includes(scene.offLabel));
 		assert.ok(row, `the table has no row for "${scene.offLabel}": ${JSON.stringify(seen.rows)}`);
-		assert.match(row!, /does not burn/, `the row read "${row}"`);
+		assert.match(row!, /switched off/, `the row read "${row}"`);
 		const off = seen.notices.find((n) => n.includes(scene.offLabel));
 		assert.ok(
 			off,

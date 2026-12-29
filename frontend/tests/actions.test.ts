@@ -64,6 +64,7 @@ function context(over: Partial<Context> = {}): Context {
 		snap: true,
 		layerNumbers: true,
 		empty: false,
+		project: true,
 		splittable: { shapes: 0, pieces: 0 },
 		under: [],
 		columns: [],
@@ -321,7 +322,7 @@ test('an existing layer can be ticked, and "only in" sits below it', () => {
 	assert.deepEqual(names.slice(0, 2), ['Layer 1 · Cut', 'Layer 2 · Engrave']);
 	assert.equal(layer.items[0].on, true);
 	assert.equal(layer.items[1].on, false);
-	assert.ok(names.some((n: string) => /Only in the cut layer/.test(n)));
+	assert.ok(names.some((n: string) => /Cut layer only/.test(n)));
 });
 
 test('a layer menu refuses what a test-grid layer does not allow', () => {
@@ -374,7 +375,7 @@ test('a shape that carries no bridges says so instead of going quietly grey', ()
 		objectMenu(context({ bridges: { carries: false, has: false } }), HANDLERS)
 	).find((r) => r.id === 'bridges');
 
-	assert.equal(row.off, 'A line, text or an image carries no bridges');
+	assert.equal(row.off, 'A line, text or image cannot have bridges');
 });
 
 // ─── A series: putting a column into a text, and the jig frame ───────────────
@@ -395,7 +396,7 @@ test('more than one column becomes a submenu, and every row in it carries its ow
 	const ctx = context({ isText: true, columns: ['name', 'city'], count: 0 });
 	const parent = rows(objectMenu(ctx, HANDLERS)).find((r) => r.id === 'insert-column');
 
-	assert.equal(parent.label, 'Insert a column');
+	assert.equal(parent.label, 'Insert column');
 	assert.deepEqual(
 		parent.items.map((row: { id: string; label: string }) => [row.id, row.label]),
 		[
@@ -415,8 +416,8 @@ test('with no list attached the row still stands there and says why', () => {
 		(r) => r.id === 'insert-column'
 	);
 
-	assert.equal(row.label, 'Insert a column');
-	assert.equal(row.off, 'No list is attached in the Series window');
+	assert.equal(row.label, 'Insert column');
+	assert.equal(row.off, 'Add a list in the Series window first');
 });
 
 test('a column only goes into a text, and never into a rectangle', () => {
@@ -445,13 +446,13 @@ test('picking a column asks for that column and no other', () => {
 
 test('"burn only once" is one row that says which way it is going', () => {
 	const find = (ctx: Context) => rows(objectMenu(ctx, HANDLERS)).find((r) => r.id === 'burn-once');
-	assert.equal(find(context()).label, 'Burn only once');
-	assert.equal(find(context({ once: true })).label, 'Burn on every plate');
+	assert.equal(find(context()).label, 'First sheet only');
+	assert.equal(find(context({ once: true })).label, 'Burn on every sheet');
 
 	// A lock stops an accident with the geometry, and this changes none — the API leaves
 	// it unguarded for that reason, so the row may not refuse where the API does not.
 	assert.equal(find(context({ count: 1, lockedCount: 1 })).off, undefined);
-	assert.equal(find(context({ count: 0 })).off, 'Pick a shape first');
+	assert.equal(find(context({ count: 0 })).off, 'Select a shape first');
 });
 
 test('the flag flips to the other side of what the selection already is', () => {
@@ -465,14 +466,14 @@ test('the flag flips to the other side of what the selection already is', () => 
 test('the bed itself has a door to the series, and no key on it', () => {
 	const row = rows(canvasMenu(context(), HANDLERS, null)).find((r) => r.id === 'series');
 
-	assert.equal(row.label, 'Set up a series');
+	assert.equal(row.label, 'Set up series');
 	assert.equal(row.key, undefined);
 	assert.equal(row.off, undefined);
 	// The tool rail greys its own button on the same condition. Two doors to one room
 	// that disagree about whether it is open is worse than either.
 	assert.equal(
 		rows(canvasMenu(context({ may: false }), HANDLERS, null)).find((r) => r.id === 'series').off,
-		'Requires a token'
+		'Enter the access code first'
 	);
 });
 
@@ -484,8 +485,8 @@ test('a node with no piece after it cannot be bent or split', () => {
 	const menu = nodeMenu(nodeCtx({ closed: false, kind: null }), HANDLERS);
 	const find = (id: string) => rows(menu).find((r) => r.id === id);
 
-	assert.match(find('node-add').off, /no piece after it/);
-	assert.match(find('node-kind').off, /no piece after it/);
+	assert.match(find('node-add').off, /nothing comes after it/);
+	assert.match(find('node-kind').off, /nothing comes after it/);
 	// Removing it is exactly what you do want with a node like that.
 	assert.equal(find('node-remove').off, undefined);
 });
@@ -521,7 +522,7 @@ test('without a node in hand every row says to pick one', () => {
 
 test('a read-only session cannot edit nodes either', () => {
 	const menu = nodeMenu(nodeCtx({ may: false }), HANDLERS);
-	for (const row of rows(menu)) assert.match(row.off, /token/);
+	for (const row of rows(menu)) assert.match(row.off, /access code/);
 });
 
 test('the bridge control in the panel refuses in the same words as the menu row', () => {
@@ -553,7 +554,7 @@ test('the bridge control in the panel refuses in the same words as the menu row'
 	// And it really does say something in the case the panel used to keep quiet about.
 	assert.equal(
 		bridgesRefusal(context({ bridges: { carries: false, has: false } })),
-		'A line, text or an image carries no bridges'
+		'A line, text or image cannot have bridges'
 	);
 	assert.equal(bridgesRefusal(context()), undefined, 'nothing in the way, nothing to say');
 });
@@ -601,7 +602,7 @@ test('a workspace that writes says so when this session may not', () => {
 	// one room that disagree about whether it is open is worse than either.
 	const off = rows(canvasMenu(context({ count: 0, may: false }), HANDLERS, null));
 	for (const id of ['library', 'test-grid', 'generators', 'clipart', 'series']) {
-		assert.equal(off.find((r) => r.id === id).off, 'Requires a token', `${id} stayed open`);
+		assert.equal(off.find((r) => r.id === id).off, 'Enter the access code first', `${id} stayed open`);
 	}
 });
 
@@ -613,18 +614,18 @@ test('with no server behind it, a write says so before you press it', () => {
 	// corner.
 	//
 	// The top bar has had the sentence for this since gap E1, about its own stop button:
-	// "No connection to OpenKerf — this button will not arrive." One text, one key, and
+	// "No connection to OpenKerf, so this button does nothing now" One text, one key, and
 	// now every write reads it.
 	//
 	// The order matters. No server outranks no token: with the engine gone, "requires a
 	// token" is true and useless — there is nothing to send the token to.
-	assert.equal(writeRefusal({ may: true, busy: false, offline: true }), 'No connection to OpenKerf — this button will not arrive.');
-	assert.equal(writeRefusal({ may: false, busy: false, offline: true }), 'No connection to OpenKerf — this button will not arrive.');
-	assert.equal(writeRefusal({ may: false, busy: false, offline: false }), 'Requires a token');
-	assert.equal(writeRefusal({ may: true, busy: true, offline: false }), 'Another operation is still running');
+	assert.equal(writeRefusal({ may: true, busy: false, offline: true }), 'No connection to OpenKerf, so this button does nothing now');
+	assert.equal(writeRefusal({ may: false, busy: false, offline: true }), 'No connection to OpenKerf, so this button does nothing now');
+	assert.equal(writeRefusal({ may: false, busy: false, offline: false }), 'Enter the access code first');
+	assert.equal(writeRefusal({ may: true, busy: true, offline: false }), 'OpenKerf is still busy with something else');
 	assert.equal(writeRefusal({ may: true, busy: false, offline: false }), undefined);
 
 	// And the menu rows carry it, because they read the same function.
 	const row = rows(objectMenu(context({ offline: true }), HANDLERS)).find((r) => r.id === 'bridges');
-	assert.equal(row.off, 'No connection to OpenKerf — this button will not arrive.');
+	assert.equal(row.off, 'No connection to OpenKerf, so this button does nothing now');
 });

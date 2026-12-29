@@ -90,7 +90,6 @@ function aPng(): Uint8Array<ArrayBuffer> {
 
 /** An imported image with every adjustment the engine offers switched on. */
 async function anAdjustedImage() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	const form = new FormData();
 	form.append('file', new Blob([aPng()], { type: 'image/png' }), 'photo.png');
@@ -105,7 +104,6 @@ async function anAdjustedImage() {
 			values: null
 		});
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 }
 
 before(async () => {

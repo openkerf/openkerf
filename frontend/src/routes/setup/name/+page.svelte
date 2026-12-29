@@ -2,10 +2,10 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
-	import { t } from '$lib/i18n/index.svelte';
+	import { again, t } from '$lib/i18n/index.svelte';
 	import { createStore } from '$lib/setup.svelte';
 	import Notice from '$components/Notice.svelte';
-	import type { CatalogMachine } from '$lib/machines.svelte';
+	import { modelName, type CatalogMachine } from '$lib/machines.svelte';
 
 	const store = createStore();
 
@@ -28,7 +28,7 @@
 				.flatMap((family) => family.machines)
 				.find((machine) => machine.key === typeKey) ?? null;
 		// Only prefill as long as the user has typed nothing themselves.
-		if (chosen && !touched) label = uniek(String(chosen.defaults.label ?? chosen.friendly_name));
+		if (chosen && !touched) label = uniek(String(chosen.defaults.label ?? modelName(chosen)));
 	});
 
 	/**
@@ -66,7 +66,7 @@
 <svelte:head><title>{t('setup.head.name')}</title></svelte:head>
 
 <section class="setup">
-	{#if store.error}<Notice tone="danger" live>{store.error}</Notice>{/if}
+	{#if store.error}<Notice tone="danger" live>{again(store.error)}</Notice>{/if}
 
 	{#if !typeKey}
 		<h1 class="title">{t('setup.noType')}</h1>
@@ -77,7 +77,7 @@
 	{:else}
 		<h1 class="title">{t('setup.nameIt')}</h1>
 		<p>
-			{chosen ? t('setup.nameIt.bodyModel', { model: chosen.friendly_name }) : t('setup.nameIt.body')}
+			{chosen ? t('setup.nameIt.bodyModel', { model: modelName(chosen) }) : t('setup.nameIt.body')}
 		</p>
 		{#if found}
 			<Notice tone="ok">{t('setup.found', { what: found })}</Notice>

@@ -648,7 +648,7 @@ def test_a_changed_design_refuses_the_burn_and_says_which_way_it_changed(client)
 
     assert response.status_code == 409
     assert response.headers["X-OpenKerf-Error"] == "series.staleGeometry"
-    assert "half old and half new" in response.json()["detail"]
+    assert "would not match the ones before" in response.json()["detail"]
 
 
 def test_advancing_moves_the_bed_to_the_next_name(client, kernel):

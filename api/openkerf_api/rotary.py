@@ -154,7 +154,8 @@ class RotaryControl:
         device = getattr(self.kernel, "device", None)
         if device is None:
             raise DesignError(
-                "There is no machine selected, so there is no rotary to set up.",
+                "There is no active machine, so no rotary can be set up. Choose a "
+                "machine first.",
                 code="rotary.noMachine",
             )
         return device
@@ -279,12 +280,13 @@ class RotaryControl:
 
         if merged["kind"] not in KINDS:
             raise DesignError(
-                "A rotary is either a chuck or a roller.", code="rotary.unknownKind"
+                "A rotary is either a chuck or a roller.",
+                code="rotary.unknownKind",
             )
         if merged["scale_source"] not in SCALE_SOURCES:
             raise DesignError(
-                "The Y scale comes from the two motors, from a number you fill in, "
-                "or nowhere at all.",
+                "The Y scale comes from the two motors, from a number you fill in, or "
+                "nowhere at all.",
                 code="rotary.unknownScaleSource",
             )
 
@@ -312,31 +314,31 @@ class RotaryControl:
         """What has to be filled in before a rotary may be switched on."""
         if merged["kind"] == "chuck" and merged["diameter_mm"] <= 0:
             raise DesignError(
-                "A chuck rotary needs the diameter of the object, measured with "
-                "calipers.",
+                "A chuck needs the diameter of the object. Measure it with calipers "
+                "and fill it in.",
                 code="rotary.needsDiameter",
             )
         if merged["kind"] == "roller" and merged["circumference_mm"] <= 0:
             raise DesignError(
-                "A roller rotary needs the circumference of the object: mark a line, "
-                "roll it round once, and measure.",
+                "Rollers need the circumference of the object. Mark a line, roll it "
+                "round once, measure, and fill it in.",
                 code="rotary.needsCircumference",
             )
         if merged["scale_source"] == "steps" and (
             merged["flat_steps_per_mm"] <= 0 or merged["rotary_steps_per_mm"] <= 0
         ):
             raise DesignError(
-                "Computing the Y scale from the motors needs both numbers: the steps per "
-                "millimetre of the flat bed and of the rotary.",
+                "The Y scale needs two numbers: the steps per mm of the flat bed and "
+                "of the rotary. Fill in both.",
                 code="rotary.needsSteps",
             )
         scale = self.scale_y(merged)
         if not (SCALE_MIN <= scale <= SCALE_MAX):
-            # Numbers measured per call keep their English sentence: a code alone cannot
-            # carry them, and a translated sentence without them says less.
             raise DesignError(
-                f"A Y scale of {scale:.4f} is not a calibration but a resize; "
-                f"between {SCALE_MIN} and {SCALE_MAX} is what a rotary needs."
+                f"A Y scale of {scale:.4f} is not possible. Check the numbers; the "
+                f"scale has to be between {SCALE_MIN:g} and {SCALE_MAX:g}.",
+                code="rotary.scaleRange",
+                values={"scale": round(scale, 4), "min": SCALE_MIN, "max": SCALE_MAX},
             )
 
     def calibrate(self, commanded_mm, measured_mm) -> dict:
@@ -354,18 +356,18 @@ class RotaryControl:
         measured = _finite(measured_mm, "measured_mm")
         if commanded <= 0 or measured <= 0:
             raise DesignError(
-                "Calibrating needs both lengths: what you asked the machine for and what "
-                "you measured on the object.",
+                "Fill in both lengths: what was asked, and what you measured.",
                 code="rotary.needsMeasurement",
             )
         stored = self.settings()
         factor = calibrate_rotary_steps(self.scale_y(stored), commanded, measured)
         if not (SCALE_MIN <= factor <= SCALE_MAX):
             raise DesignError(
-                f"{commanded:g} mm commanded and {measured:g} mm measured gives a factor "
-                f"of {factor:.4f}. That is not a calibration — check whether you measured "
-                f"the right line, and whether the rotary is set up in the controller "
-                f"as well."
+                f"{commanded:g} mm asked and {measured:g} mm measured differ too much. "
+                "Check whether you measured the right line, and whether the rotary is "
+                "set in the controller too.",
+                code="rotary.badMeasurement",
+                values={"commanded": commanded, "measured": measured},
             )
         merged = dict(stored)
         merged["scale_source"] = "manual"
@@ -480,6 +482,6 @@ class RotaryControl:
         if not self.settings()["active"]:
             return None
         return (
-            "The rotary is switched on. Homing drives the head over the bed and into "
-            "the rotary. Take the rotary out first, or confirm that it is clear."
+            "The rotary is switched on, and homing drives the head into it. Take the rotary "
+            "out first, or confirm that the way is clear."
         )

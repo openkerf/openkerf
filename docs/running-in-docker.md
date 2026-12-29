@@ -1,6 +1,6 @@
 # Running in Docker
 
-OpenKerf is one process: the MeerK40t engine headless, the API beside it, and the
+OpenKerf is one process: MeerK40t headless, the API beside it, and the
 interface served from the same port. The image on GHCR contains all three, plus OpenCV
 for the camera over the bed. The box it is written for is a Linux machine in the same
 network as the laser — a NAS, a mini-pc, a Raspberry Pi — and the two files below are
@@ -32,7 +32,7 @@ services:
     env_file: .env
     volumes:
       # Settings, the chosen machine, the layer list, the material library and the
-      # autosave all live under /data. Back it up and you have everything.
+      # projects all live under /data. Back it up and you have everything.
       - openkerf-data:/data
     devices:
       # The camera over the bed. `ls /dev/video*` on the host shows what is there; a
@@ -47,7 +47,7 @@ volumes:
   openkerf-data:
 ```
 
-`.env`, copied from `.env.example` and with the token filled in:
+`.env`, copied from `.env.example` and with the access code filled in:
 
 ```
 # Required. The API is reachable from the whole LAN, so anything that changes the design or
@@ -71,9 +71,9 @@ The interface is on `http://<the box>:8080`. On the first start the image is pul
 measured on the developer's Mac, the container answered on `/api/health` 2 s after start,
 both with a plain `docker run` and under `docker compose up`.
 
-## The token
+## The access code
 
-Bound to the whole network, the API asks for a token for anything that changes the
+Bound to the whole network, the API asks for an access code for anything that changes the
 design or moves the machine. Reading is free. Without `OPENKERF_TOKEN` the container
 refuses to start and says so in its log:
 
@@ -81,23 +81,25 @@ refuses to start and says so in its log:
 docker compose logs openkerf
 ```
 
-Make a token with `openssl rand -base64 24`, put it in `.env`, start again. The
-interface asks for the token once and keeps it in the browser; the [Reference](reference.md)
+Make an access code with `openssl rand -base64 24`, put it in `.env`, start again. The
+interface asks for the access code once and keeps it in the browser; the [Reference](reference.md)
 says where it lives in the settings.
 
-With `restart: unless-stopped` a missing token is not one refusal but a loop: the
+With `restart: unless-stopped` a missing access code is not one refusal but a loop: the
 container exits, Compose starts it again, it refuses again, and so on until `.env` is
 fixed. `docker compose ps` shows the container as restarting rather than stopped for as
 long as this continues.
 
 ## Where the data lives
 
-Everything the engine remembers is on the volume, under `/data/.config/MeerK40t/` in the
+Everything MeerK40t remembers is on the volume, under `/data/.config/MeerK40t/` in the
 container: `MeerK40t.cfg` (the chosen machine and its settings), `operations.cfg` (the
 layer list), `openkerf-library.db` (the material library) and `openkerf-photos/` (the
-test grid photographs) — the container's `HOME` is `/data`, and the engine writes to
+test grid photographs) — the container's `HOME` is `/data`, and MeerK40t writes to
 `~/.config/MeerK40t` as it always does. Beside it, `/data/projects/` holds one file per
-saved project — a project of the handbook's design is about 23 KB. Compose puts
+project — a project of the handbook's design is about 23 KB — and in `.versions/` the
+previous versions, at most 500 MB together. The open project saves itself there, and once
+more when the container is stopped. Compose puts
 that on a named volume, `openkerf-data`, so `docker compose down` and `up` keep it, and
 so does an update. Measured on a local compose stack with the same image and volume
 mechanism: a project saved through the API was still there, under `/data/projects`,
@@ -138,15 +140,15 @@ against PyPI 0.9.9100, 193 of 1625 API tests fail. The revision is the `MEERK40T
 build argument in `deploy/Dockerfile`. Bumping it is a deliberate step taken together
 with this repository's working copy, not something to do on its own.
 
-The engine is installed as it is upstream, **without a patch**. Until October 2026
-the build applied a patch to the engine's Ruida session; that is gone, because a Ruida
-no longer goes through the engine's connection at all.
+MeerK40t is installed as it is upstream, **without a patch**. Until October 2026
+the build applied a patch to MeerK40t's Ruida session; that is gone, because a Ruida
+no longer goes through MeerK40t's connection at all.
 
-**The line to a Ruida is OpenKerf's own.** The engine still designs, plans and turns a
+**The line to a Ruida is OpenKerf's own.** MeerK40t still designs, plans and turns a
 job into the controller's bytes; OpenKerf sends them, over UDP — it sends to port
 50200 on the controller and listens on 40200 — and reads the machine's state back
-the same way. The engine's own Ruida connection is switched off when OpenKerf loads, so
-it never opens those ports. Every other kind of laser is still driven by the engine.
+the same way. MeerK40t's own Ruida connection is switched off when OpenKerf loads, so
+it never opens those ports. Every other kind of laser is still driven by MeerK40t.
 Two consequences for the machine settings:
 
 - **The address is a numeric IP**, such as `192.168.0.4`. A host name is not looked
@@ -165,14 +167,14 @@ A Ruida can only talk to one program at a time. Before you start this container,
 stop everything else that may be connected to the same controller: another OpenKerf
 (an older container, a copy on a laptop), LightBurn, MeerK40t.
 
-What two of them do to each other was measured on the KH-5030: with an older
-OpenKerf container on another host polling the same controller, only about 60 % of
-the questions got an answer, and every acknowledgement took 30 to 440 ms. With that
-container stopped, 96 of 96 were answered, each within 3 to 5 ms. OpenKerf watches for
-this: when 5 or more of its last 20 acknowledged status questions go unanswered, the
-status bar reads **Connected, but not alone**, with a band just above it saying "Another
-program seems to be talking to this laser" and to close the other program. The
-warning goes by itself a few seconds after the other program lets go.
+What two of them do to each other was measured on the KH-5030: with an older OpenKerf
+container on another host polling the same controller, only about 60 % of the questions
+got an answer, and every acknowledgement took 30 to 440 ms. With that container stopped,
+96 of 96 were answered, each within 3 to 5 ms. OpenKerf watches for this: when 5 or more
+of its last 20 acknowledged status questions go unanswered, the status bar reads
+**Connected, but not alone**, with a band just above it saying "Another program seems to
+use this laser" and to close the other program. The warning goes by itself a few seconds
+after the other program lets go.
 
 Before using a new image beside the machine, keep the old image's digest so you can
 go back to it. Then check, with the lid open and no material in the bed: the status

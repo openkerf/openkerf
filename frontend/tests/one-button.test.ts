@@ -95,12 +95,19 @@ test('no component defines a button of its own', () => {
  * thing — a small text button that opens a menu — and the panel's repair did not reach
  * it: measured at 1440 on the Layers tab they stood 595.6 px apart on one screen, at
  * 25.9 px / weight 400 against 32 px / weight 500. Scanned with the same rule, the
- * components still to follow are Clipart, CornersDialog, Generators, JobPreview,
+ * components still to follow are Clipart, Generators, JobPreview,
  * LanguagePicker, MaterialLibrary, Menu, Series, SheetMaterial, SheetTabs,
  * StatusBar, TestGridResult, ToolRail and TopBar. Adding a file to the list below is
  * the way to bring one in.
  */
-const PANEL = ['DesignPanel.svelte', 'JobControls.svelte', 'ActionBar.svelte'];
+const PANEL = [
+	'DesignPanel.svelte',
+	'LayersPanel.svelte',
+	'LayerRow.svelte',
+	'LayerEditor.svelte',
+	'JobControls.svelte',
+	'ActionBar.svelte'
+];
 
 /**
  * Selectors in these files that draw a face and are not the button. There are none

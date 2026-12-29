@@ -94,6 +94,12 @@ def a_job_is_running(kernel) -> bool:
     (`link.job_under_way`) and the engine's spooler, which nothing of ours fills for
     it any more, does not count. A paused job counts as running on both: pausing never
     touches the engine's `is_running()` either.
+
+    And a job the panel started is nobody's in here: the link carries none, while the
+    controller itself reads running or paused. Measured before this looked at the
+    controller: with no job of ours and the controller at "paused", home, jog, move,
+    frame, focus, unlock and lock all answered 200 and went out. "moving" is not among
+    the words that count, or the movers would block each other.
     """
     from .link import job_under_way, link_for
 
@@ -102,13 +108,24 @@ def a_job_is_running(kernel) -> bool:
     except Exception:  # pragma: no cover - a link must not break the question
         link = None
     if getattr(link, "carries_jobs", False):
-        return job_under_way(link) is not None
+        return job_under_way(link) is not None or _the_controller_burns(link)
     spooler = _spooler(kernel)
     if spooler is None:
         return False
     try:
         return any(job.is_running() for job in list(spooler.queue))
     except Exception:  # pragma: no cover - the spooler must not break us
+        return False
+
+
+def _the_controller_burns(link) -> bool:
+    """Whether a connected controller itself reads as running or paused."""
+    try:
+        return (
+            (link.connection() or {}).get("state") == "connected"
+            and link.machine_state() in ("running", "paused")
+        )
+    except Exception:  # pragma: no cover - a broken read is not evidence of a burn
         return False
 
 
@@ -157,7 +174,10 @@ def the_line_is_in_use(kernel) -> str | None:
         link, use = None, None
     if use is not None:
         return use
-    if job_under_way(link) is not None:
+    # And from the controller, for a job that was started at the panel.
+    if job_under_way(link) is not None or (
+        getattr(link, "carries_jobs", False) and _the_controller_burns(link)
+    ):
         return "burning"
     if a_file_is_being_sent(kernel):
         return "uploading"
@@ -200,6 +220,50 @@ def a_file_is_being_sent(kernel) -> bool:
     return _claim_for(kernel).locked()
 
 
+def file_being_sent():
+    """The one sentence for anything that would weave into a file on its way."""
+    from .edits import DesignError
+
+    return DesignError(
+        "A file is on its way to the machine, and this would end up in the middle of "
+        "it. Wait until the file is there.",
+        code="machine.sendingAFile",
+    )
+
+
+#: How long a start or a move waits for the first word of a machine that was connected
+#: just now. It comes in 0.22 s; a read that gets no answer is given up after 1 s.
+FIRST_STATUS_SECONDS = 1.5
+
+
+def refuse_before_the_first_status(kernel) -> None:
+    """
+    Nothing starts or moves on a machine that has not yet said what it is doing.
+
+    A job from the panel is known from the controller's own word only, and that comes some
+    0.2 s after connecting. Measured with the emulator at "running": a start 5 ms after the
+    connection answered 200, and the file went out beside that job. A Stop does not come
+    here, and never waits. Without a connection there is nothing to wait for; the refusal
+    for that says so itself.
+    """
+    from .edits import DesignError
+    from .link import link_for
+
+    link = link_for(kernel)
+    ask = getattr(link, "wait_for_the_status", None)
+    if ask is None or (link.connection() or {}).get("state") != "connected":
+        return
+    if ask(FIRST_STATUS_SECONDS):
+        return
+    if (link.connection() or {}).get("state") != "connected":
+        return
+    raise DesignError(
+        "The machine has not said yet what it is doing, so nothing was sent. Wait a "
+        "moment, then try again.",
+        code="machine.noStatusYet",
+    )
+
+
 def refuse_while_a_file_is_being_sent(kernel) -> None:
     """The one refusal for everything that would write while a file is going out.
 
@@ -217,12 +281,7 @@ def refuse_while_a_file_is_being_sent(kernel) -> None:
     from .edits import DesignError
 
     if the_line_is_in_use(kernel) == "uploading":
-        raise DesignError(
-            "A file is being sent to the machine. Wait until it is there and then "
-            "try again: anything sent now lands in the middle of that file, and "
-            "the machine gives no sign of it.",
-            code="machine.sendingAFile",
-        )
+        raise file_being_sent()
 
 
 @contextmanager

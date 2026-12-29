@@ -14,9 +14,9 @@ fi
 
 # `exec` makes the engine PID 1, so Docker's stop signal reaches it directly — a shell
 # left in between would swallow it and Docker would SIGKILL after its 10 s grace period
-# instead. The engine has no handler for that signal, so a stop is still abrupt: nothing
-# runs the engine's own quit. Little is lost even so, since the autosave writes every 5 s
-# and settings are written at the moment they change; a real handler is follow-up work.
+# instead. On that signal the open project is written before the process ends
+# (`server.py`, `_write_before_ending`); nothing runs the engine's own quit, but settings
+# are written at the moment they change.
 #
 # The leading `.` on the command is the engine's own way of not echoing a command line to
 # its console channel (meerk40t/kernel/kernel.py) — without it the token passed with -t

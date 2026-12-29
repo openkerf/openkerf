@@ -10,9 +10,14 @@ import re
 import threading
 from contextlib import contextmanager
 
-from .busy import refuse_while_a_file_is_being_sent
+from . import effects
+from .busy import (
+    a_job_is_running,
+    refuse_before_the_first_status,
+    refuse_while_a_file_is_being_sent,
+)
 from .link import (
-    job_under_way,
+    refused_to_start,
     link_for,
     on_the_line,
     stop_on_the_line,
@@ -43,13 +48,13 @@ ERROR_MARKERS = (
 # 5027 s for the same design. That is the source of "150:40:23 for the same work" from gap
 # B1: not one wrong formula but eleven copies of the same job in one plan. Worse than the
 # number is what would have been burned: the machine cuts over every shape just as often.
-PLAN_AND_SPOOL = "plan clear copy preprocess validate blob preopt optimize spool"
+# `spool` is a line of its own: just before it we look whether Stop was pressed.
+PLAN_ALL = "plan clear copy preprocess validate blob preopt optimize"
 
 # The same pipeline, but cut in two so that something can be put in the plan between
 # `copy` and the rest. Only used when a layer carries a Z step; without that the line above
 # stays literally what it was.
 PLAN_COPY = "plan clear copy"
-PLAN_REST = "plan preprocess validate blob preopt optimize spool"
 # The same route in two pieces, for mutators that need the cutcode.
 PLAN_BLOB = "plan preprocess validate blob preopt optimize"
 PLAN_SPOOL = "plan spool"
@@ -65,6 +70,30 @@ PLAN_SPOOL = "plan spool"
 #: whole build. Measured per phase at 960 squares: copy 0.006 s, preprocess
 #: 0.008 s, validate 0.000 s, blob 0.260 s, preopt 0.000 s, optimize 2.261 s.
 PREVIEW_PHASES = ("plan preprocess", "plan validate", "plan blob")
+
+
+def _is_damaged(path: str) -> bool:
+    """Whether a file of a kind we do open cannot be read as that kind.
+
+    Only asked when nothing came out of it. Pillow for a picture and an XML parser for an
+    SVG; anything else is not judged here, and "holds no shapes" stays what we say.
+    """
+    lower = path.lower()
+    try:
+        if lower.endswith(".svg"):
+            from xml.etree import ElementTree
+
+            ElementTree.parse(path)
+        elif lower.endswith(
+            (".png", ".jpg", ".jpeg", ".jpe", ".bmp", ".gif", ".webp", ".tiff", ".ico")
+        ):
+            from PIL import Image
+
+            with Image.open(path) as picture:
+                picture.load()
+    except Exception:
+        return True
+    return False
 
 
 def plan_seconds(items) -> tuple[float, int]:
@@ -88,6 +117,13 @@ def plan_seconds(items) -> tuple[float, int]:
                     pass
         pieces += 1
     return seconds, pieces
+
+
+#: The nodes whose box follows from their outline, and what holds them.
+MEASURED = (
+    "elem rect", "elem ellipse", "elem path", "elem line", "elem polyline",
+    "group", "file", "effect hatch", "effect wobble",
+)
 
 
 class JobFile(bytes):
@@ -209,6 +245,36 @@ class CommandRunner:
 
     # --------------------------------------------------------------- actions
 
+    def load(self, path) -> list[str]:
+        """The engine's `load`, with the hatches and wobbles as this program has them."""
+        elements = self.kernel.elements
+        there = {id(node) for node in elements.elems_nodes()}
+        effects.revive(path)
+        output = self.run(f'load "{path}"')
+        effects.settle(elements)
+        # The reader gives a turned rectangle with round corners the box round its box: one of
+        # 60 x 30 mm at 25 degrees was 2 mm too large on each side, and resized to 80 x 80 mm
+        # it landed up to 6 mm beside its place. And a file from before `stretching.box_of` has
+        # the wrong box of a curve written in it. So every outline measures itself again.
+        for node in elements.elems_nodes():
+            if id(node) not in there and node.type in MEASURED:
+                node.set_dirty_bounds()
+        return output
+
+    def load_our_own(self, path) -> list[str]:
+        """
+        A sheet or a project, which says itself what is in which layer.
+
+        In a file without any layer the engine sorts the shapes itself: work that burned
+        nothing came back in an "Engrave" at 20 mm/s and 100 %.
+        """
+        elements = self.kernel.elements
+        sorts, elements.classify_new = elements.classify_new, False
+        try:
+            return self.load(path)
+        finally:
+            elements.classify_new = sorts
+
     def load_file(self, path: str) -> list[str]:
         """
         Reading a file in, and being honest when that does not work.
@@ -219,30 +285,55 @@ class CommandRunner:
         readable but empty — an SVG without shapes loads without complaint and produces an
         empty bed. Both get their own sentence here, in the language of somebody who wanted to
         open a drawing.
+
+        A damaged photo and a `.txt` leave the bed empty just as quietly, without the
+        engine raising anything: measured, both came back as "holds no shapes, look for a
+        hidden layer". So an empty bed is asked why before it is called a drawing without
+        shapes.
         """
+        from .edits import DesignError
+
         name = path.rsplit("/", 1)[-1]
         voor = self._element_count()
         try:
-            output = self.run(f'load "{path}"')
+            output = self.load(path)
         except CommandError as e:
-            raise CommandError(
-                "load",
-                [
-                    f"“{name}” cannot be read. The file is damaged or it is not a "
-                    "drawing — check that you have the right export (SVG, DXF, PNG "
-                    "or an RD file).",
-                ],
+            raise DesignError(
+                f"“{name}” cannot be read. Check that it is an SVG, DXF, PNG, JPG or RD "
+                "file and that it is not damaged.",
+                code="load.unreadable",
+                values={"name": name},
+                technical="\n".join(str(line) for line in e.output or []),
             ) from e
         if self._element_count() <= voor:
-            raise CommandError(
-                "load",
-                [
-                    f"There is no drawing in “{name}”. The file was read but holds "
-                    "no shapes — with an SVG from a drawing program that is usually "
-                    "because everything is on a hidden layer.",
-                ],
+            if not self._can_open(path):
+                raise DesignError(
+                    f"OpenKerf cannot open “{name}”. Use an SVG, DXF, PNG, JPG or RD file.",
+                    code="load.unsupported",
+                    values={"name": name},
+                )
+            if _is_damaged(path):
+                raise DesignError(
+                    f"“{name}” cannot be read. Check that it is an SVG, DXF, PNG, JPG or RD "
+                    "file and that it is not damaged.",
+                    code="load.unreadable",
+                    values={"name": name},
+                )
+            raise DesignError(
+                f"“{name}” holds no shapes. Look in the drawing program whether "
+                "everything stands on a hidden layer.",
+                code="load.noShapes",
+                values={"name": name},
             )
         return output
+
+    def _can_open(self, path: str) -> bool:
+        """Whether any loader takes this kind of file, by the engine's own list."""
+        for loader, _name, _short in self.kernel.find("load"):
+            for _description, extensions, _mime in loader.load_types():
+                if path.lower().endswith(extensions):
+                    return True
+        return False
 
     def _element_count(self) -> int:
         """How many shapes are in the tree; 0 when the engine does not co-operate."""
@@ -274,15 +365,42 @@ class CommandRunner:
         # (`series.py:2278`) — the other two callers of this method — are covered by
         # the same line.
         refuse_while_a_file_is_being_sent(self.kernel)
+        stops = getattr(self.document, "burn_asked_at", None)
+        if stops is None:
+            stops = self._stops()
         link = self.link()
         if getattr(link, "carries_jobs", False):
-            return self._start_on_the_line(link, name, mutators)
-        burnable = self._require_something_to_burn()
-        output = self._plan_and_spool(mutators)
-        self._name_job(name, burnable)
+            output = self._start_on_the_line(link, name, mutators, stops)
+        else:
+            burnable = self._require_something_to_burn()
+            output = self._plan_and_spool(mutators, stops)
+            self._name_job(name, burnable)
+        if self._stops() != stops:
+            # Pressed between the last look and the sending: that stop may have reached
+            # the machine before the job did, so once more.
+            self.stop()
+            self._refuse_after_a_stop(stops)
         return output
 
-    def _start_on_the_line(self, link, name, mutators) -> list[str]:
+    def _stops(self) -> int:
+        return getattr(self.document, "stops", 0)
+
+    def _refuse_after_a_stop(self, stops: int) -> None:
+        """
+        The last thing before a job leaves: was Stop pressed since it was asked for?
+
+        Building the plan of a large design takes seconds, and a Stop in that time had
+        nothing to stop yet; the job then started after it.
+        """
+        from .edits import DesignError
+
+        if self._stops() != stops:
+            raise DesignError(
+                "You pressed Stop before the job had started, so it was not started.",
+                code="job.stoppedBeforeStart",
+            )
+
+    def _start_on_the_line(self, link, name, mutators, stops) -> list[str]:
         """
         `start_job` for a link that carries jobs: the RD file, then `link.start_job`.
 
@@ -298,16 +416,11 @@ class CommandRunner:
         from .edits import DesignError
 
         burnable = self._require_something_to_burn()
-        if job_under_way(link) is not None:
-            raise DesignError(
-                "A job is already on this machine. Wait until it is done, or stop it; "
-                "nothing has been sent.",
-                code="job.alreadyOnTheMachine",
-            )
+        self._refuse_beside_a_job()
         if (link.connection() or {}).get("state") != "connected":
             raise DesignError(
-                "There is no working line to the machine, so this did not reach it. "
-                "Connect first, then try again.",
+                "There is no connection to the machine, so nothing was sent. Connect "
+                "first, then try again.",
                 code="machine.notConnected",
             )
         rd = self.build_job_bytes(mutators)
@@ -315,19 +428,36 @@ class CommandRunner:
         # The plan's own estimate travels with the job: the link keeps it, and the
         # status counts the burn against it (`StatusReader.line_job_snapshot`).
         estimate = getattr(rd, "seconds", None)
+        # Again: building takes seconds, and somebody may stand at the panel.
+        self._refuse_beside_a_job()
+        self._refuse_after_a_stop(stops)
         try:
             link.start_job(rd, title, estimate_seconds=estimate)
         except (ConnectionError, TimeoutError) as error:
-            detail = str(error).strip()
-            raise DesignError(
-                f"The machine did not take the job: {detail}",
-                code="job.notStarted",
-                values={"detail": detail},
-            ) from error
+            raise refused_to_start(error) from error
         return [f"Sent {title} ({len(rd)} bytes) to the machine."]
+
+    def _refuse_beside_a_job(self) -> None:
+        """
+        No job beside another, also not beside one that was started at the panel.
+
+        That one is not on our line, so the line looked free: measured with the emulator
+        at "running" and at "paused", a start answered 200 and sent the whole file, where
+        moving the head and an upload were refused.
+        """
+        from .edits import DesignError
+
+        refuse_before_the_first_status(self.kernel)
+        if a_job_is_running(self.kernel):
+            raise DesignError(
+                "A job is already on this machine, so nothing was sent. Wait until it "
+                "is done, or stop it.",
+                code="job.alreadyOnTheMachine",
+            )
 
     def _require_something_to_burn(self) -> int:
         """The count `start_job` does too, split out so both read it."""
+        from .design import shapes_in
         from .edits import DesignError
 
         burnable = 0
@@ -336,11 +466,11 @@ class CommandRunner:
                 continue
             if not getattr(operation, "output", True):
                 continue
-            burnable += sum(1 for child in operation.children)
+            burnable += len(shapes_in(operation))
         if not burnable:
             raise DesignError(
-                "There is nothing ready to burn. Draw or load something, and put it "
-                "in a layer that burns — a layer with 'burn along' off is skipped.",
+                "There is nothing to burn. Draw or load something, and put it in a "
+                "layer that burns: a layer that is switched off is skipped.",
                 code="job.nothingToBurn",
             )
         return burnable
@@ -389,7 +519,7 @@ class CommandRunner:
         device = getattr(self.kernel, "device", None)
         if not self.keeps_files():
             raise DesignError(
-                "This machine does not keep files in memory; that is a Ruida thing.",
+                "This machine cannot keep files in its memory. Only a Ruida can.",
                 code="upload.notRuida",
             )
 
@@ -690,7 +820,7 @@ class CommandRunner:
         if self._plan_claims != claims:
             raise PlanYielded()
 
-    def _plan_and_spool(self, mutators=()) -> list[str]:
+    def _plan_and_spool(self, mutators=(), stops=None) -> list[str]:
         """
         Building the plan. With mutators in two steps, otherwise in one.
 
@@ -698,16 +828,16 @@ class CommandRunner:
         counts: tiles first (clipping and moving), Z steps afterwards (unfolding the passes) —
         the other way round you clip the same work six times.
 
-        The ordinary route stays literally one line: that path is walked on every job and
+        The ordinary route stays one line up to `spool`: that path is walked on every job and
         deserves no extra bends.
         """
         with self.claim_plan():
             # The rotary scales Y on its way to the machine (rotary.py), in the same place
             # and for the same reason as the zero point: the design on screen is untouched.
             with self.rotary_applied():
-                return self._plan_and_spool_locked(mutators)
+                return self._plan_and_spool_locked(mutators, stops)
 
-    def _plan_and_spool_locked(self, mutators=()) -> list[str]:
+    def _plan_and_spool_locked(self, mutators=(), stops=None) -> list[str]:
         """The same, with the plan already claimed. See `claim_plan`."""
         all_mutators = list(mutators)
         after = []
@@ -725,8 +855,12 @@ class CommandRunner:
             # After the blobbing: one layer's passes belong in one RD layer.
             after.append(self._share_pass_settings)
         if not all_mutators and not after:
-            return self.run(PLAN_AND_SPOOL)
-        return self._plan_with_mutators(all_mutators, after)
+            output = self.run(PLAN_ALL)
+        else:
+            output = self._plan_with_mutators(all_mutators, after)
+        if stops is not None:
+            self._refuse_after_a_stop(stops)
+        return output + self.run(PLAN_SPOOL)
 
     def _plan_with_mutators(self, mutators, post=()) -> list[str]:
         """
@@ -751,14 +885,10 @@ class CommandRunner:
         try:
             output = self.run(PLAN_COPY)
             self._apply_mutators(mutators)
-            if not post:
-                output += self.run(PLAN_REST)
-                return output
-            # In two bites, because a mutator that touches the cutcode can only see
-            # anything *after* `blob`. `spool` stays the last step.
             output += self.run(PLAN_BLOB)
+            # Only now, because a mutator that touches the cutcode can only see anything
+            # *after* `blob`. Spooling is the caller's, as the last step.
             self._apply_mutators(post)
-            output += self.run(PLAN_SPOOL)
             return output
         finally:
             root.opt_merge_ops, root.opt_merge_passes = eerder
@@ -1080,6 +1210,8 @@ class CommandRunner:
         while a job burns. It must stay reachable in one call, always — and on a Ruida
         it goes ahead of anything still queued on our line.
         """
+        if self.document is not None:
+            self.document.stops += 1
         return stop_on_the_line(self.link().stop)
 
     def clear_queue(self) -> list[str]:
@@ -1092,8 +1224,8 @@ class CommandRunner:
 
         if getattr(self.link(), "carries_jobs", False):
             raise DesignError(
-                "This machine has no queue: it holds one job at a time. To end the "
-                "job on it, press Stop.",
+                "This machine has no queue: it holds one job at a time. Press Stop to "
+                "end that job.",
                 code="job.noQueue",
             )
         return self.run("spool clear")

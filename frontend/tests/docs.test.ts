@@ -206,12 +206,12 @@ function fits(value: string, quotation: string): boolean {
  * The same question, with the two things a page is allowed to do to a sentence.
  *
  * A full stop of its own: the catalogue writes tooltips without one ("The line stays
- * where it is and gets a handle to pull it with") and a page ends its sentence.
+ * put and gets a handle to bend it") and a page ends its sentence.
  *
- * And a run of messages: the app shows two of them side by side — "No connection to
- * OpenKerf — this button will not arrive." and "Stopping is only possible with the
- * emergency stop on the machine now." are two entries under one another on the screen,
- * and quoting what the screen says means quoting both. So a quotation that no single
+ * And a run of messages: the app shows two of them side by side — "The head moves around
+ * your work, so you see if it fits." and "Close the lid, switch the extraction on and
+ * stay with it." are two entries under one another on the last screen of the wizard, and
+ * quoting what the screen says means quoting both. So a quotation that no single
  * message answers for is cut at its full stops, and then **every** part has to come
  * from somewhere. That is the difference between a quotation built out of the app and
  * one built out of thin air.
@@ -235,8 +235,8 @@ function quoted(haystack: string[], quotation: string): boolean {
 	//
 	// What a short part means is that we cannot tell — not that the quotation is no run
 	// of messages. The screen with nothing to burn is a real run of two, and the first
-	// of them is 24 characters ("There is nothing to burn" + "The bed is empty, or
-	// everything on it sits in a layer that does not burn. …"), so a page quoting both
+	// of them is 24 characters ("There is nothing to burn" + "Draw or add something, and
+	// put it in a layer that is on."), so a page quoting both
 	// inside one pair of quotation marks would be turned down here. It is turned down
 	// as a false alarm and not as a wrong answer: a page that is honest gets a line to
 	// look at, and a page that invented something does not get through. That is the
@@ -263,17 +263,17 @@ test('the quotation check stops a reworded sentence and lets a faithful one thro
 		'a whole message, quoted as it stands'
 	);
 	assert.ok(
-		asks('1 of the 2 shapes you picked are locked, so nothing was moved.'),
+		asks('2 of the 3 selected shapes are locked, so nothing was changed.'),
 		'a fragment of a message with its placeholders filled in'
 	);
 	assert.ok(
-		asks('The line stays where it is and gets a handle to pull it with.'),
+		asks('The line stays put and gets a handle to bend it.'),
 		'a full stop the catalogue does not write'
 	);
 	assert.ok(
 		asks(
-			'No connection to OpenKerf — this button will not arrive. Stopping is only ' +
-				'possible with the emergency stop on the machine now.'
+			'The head moves around your work, so you see if it fits. Close the lid, switch the ' +
+				'extraction on and stay with it.'
 		),
 		'two messages the screen shows under one another'
 	);
@@ -284,11 +284,11 @@ test('the quotation check stops a reworded sentence and lets a faithful one thro
 		'one reworded ending — the hole this test was written for'
 	);
 	assert.ok(
-		!asks('The layer keeps its own preset — which may come from a preset, and then it is evidence.'),
+		!asks('This only changes the running job. The layer keeps its own preset.'),
 		'one word swapped for another the app also uses'
 	);
 	assert.ok(
-		!asks('3 layers use presets that were not measured with a test grid. On unknown material: try a scrap first.'),
+		!asks('3 layers have settings that are not measured. Try them on scrap first.'),
 		'a rewording that reads as well as the original'
 	);
 	assert.ok(
@@ -447,7 +447,7 @@ test('every sentence the pages quote is in the English catalogue', () => {
 // Two deliberate softenings, so these stay honest rather than merely strict:
 //
 //   - A label that bends to a count ("Select the shape in this layer" / "Select
-//     the 3 shapes in this layer") or to a state ("Fill — for rastering" /
+//     the 3 shapes in this layer") or to a state ("Fill — to engrave the area" /
 //     "Remove fill") passes when *one* of its wordings appears. Demanding every
 //     number would be demanding nonsense.
 //   - Rows built from the reader's own work — a layer name, a sheet name, a shape
@@ -495,6 +495,7 @@ const WIDE: Context = {
 	snap: true,
 	layerNumbers: true,
 	empty: false,
+	project: true,
 	splittable: { shapes: 0, pieces: 0 },
 	under: [
 		{ id: 'DATA1', label: 'Rectangle', selected: true },
@@ -535,7 +536,7 @@ function menuRows(menu: Menu): MenuItem[] {
  * Every operation the app offers, with every wording it can carry.
  *
  * The menus are built more than once, because some rows change their words with
- * the state: "Paste" becomes "Paste here" over a point, "Fill — for rastering"
+ * the state: "Paste" becomes "Paste here" over a point, "Fill — to engrave the area"
  * becomes "Remove fill" on a filled shape, "Split into separate shapes" becomes
  * "Split into 7 shapes", and the layer row counts its shapes. One of the wordings
  * on a page is enough.
@@ -712,9 +713,9 @@ function windows(): { label: string; key: string }[] {
 	const found = new Map<string, string>();
 	for (const file of files)
 		for (const match of readFileSync(file, 'utf8').matchAll(
-			/<Dialog[^>]*\btitle=\{t\('([^']+)'\)\}/g
+			/<(?:Dialog|PanelPage)\s[^>]*?\btitle=\{([^}]+)\}/g
 		))
-			found.set(match[1], wording(match[1]));
+			for (const [, key] of match[1].matchAll(/t\('([^']+)'/g)) found.set(key, wording(key));
 	assert.ok(found.size >= 8, `only ${found.size} windows found in the components`);
 	return [...found].map(([key, label]) => ({ key, label }));
 }
@@ -726,7 +727,7 @@ function windowBelongsOn(key: string): string {
 	if (key.startsWith('gen') || key === 'text.title' || key === 'clipart.title')
 		return 'docs/shapes-and-generators.md';
 	if (key.startsWith('preview') || key.startsWith('notifications')) return 'docs/job.md';
-	if (key.startsWith('recovery')) return 'docs/getting-started.md';
+	if (key.startsWith('keeping') || key.startsWith('projects')) return 'docs/getting-started.md';
 	return 'docs/reference.md';
 }
 

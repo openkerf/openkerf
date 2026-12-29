@@ -260,7 +260,7 @@ def test_a_removed_layer_disappears_again(kernel, client):
 
 def test_all_layers_go_in_one_action_and_the_shapes_stay(kernel, client):
     """
-    Punt 4 van Jelle: alle lagen weggooien moest per laag, drie klikken elk.
+    The owner, point 4: throwing away all layers went one by one, three clicks each.
 
     The promise is the same as with one layer: throwing a layer away is not throwing work
     away. Afterwards the shapes are still there, in no layer.
@@ -330,7 +330,8 @@ def test_drawing_makes_the_document_dirty(client):
     assert client.get("/api/design").json()["dirty"] is True
 
 
-def test_saving_marks_it_clean_again(client):
+def test_an_export_does_not_mark_it_clean(client):
+    """Only the project file counts as saved; a copy in a download folder does not."""
     client.post(
         "/api/design/elements",
         json={"type": "rect", "x_mm": 10, "y_mm": 10, "width_mm": 10, "height_mm": 10},
@@ -338,7 +339,7 @@ def test_saving_marks_it_clean_again(client):
 
     client.get("/api/design/export.svg")
 
-    assert client.get("/api/design").json()["dirty"] is False
+    assert client.get("/api/design").json()["dirty"] is True
 
 
 def test_clearing_empties_the_design(kernel, client):
@@ -351,7 +352,8 @@ def test_clearing_empties_the_design(kernel, client):
 
     assert response.status_code == 200
     assert list(kernel.elements.elems()) == []
-    assert client.get("/api/design").json()["dirty"] is False
+    # An emptied sheet is a change like any other, and has to be saved.
+    assert client.get("/api/design").json()["dirty"] is True
 
 
 def test_loading_replaces_rather_than_merges(kernel, client):
@@ -372,7 +374,6 @@ def test_loading_replaces_rather_than_merges(kernel, client):
     client.post("/api/job/load", files={"file": ("d.svg", svg, "image/svg+xml")})
 
     assert len(list(kernel.elements.elems())) == 1
-    assert client.get("/api/design").json()["dirty"] is False
 
 
 # --------------------------------------------------------- tekstopties
@@ -535,20 +536,23 @@ def test_passes_multiply_the_estimate(client):
     )
 
 
-def test_an_outline_in_a_raster_layer_costs_nothing(kernel, drawing, client):
+def test_an_outline_in_a_raster_layer_costs_as_much_as_an_area(kernel, drawing, client):
     """
-    A raster layer burns the area, and an outlined shape does not have one.
+    An area layer scans the whole box of a shape, also when it only has a line.
 
-    Working on the bounding box would report eight minutes here for work that does
-    not happen: the real plan gives zero cutcode for such a layer (measured).
+    This was 0 s here: true while the engine had no rasteriser, and `rasterizer.py` gave it
+    one. The reader saw 80 s for a job of 411 s.
     """
     kernel.console("rect 20mm 20mm 60mm 40mm\n")
     kernel.console("element* cut -s 12 -p 650\n")
-    zonder = client.get("/api/job/estimate").json()["seconds"]
+    without = client.get("/api/job/estimate").json()["seconds"]
 
     kernel.console("element* raster -s 100 -p 300\n")
 
-    assert client.get("/api/job/estimate").json()["seconds"] == zonder
+    quick = client.get("/api/job/estimate").json()["seconds"]
+    exact = client.get("/api/job/estimate?exact=1").json()["seconds"]
+    assert exact > without + 100
+    assert quick == pytest.approx(exact, rel=0.05)
 
 
 # ------------------------------------------------------ tekst bijwerken

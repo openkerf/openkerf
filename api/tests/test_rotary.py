@@ -11,6 +11,7 @@ and the right size. That is the checklist at the foot of docs/rotary.md, which
 the app repeats on its own Rotary page.
 """
 
+import json
 import time
 
 import pytest
@@ -232,7 +233,7 @@ def test_a_scale_that_is_a_resize_is_refused(client):
     )
     assert response.status_code == 409
     assert "3.0000" in response.json()["detail"]
-    assert "not a calibration but a resize" in response.json()["detail"]
+    assert "scale has to be between 0.5 and 2" in response.json()["detail"]
 
 
 # ---------------------------------------------------------------- calibration
@@ -296,8 +297,11 @@ def test_a_wild_measurement_is_refused_with_its_numbers(client):
     )
     assert response.status_code == 409
     detail = response.json()["detail"]
-    assert "100 mm commanded and 12 mm measured" in detail
-    assert "8.3333" in detail
+    assert "100 mm asked and 12 mm measured" in detail
+    # Both numbers travel, so the sentence has them in any language.
+    assert json.loads(response.headers["X-OpenKerf-Error-Values"]) == {
+        "commanded": 100, "measured": 12,
+    }  # fmt: skip
 
 
 # ------------------------------------------------------------------- safety
@@ -339,7 +343,7 @@ def _homing_is_refused_while_the_rotary_is_on(client):
     refused = client.post("/api/machine/home", json={})
     assert refused.status_code == 409
     assert refused.headers["X-OpenKerf-Error"] == "rotary.homeWhileActive"
-    assert "into the rotary" in refused.json()["detail"]
+    assert "drives the head into it" in refused.json()["detail"]
 
     # Physical home moves the head just as much, so it is refused just as hard.
     assert client.post("/api/machine/home", json={"physical": True}).status_code == 409

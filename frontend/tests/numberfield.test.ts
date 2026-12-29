@@ -16,6 +16,7 @@
  * test the same words a reader gets.
  */
 import { test, before } from 'node:test';
+import { bindLanguage } from '../src/lib/i18n/core.ts';
 import assert from 'node:assert/strict';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
@@ -31,6 +32,7 @@ const work = join(here, '.tmp');
 
 const STUB = `
 import { en } from '../../src/lib/i18n/en.ts';
+export { readNumber, withMark } from '../../src/lib/i18n/core.ts';
 export function t(key, vars = {}) {
 	const message = en[key] ?? key;
 	const text = typeof message === 'string' ? message : message.other;
@@ -156,4 +158,27 @@ test('a step label from the caller reaches both buttons', async () => {
 	assert.match(named, /aria-label="Rotate \+1 degrees"/);
 	assert.match(named, /title="Rotate -1°"/);
 	assert.match(named, /title="Rotate \+1°"/);
+});
+
+/** The field holds a number with a point; the reader sees the mark of the own language. */
+test('a Dutch reader sees a comma and an English one a point', async () => {
+	const out = compile(readFileSync(source, 'utf8'), { generate: 'server', name: 'NumberField' });
+	mkdirSync(work, { recursive: true });
+	writeFileSync(join(work, 'i18n-stub.js'), STUB);
+	const file = join(work, 'Marked.js');
+	writeFileSync(file, out.js.code.replace(/'\$lib\/i18n\/index\.svelte'/g, "'./i18n-stub.js'"));
+	const mod = await import(file + '?t=' + Date.now());
+	const field = (value: string) =>
+		render(mod.default, { props: { label: 'Width', value } }).body.match(/<input[^>]*\bvalue="([^"]*)"/)?.[1];
+	assert.equal(field('12.5'), '12.5');
+	bindLanguage(() => 'nl');
+	try {
+		assert.equal(field('12.5'), '12,5');
+		assert.equal(field('0.0625'), '0,0625');
+		assert.equal(field('-4'), '-4');
+		assert.equal(field('meerdere'), 'meerdere');
+	} finally {
+		bindLanguage(() => 'en');
+		rmSync(work, { recursive: true, force: true });
+	}
 });

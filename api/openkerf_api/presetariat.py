@@ -64,6 +64,7 @@ from pathlib import Path
 from .catalogue_schema import BOARD_UID, SUPPORTED_SCHEMA, check_board, check_preset
 from .library import LibraryError
 from .matching import fits, power_match
+from .refusals import field_label
 
 #: The tagged release asset, not the branch tip.
 #:
@@ -170,7 +171,7 @@ class Presetariat:
             payload.get("presets"), list
         ):
             raise LibraryError(
-                "That file does not look like a preset catalogue.",
+                "The shared catalogue cannot be read. Try again later.",
                 code="presetariat.badShape",
             )
 
@@ -212,7 +213,7 @@ class Presetariat:
         schema = payload.get("schema_version", 1)
         if isinstance(schema, bool) or not isinstance(schema, (int, float)):
             raise LibraryError(
-                "That file does not look like a preset catalogue.",
+                "The shared catalogue cannot be read. Try again later.",
                 code="presetariat.badShape",
             )
         if schema > SUPPORTED_SCHEMA:
@@ -220,7 +221,8 @@ class Presetariat:
             # This is the first thing that has ever read `schema_version`, which has
             # been written into the cache since the feature shipped.
             raise LibraryError(
-                "This catalogue comes from a newer version of OpenKerf. Update first.",
+                "The shared catalogue is made for a newer version of OpenKerf. Update "
+                "OpenKerf first.",
                 code="presetariat.tooNew",
             )
 
@@ -339,7 +341,7 @@ class Presetariat:
         """
         if not ids:
             raise LibraryError(
-                "Tick at least one setting to take over.",
+                "No setting has been ticked. Tick at least one.",
                 code="presetariat.pickOne",
             )
         catalogue = self.catalogue()
@@ -416,10 +418,10 @@ class Presetariat:
             )
         except OSError as error:  # pragma: no cover - a read-only settings directory
             raise LibraryError(
-                "Your handle could not be saved on this computer, so it will be asked "
-                "for again.",
+                "Your GitHub name could not be saved on this computer, so you will "
+                "have to fill it in again.",
                 code="presetariat.share.handleNotKept",
-                values={"reason": str(error)},
+                technical=str(error),
             ) from error
         return handle
 
@@ -444,8 +446,8 @@ class Presetariat:
             # printed it to the screen verbatim in an English interface, for all three
             # of the user's own KH-5030 presets.
             raise LibraryError(
-                "This preset belongs to a machine whose tube power is not recorded, "
-                "so nobody else can tell whether it applies to theirs.",
+                "The tube power of the machine is not known, so nobody can tell "
+                "whether this setting suits their laser. Fill it in first.",
                 code="presetariat.share.noWatt",
             )
         kind = machine.get("laser_type")
@@ -456,8 +458,8 @@ class Presetariat:
             # undescribed machine went out with `co2` in its file name — a claim about
             # somebody's optics that nobody made.
             raise LibraryError(
-                "This preset belongs to a machine whose kind of laser is not recorded, "
-                "and a CO2 preset is not a starting point for a diode.",
+                "The kind of laser of this machine is not known, and a CO2 setting "
+                "does not suit a diode. Fill in the kind first.",
                 code="presetariat.share.noKind",
             )
 
@@ -469,8 +471,9 @@ class Presetariat:
         # two above, and those are all said before the reader is asked for a handle.
         if len(str(preset["material_name"] or "").strip()) < 2:
             raise LibraryError(
-                "The catalogue searches on the material name, so it needs at least two "
-                "characters; rename this material before offering its presets.",
+                f"The material name “{str(preset['material_name'] or '')}” is too short "
+                "for the shared catalogue. Give the material a name of at least two "
+                "characters.",
                 code="presetariat.share.materialNameTooShort",
                 values={"material": str(preset["material_name"] or "")},
             )
@@ -584,8 +587,8 @@ class Presetariat:
             )
         if not result.get("charring"):
             raise LibraryError(
-                "Say how the edge came out, because a speed and a power with no outcome "
-                "beside them is not something anybody else can judge.",
+                "Without the outcome nobody can judge this setting. Choose how the "
+                "edge came out.",
                 code="presetariat.share.needsCharring",
             )
         fields = {"result_charring": result["charring"]}
@@ -623,7 +626,15 @@ class Presetariat:
             # `berkentriplex-3mm-graveren-raster-co2-60w` with `source.kind: handmatig`
             # and no trace of the guess it was copied from.
             return {**guess, "tier_reason": "derived"}
-        if preset.get("source") != "testraster":
+        moved = preset.get("grid_id") and preset.get("grid_machine_id") != preset.get(
+            "machine_id"
+        )
+        if preset.get("source") != "testraster" or (
+            preset.get("tested") is False and not moved
+        ):
+            # Off a board, and then turned to other numbers: those were not burned. A row
+            # filed under another laser is not `tested` either, and has a reason of its
+            # own further down.
             return {**guess, "tier_reason": "notMeasured"}
         board = f"OK1{preset.get('grid_uid') or ''}"
         if not preset.get("grid_id") or not BOARD_UID.match(board):
@@ -637,7 +648,7 @@ class Presetariat:
             # `BOARD_UID` is what keeps the two the same, and
             # `test_the_board_name_we_offer_is_the_one_the_board_carries` pins it.
             return {**guess, "tier_reason": "boardGone"}
-        if preset.get("grid_machine_id") != preset.get("machine_id"):
+        if moved:
             # Re-parenting a row is one PATCH (`machine_id` is in
             # `library.PRESET_FIELDS`), and it is the same move as the laundering above:
             # the numbers stay and the laser underneath them changes. A measurement
@@ -676,7 +687,8 @@ class Presetariat:
             if row["id"] == machine_id:
                 return row
         raise LibraryError(
-            f"Machine profile {machine_id} does not exist.",
+            "The machine of this setting is no longer in the library. Choose another "
+            "machine.",
             code="presetariat.noSuchMachine",
         )
 
@@ -756,10 +768,10 @@ def _unreachable(reason) -> LibraryError:
     shape as `refuse()` in `server.py`.
     """
     return LibraryError(
-        "The shared catalogue could not be fetched, and there is no earlier copy "
-        "on this computer.",
+        "The shared catalogue could not be fetched, and there is no earlier copy on "
+        "this computer. Check the internet connection.",
         code="presetariat.unreachable",
-        values={"reason": str(reason)},
+        technical=str(reason),
     )
 
 
@@ -796,7 +808,7 @@ def _as_handle(value, *, quiet: bool = False) -> str | None:
     """
     A GitHub handle out of what somebody typed, or a refusal.
 
-    `@jelle`, `https://github.com/jelle` and `  jelle ` are all the same person, and all
+    `@maker`, `https://github.com/maker` and `  maker ` are all the same person, and all
     three are what a reader hands over when asked for a handle — refusing them would be
     pedantry about a prefix whose meaning we know. Anything else is refused rather than
     trimmed into something plausible: a handle is an address, and the attribution CC BY
@@ -813,10 +825,9 @@ def _as_handle(value, *, quiet: bool = False) -> str | None:
     if quiet:
         return None
     raise LibraryError(
-        "A GitHub handle is letters and digits, with single hyphens between them and "
-        "none at either end.",
+        "A GitHub name has only letters, digits and single hyphens, with none at the "
+        "start or end. Check yours.",
         code="presetariat.share.badHandle",
-        values={"handle": str(value or "")},
     )
 
 
@@ -829,7 +840,8 @@ def _kind_of(preset: dict) -> str:
     carries `derived_from` beside it, because "somebody typed this" is true of the row it
     was copied from as well.
     """
-    return "testraster" if preset.get("source") == "testraster" else "handmatig"
+    burned = preset.get("source") == "testraster" and preset.get("tested") is not False
+    return "testraster" if burned else "handmatig"
 
 
 def _day(value) -> str | None:
@@ -868,8 +880,8 @@ def _within_the_schema(body: dict) -> None:
             continue
         if not low <= float(value) <= high:
             raise LibraryError(
-                f"The catalogue holds {field} between {low} and {high}, and this "
-                f"preset says {value}.",
+                f"The shared catalogue takes “{field_label(field)}” from {low:g} to "
+                f"{high:g}, and this setting has {value:g}. Change the setting first.",
                 code="presetariat.share.outOfRange",
                 values={"field": field, "value": value, "low": low, "high": high},
             )

@@ -35,6 +35,7 @@ def test_device_snapshot_shape(kernel):
         "path",
         "active",
         "laser_status",
+        "activity",
         "paused",
         "connection",
         "line",

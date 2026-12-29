@@ -113,7 +113,6 @@ function aPng(): Uint8Array<ArrayBuffer> {
  * its own value, and one decimal is the most the field ever shows.
  */
 async function aBed() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	await post('/api/design/operations', {
 		type: 'cut',
@@ -152,7 +151,6 @@ async function aBed() {
 	const loaded = await (await fetch(`${BASE}/api/job/load`, { method: 'POST', body: form })).json();
 	imageId = loaded.added?.[0] ?? '';
 	assert.ok(imageId, 'the PNG was not imported');
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 }
 
 before(async () => {
@@ -289,28 +287,33 @@ for (const width of WIDTHS) {
  * The other half of the decision.
  *
  * Speed, power and passes stand fifteen to a list of five layers. They are read far more
- * often than they are changed, so they read as text and take their box under the pointer
- * or on focus — that is why they are *not* a stepper, and this file says so out loud so
- * that the next repair does not turn them into one.
+ * often than they are changed, so in a row they are text: no box at rest, no input at
+ * all. The field is in the edit area, once, and pressing the number in the row puts the
+ * cursor in it. It is still *not* a stepper, and this file says so out loud so that the
+ * next repair does not turn it into one.
  */
-test('a value in a Layers row reads as text until you point at it', async (t) => {
+test('a value in a Layers row reads as text, and its field is one press away', async (t) => {
 	if (!reachable || !browser) return noServer(t, BASE);
 	const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 	const page = await context.newPage();
 	try {
 		await page.goto(`${BASE}/?tab=layers`, { waitUntil: 'domcontentloaded' });
-		await page.waitForSelector('.layer .val input', { timeout: 20000 });
+		await page.waitForSelector('[data-layer] [data-col="speed"]', { timeout: 20000 });
 		await page.waitForTimeout(500);
-		// The input itself: since the shared well is drawn on the field, not on a wrapper.
-		const rest = await page.$eval('.layer .val input', (node) => {
+		assert.equal(await page.locator('[data-layer] input').count(), 0, 'a field in a row');
+		const rest = await page.$eval('[data-layer] [data-col="speed"]', (node) => {
 			const style = getComputedStyle(node);
-			return { border: style.borderTopColor, background: style.backgroundColor };
+			return { border: style.borderTopWidth, background: style.backgroundColor };
 		});
-		const transparent = (colour: string) => /rgba\(0, 0, 0, 0\)|transparent/.test(colour);
 		assert.ok(
-			transparent(rest.border) && transparent(rest.background),
+			rest.border === '0px' && /rgba\(0, 0, 0, 0\)|transparent/.test(rest.background),
 			`a row value draws a box while nobody points at it: border ${rest.border}, background ${rest.background}`
 		);
+		await page.locator('[data-layer] [data-col="speed"]').first().click();
+		await page.waitForFunction(() =>
+			document.activeElement?.matches('.layer-editor input[data-field="speed"]')
+		);
+		assert.equal(await page.locator('.layer-editor .values button').count(), 0, 'the values became steppers');
 	} finally {
 		await context.close();
 	}

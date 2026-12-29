@@ -26,12 +26,12 @@ test('a movement job shows no Python tuple', () => {
 });
 
 test('a tuple without a recognisable point keeps a readable name', () => {
-	assert.equal(jobLabel(job("('home',)")), 'Go home');
+	assert.equal(jobLabel(job("('home',)")), 'Home');
 	assert.equal(jobLabel(job("('rapid_mode',)")), 'Move head');
 });
 
 test('an unknown command is not hidden but is made readable', () => {
-	assert.equal(jobLabel(job("('iets_nieuws', 1, 2, 3)")), 'Machine movement');
+	assert.equal(jobLabel(job("('iets_nieuws', 1, 2, 3)")), 'Movement of the machine');
 });
 
 test('the existing translations stay put', () => {

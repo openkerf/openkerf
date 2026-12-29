@@ -21,50 +21,69 @@ risking a stale id pointing at another element.
 
 import math
 
+from . import effects
 from .commands import CommandRunner
-from .design import _visual_angle
+from .design import _visual_angle, shapes_burned_by
+from .refusals import Refusal, field_label
 
 
-class DesignError(RuntimeError):
-    """
-    A refusal the user can act on, in the user's own terms.
-
-    `code` is optional and exists for one reason: the interface can then say it in
-    the reader's language. The message is English — the source language of this
-    layer — and is what a client without a catalogue shows: curl, a script, a log.
-    A raise without a code is one whose message only a developer reads.
-
-    `values` carries the numbers the sentence needs, for the refusal whose only
-    variable is a constant of ours: the interface then has the number and can put it
-    in its own sentence. Measured before this: "More than 200 bridges in one contour
-    is not a cut any more." came out in English in an otherwise Dutch panel, because
-    a code alone could not carry the 200. A refusal whose numbers are *measured* per
-    call still keeps its English sentence — see the note in `en.ts`.
-    """
-
-    def __init__(
-        self, message: str, code: str | None = None, values: dict | None = None
-    ):
-        super().__init__(message)
-        self.code = code
-        self.values = values
+class DesignError(Refusal):
+    """A refusal the user can act on. See `refusals.Refusal` for the code and the values."""
 
 
 def _finite(value, name: str) -> float:
     try:
         number = float(value)
     except (TypeError, ValueError) as e:
-        raise DesignError(f"{name} has to be a number.") from e
+        raise DesignError(
+            f"“{field_label(name)}” has to be a number.",
+            code="value.notANumber",
+            values={"field": name},
+        ) from e
     if not math.isfinite(number):
-        raise DesignError(f"{name} has to be a finite number.")
+        raise DesignError(
+            f"“{field_label(name)}” has to be a number.",
+            code="value.notANumber",
+            values={"field": name},
+        )
     return number
 
 
 def _positive(value, name: str) -> float:
     number = _finite(value, name)
     if number <= 0:
-        raise DesignError(f"{name} has to be greater than zero.")
+        raise DesignError(
+            f"“{field_label(name)}” has to be greater than zero.",
+            code="value.notPositive",
+            values={"field": name},
+        )
     return number
+
+
+# The layer kinds that burn an area line by line, and so have a line spacing. The engine
+# keeps it as a DPI; on the other kinds it is an ignored key.
+FILLS_AN_AREA = ("op raster", "op image")
+
+# The kinds of layer a library setting is about. Twelve mm/s at 65 % on a line and on an
+# area are two different burns, so numbers measured on the one say nothing about the other.
+# The interface has the same table (`OPERATION_LAYER` in `layers.ts`).
+SETTING_LAYERS = {
+    "snijden": ("op cut",),
+    "graveren-vector": ("op engrave",),
+    "graveren-raster": ("op raster", "op image"),
+    "markeren": ("op engrave", "op dots"),
+}
+
+
+def interval_to_dpi(interval_mm) -> int:
+    """
+    The line spacing in the engine's own word for it: 0.1 mm is 254 dpi.
+
+    One conversion, because a setting that comes off a board has to burn the way that
+    board burned: its squares are drawn with this number (`testgrid.py`), and applying the
+    setting to a layer uses the same one (`apply_settings`).
+    """
+    return int(round(25.4 / float(interval_mm)))
 
 
 def _mm(value: float) -> str:
@@ -117,7 +136,10 @@ def _ids(value) -> list[str]:
     if isinstance(value, str):
         value = [value]
     if not isinstance(value, (list, tuple)) or not value:
-        raise DesignError("Name at least one element.", code="edit.needsElement")
+        raise DesignError(
+            "Select at least one shape first.",
+            code="edit.needsElement",
+        )
     return [str(v) for v in value]
 
 
@@ -133,6 +155,29 @@ def _subpath_count(node) -> int:
         return 0
 
 
+def find_nodes(elements, ids) -> list:
+    """
+    The node behind each id, in the order asked, `None` for an id nothing carries.
+
+    One walk through the tree for the whole selection. The engine's `find_node` walks it
+    again for every id, so an edit on a selection cost the square of the design: measured
+    on moving 800 shapes, 966,000 nodes visited and 0.25 of the 0.26 s. Like `find_node`,
+    the first node with an id is the one that has it.
+    """
+    ids = list(ids)
+    # Anything that is not a string is no id; an unhashable one may not break the lookup.
+    missing = {node_id for node_id in ids if isinstance(node_id, str)}
+    found = {}
+    if missing:
+        for node in elements.flat():
+            if node.id in missing:
+                found[node.id] = node
+                missing.discard(node.id)
+                if not missing:
+                    break
+    return [found.get(node_id) if isinstance(node_id, str) else None for node_id in ids]
+
+
 class DesignEditor:
     def __init__(self, kernel, runner: CommandRunner | None = None):
         self.kernel = kernel
@@ -143,13 +188,18 @@ class DesignEditor:
         return self.kernel.elements
 
     def _node(self, node_id: str):
-        node = self.elements.find_node(node_id)
-        if node is None:
-            raise DesignError(
-                f"Element {node_id} does not exist (any more). Refresh the design.",
-            code="edit.staleElement",
-            )
-        return node
+        return self._nodes([node_id])[0]
+
+    def _nodes(self, node_ids) -> list:
+        node_ids = list(node_ids)
+        nodes = find_nodes(self.elements, node_ids)
+        for node_id, node in zip(node_ids, nodes):
+            if node is None:
+                raise DesignError(
+                    "That shape is no longer there. Select the shapes again.",
+                    code="edit.staleElement",
+                )
+        return nodes
 
     def _target(self, element_ids, verb: str = "changed") -> list:
         """
@@ -163,7 +213,7 @@ class DesignEditor:
         # module, and a module-level import back would be a circle.
         from .locking import refuse_locked
 
-        nodes = [self._node(node_id) for node_id in _ids(element_ids)]
+        nodes = self._nodes(_ids(element_ids))
         refuse_locked(nodes, verb)
         self.elements.set_emphasis(nodes)
         return nodes
@@ -210,15 +260,16 @@ class DesignEditor:
             known = [value for value in angles if value is not None]
             if not known:
                 raise DesignError(
-                    "The angle of this selection cannot be read off; "
-                    "use the 1° or 90° steps.",
+                    "These shapes have no single angle to turn from. Use the steps of "
+                    "1° or 90°.",
                     code="edit.mixedAngle",
                 )
             spread = max(known) - min(known)
             if spread > 0.01:
                 raise DesignError(
-                    "These shapes sit at different angles. "
-                    "Turn them with the steps, or make them equal first."
+                    "These shapes stand at different angles. Turn them with the steps, "
+                    "or make their angles equal first.",
+                    code="edit.anglesDiffer",
                 )
             angle -= known[0]
         angle %= 360.0
@@ -238,7 +289,7 @@ class DesignEditor:
         operations at once.
         """
         operation = self._operation(operation_id)
-        nodes = [self._node(node_id) for node_id in _ids(element_ids)]
+        nodes = self._nodes(_ids(element_ids))
 
         added, refused = 0, []
         with self.elements.undoscope("Assign to operation"):
@@ -261,9 +312,10 @@ class DesignEditor:
         self._refresh()
         if refused and not added:
             raise DesignError(
-                _takes_only(operation, len(refused)),
+                "This layer cannot hold these shapes, so nothing was changed. Dots "
+                "takes only points; Cut and Line engrave take no images. Choose "
+                "another layer.",
                 code="layer.takesOnly",
-                values={"n": len(refused), "kind": _layer_kind(operation)},
             )
         answer = {"operation_id": operation_id, "added": added}
         if refused:
@@ -275,7 +327,25 @@ class DesignEditor:
 
     def unassign(self, element_ids, operation_id: str) -> dict:
         operation = self._operation(operation_id)
-        targets = {id(self._node(node_id)) for node_id in _ids(element_ids)}
+        nodes = self._nodes(_ids(element_ids))
+        chosen = {id(node) for node in nodes}
+        targets = chosen | {
+            id(effect)
+            for effect, inside in effects.holding(nodes)
+            if len(inside) == len(effects.shapes_of(effect))
+        }
+        # A hatch burns all its shapes or none, so part of them cannot leave the layer.
+        # Asked before anything moves, because "removed" would otherwise be untrue.
+        for reference in operation.children:
+            node = getattr(reference, "node", None)
+            if node is None or id(node) in targets:
+                continue
+            if any(id(shape) in chosen for shape in shapes_burned_by(node)):
+                raise DesignError(
+                    "This shape shares a hatch or wobble with other shapes in this "
+                    "layer. Select those as well, then try again.",
+                    code="layer.sharedEffect",
+                )
 
         removed = 0
         with self.elements.undoscope("Remove from operation"):
@@ -284,6 +354,7 @@ class DesignEditor:
                 if node is not None and id(node) in targets:
                     reference.remove_node()
                     removed += 1
+            effects.drop_idle(self.elements)
         self._refresh()
         return {"operation_id": operation_id, "removed": removed}
 
@@ -303,7 +374,7 @@ class DesignEditor:
         burn the whole path *and* its pieces, so the dead references go here.
         """
         ids = _ids(element_ids)
-        nodes = [self._node(node_id) for node_id in ids]
+        nodes = self._nodes(ids)
         splitsbaar = [node for node in nodes if _subpath_count(node) > 1]
         skipped = len(nodes) - len(splitsbaar)
         if not splitsbaar:
@@ -316,6 +387,9 @@ class DesignEditor:
         self._drop_dead_references()
         self.elements.validate_ids()
         created = [node for node in self.elements.elems() if id(node) not in before]
+        for node in created:
+            if effects.wobbled(node):
+                effects.leave_layers(node)
         self.elements.set_emphasis(created)
         self._refresh()
         return {
@@ -329,9 +403,17 @@ class DesignEditor:
         Removing references to elements that are no longer in the tree.
 
         Only `reference` children: an operation can also have a real child (`effect hatch`),
-        and that is not a reference and may stay.
+        and that is not a reference and may stay. And a reference to a hatch is alive as
+        long as the hatch is in the tree: counted by the shapes alone, splitting any path
+        took every hatch on the bed out of its layer, so it no longer burned.
         """
         levend = {id(node) for node in self.elements.elems()}
+        # An effect and not a group: a split path comes back as one, and the layer refers to it.
+        levend |= {
+            id(node)
+            for node in self.elements.elems_nodes()
+            if str(node.type).startswith("effect ")
+        }
         dropped = 0
         for operation in list(self.elements.ops()):
             for child in list(operation.children):
@@ -352,6 +434,7 @@ class DesignEditor:
         dpi=None,
         overscan_mm=None,
         bidirectional=None,
+        interval_mm=None,
     ) -> dict:
         """
         Write laser settings onto an operation — how a preset lands in the job.
@@ -359,8 +442,24 @@ class DesignEditor:
         MeerK40t stores power on a 0–1000 scale, not as a percentage, so a
         preset of 65% becomes 650. Getting that wrong would be a factor of ten
         on a machine that burns.
+
+        A preset for an area carries its line spacing, and the layer keeps that as a DPI.
+        Tested at 0.1 mm and applied without it, a layer burned at the 500 dpi it happened
+        to have: twice the lines, so twice the heat. A layer that does not fill an area has
+        no DPI and leaves it alone.
         """
         operation = self._operation(operation_id)
+        if interval_mm and str(operation.type) in FILLS_AN_AREA:
+            dpi = interval_to_dpi(interval_mm)
+            # Before anything is written: a refusal halfway would leave the speed of one
+            # setting beside the DPI of another.
+            if not 10 <= dpi <= 2000:
+                raise DesignError(
+                    f"A layer cannot burn a line spacing of {float(interval_mm):g} mm. "
+                    "Change it in this setting to a value between 0.013 and 2.5 mm.",
+                    code="layer.intervalRange",
+                    values={"interval": float(interval_mm)},
+                )
         applied = {}
         with self.elements.undoscope("Apply preset"):
             if speed is not None:
@@ -369,7 +468,10 @@ class DesignEditor:
             if power_percent is not None:
                 percent = _finite(power_percent, "power_percent")
                 if not 0 < percent <= 100:
-                    raise DesignError("power_percent has to be between 0 and 100.")
+                    raise DesignError(
+                        "Power must be above 0 and at most 100 percent.",
+                        code="layer.powerRange",
+                    )
                 operation.power = percent * 10
                 applied["power"] = operation.power
             if passes is not None:
@@ -382,13 +484,19 @@ class DesignEditor:
                 # too low gives stripes.
                 value = _positive(dpi, "dpi")
                 if not 10 <= value <= 2000:
-                    raise DesignError("dpi has to be between 10 and 2000.")
+                    raise DesignError(
+                        "The DPI has to be between 10 and 2000.",
+                        code="layer.dpiRange",
+                    )
                 operation.dpi = value
                 applied["dpi"] = value
             if overscan_mm is not None:
                 distance = _finite(overscan_mm, "overscan_mm")
                 if not 0 <= distance <= 50:
-                    raise DesignError("overscan_mm has to be between 0 and 50.")
+                    raise DesignError(
+                        "Overscan has to be between 0 and 50 mm.",
+                        code="layer.overscanRange",
+                    )
                 # In the engine overscan is a length-with-unit, not a number.
                 operation.overscan = f"{distance}mm"
                 applied["overscan"] = operation.overscan
@@ -401,7 +509,10 @@ class DesignEditor:
     def _operation(self, operation_id: str):
         operation = self._node(operation_id)
         if not str(operation.type).startswith(("op ", "effect ")):
-            raise DesignError(f"{operation_id} is not an operation.")
+            raise DesignError(
+                "This layer is no longer there. Choose another one.",
+                code="layer.gone",
+            )
         return operation
 
     @staticmethod

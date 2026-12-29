@@ -16,7 +16,8 @@
 	import Notice from '$components/Notice.svelte';
 	import EmptyState from '$components/EmptyState.svelte';
 	import { KINDS, kindOfMachine, type CatalogFamily, type ScanResult, type Finding } from '$lib/machines.svelte';
-	import { i18n, t, type MessageKey } from '$lib/i18n/index.svelte';
+	import { again, i18n, t, type MessageKey } from '$lib/i18n/index.svelte';
+	import { noteText } from '$lib/i18n/core.ts';
 	import { createStore } from '$lib/setup.svelte';
 
 	const store = createStore();
@@ -93,7 +94,7 @@
 			// The connection travels along as a parameter, so the back button and a
 			// refresh keep working — the same rule as for the rest of the wizard.
 			params.set('connection', JSON.stringify(vondst.settings));
-			params.set('found', `${vondst.title} · ${vondst.where}`);
+			params.set('found', `${noteText(vondst.title)} · ${vondst.where}`);
 		}
 		goto(`/setup/name?${params}`);
 	}
@@ -140,7 +141,7 @@
 <svelte:head><title>{t('setup.head.kind')}</title></svelte:head>
 
 <section class="setup">
-	{#if store.error}<Notice tone="danger" live>{store.error}</Notice>{/if}
+	{#if store.error}<Notice tone="danger" live>{again(store.error)}</Notice>{/if}
 
 	<h1 class="title">{t('setup.whatKind')}</h1>
 	<p>{t('setup.whatKind.body')}</p>
@@ -202,12 +203,12 @@
 									{t(zeker.woord)}
 								</span>
 							</div>
-							<div class="vondsttitel">{vondst.title}</div>
+							<div class="vondsttitel">{noteText(vondst.title)}</div>
 							<div class="help mono waar">
 								{vondst.where}{vondst.detail ? ` · ${vondst.detail}` : ''}
 							</div>
 
-							<p class="help">{vondst.why}</p>
+							<p class="help">{noteText(vondst.why)}</p>
 
 							{#if vondst.suggestions.length > 1}
 								<div class="model">
@@ -248,17 +249,17 @@
 			{:else}
 				<EmptyState title={t('setup.nothing')} text={t('setup.nothing.body')} />
 				{#if resultaat.notes.length === 1}
-					<p class="help">{resultaat.notes[0]}</p>
+					<p class="help">{noteText(resultaat.notes[0])}</p>
 				{:else if resultaat.notes.length}
 					<ul class="help notities">
-						{#each resultaat.notes as notitie}<li>{notitie}</li>{/each}
+						{#each resultaat.notes as notitie}<li>{noteText(notitie)}</li>{/each}
 					</ul>
 				{/if}
 				<!-- Where it looked belongs with it: without that "nothing found" cannot be
 				     checked and so cannot be trusted. -->
 				<p class="help herkomst">
 					{t('setup.searchedIn', {
-						where: resultaat.searched.join(', ') || t('setup.searchedIn.nothing'),
+						where: resultaat.searched.map(noteText).join(', ') || t('setup.searchedIn.nothing'),
 						seconds: i18n.number(resultaat.duration_ms / 1000, 1)
 					})}
 				</p>
@@ -294,7 +295,7 @@
 
 	<p class="help anders">
 		{t('setup.notListed')}
-		<a class="link" href="/setup/type">{t('setup.fullList')}</a>
+		<a class="link" href="/setup/type">{t('setup.showAllModels')}</a>
 	</p>
 </section>
 

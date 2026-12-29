@@ -153,7 +153,7 @@ def test_an_unknown_tracer_says_which_ones_there_are(client, images):
     )
 
     assert response.status_code == 409
-    assert "available: " in response.json()["detail"]
+    assert "not available" in response.json()["detail"]
     assert "vectrace" in response.json()["detail"]
 
 

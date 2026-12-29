@@ -7,6 +7,13 @@ const BASE = process.env.OK_BASE ?? 'http://127.0.0.1:8184';
 
 test('Job starts quiet; machine setup unfolds without issuing commands', async (t) => {
   if (!await fetch(BASE).then(r => r.ok).catch(() => false)) return noServer(t, BASE);
+  // Work of its own: what an earlier test left on the bed is not to be counted on.
+  await fetch(`${BASE}/api/project/new`, { method: 'POST' });
+  await fetch(`${BASE}/api/design/elements`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ type: 'rect', x_mm: 20, y_mm: 20, width_mm: 30, height_mm: 30 })
+  });
   const browser = await chromium.launch();
   try {
     const snapshot = await (await fetch(`${BASE}/api/status`)).json();
@@ -36,7 +43,7 @@ test('Job starts quiet; machine setup unfolds without issuing commands', async (
         } else await route.continue();
       });
       await page.goto(`${BASE}/?tab=job`);
-      const explore = page.getByRole('button', { name: language === 'en' ? 'Look around without a machine' : 'Rondkijken zonder machine', exact: true });
+      const explore = page.getByRole('button', { name: language === 'en' ? 'Continue without a machine' : 'Verder zonder machine', exact: true });
       await explore.or(page.locator('details.machinevouw')).waitFor({ state: 'visible' });
       if (await explore.isVisible()) await explore.click();
       const machine = page.locator('details.machinevouw');

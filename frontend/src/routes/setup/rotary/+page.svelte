@@ -17,7 +17,7 @@
 	import NumberField from '$components/NumberField.svelte';
 	import Notice from '$components/Notice.svelte';
 	import Why from '$components/Why.svelte';
-	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { again, i18n, t } from '$lib/i18n/index.svelte';
 	import { createStore } from '$lib/setup.svelte';
 	import { rotary } from '$lib/rotary.svelte';
 	import {
@@ -139,7 +139,7 @@
 <svelte:head><title>{t('rotary.head')}</title></svelte:head>
 
 <section class="setup">
-	{#if rotary.error}<Notice tone="danger" live>{rotary.error}</Notice>{/if}
+	{#if rotary.error}<Notice tone="danger" live>{again(rotary.error)}</Notice>{/if}
 
 	<h1 class="title">{t('rotary.title')}</h1>
 

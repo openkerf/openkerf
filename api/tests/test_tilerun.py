@@ -7,7 +7,7 @@ out unchanged.
 
 import pytest
 
-from openkerf_api.commands import PLAN_AND_SPOOL, CommandRunner
+from openkerf_api.commands import PLAN_ALL, PLAN_SPOOL, CommandRunner
 from openkerf_api.tiling import Alignment, Point, Rect
 from openkerf_api.tilerun import TileMutator, marker_geometry
 
@@ -31,7 +31,7 @@ def test_a_plain_job_still_takes_the_single_line_route(kernel):
 
     runner._plan_and_spool()
 
-    assert gedraaid == [PLAN_AND_SPOOL]
+    assert gedraaid == [PLAN_ALL, PLAN_SPOOL]
 
 
 def test_a_mutator_gets_the_plan_steps_and_can_replace_them(kernel):
@@ -457,7 +457,7 @@ def test_burning_the_same_tile_twice_asks_first(kernel, tmp_path):
 
     with pytest.raises(DesignError) as error:
         server.tiles.burn()
-    assert "already been burned" in str(error.value)
+    assert "already burned" in str(error.value)
 
     # With confirmation it is allowed.
     assert server.tiles.burn(confirm_reburn=True)["burned_length_mm"] > 0

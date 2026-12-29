@@ -23,6 +23,7 @@ shapes it sees) would pull a board apart after all.
 """
 
 from .edits import DesignError, _finite
+from .effects import is_effect
 
 
 class Nesting:
@@ -39,7 +40,10 @@ class Nesting:
 
         margin = _finite(margin_mm, "margin_mm")
         if margin < 0:
-            raise DesignError("A negative margin makes the shapes overlap.")
+            raise DesignError(
+                "With a margin below zero the shapes overlap. Use zero or more.",
+                code="nest.badMargin",
+            )
         origin_x = _finite(origin_x_mm, "origin_x_mm")
         origin_y = _finite(origin_y_mm, "origin_y_mm")
 
@@ -50,7 +54,10 @@ class Nesting:
         for element_id in ids or []:
             node = self.elements.find_node(element_id)
             if node is None:
-                raise DesignError(f"Element {element_id} does not exist (any more).")
+                raise DesignError(
+                    "That shape is no longer there. Select the shapes again.",
+                    code="edit.staleElement",
+                )
             groep = self._group_of(node)
             leden = self._members(groep) if groep is not None else [node]
             sleutel = id(groep) if groep is not None else id(node)
@@ -71,7 +78,10 @@ class Nesting:
             volgorde.append(sleutel)
         boxes = [eenheden[key] for key in volgorde]
         if len(boxes) < 2:
-            raise DesignError("Choose at least two shapes to nest.", code="nest.needsTwo")
+            raise DesignError(
+                "Select at least two shapes to nest.",
+                code="nest.needsTwo",
+            )
 
         width_mm = self._bed_width()
         widest = max(box["width"] for box in boxes)
@@ -133,7 +143,7 @@ class Nesting:
         """Every shape under a group, however deeply nested."""
         leden = []
         for child in getattr(groep, "children", []) or []:
-            if getattr(child, "type", "") == "group":
+            if getattr(child, "type", "") == "group" or is_effect(child):
                 leden.extend(cls._members(child))
             elif getattr(child, "bounds", None):
                 leden.append(child)

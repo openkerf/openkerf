@@ -279,26 +279,20 @@ def test_importing_a_second_drawing_adds_to_the_first(kernel, local_client):
     assert kernel.elements.find_node(body["added"][0]) is not None
 
 
-def test_an_import_onto_work_leaves_the_design_unsaved(kernel, local_client):
+def test_every_import_is_a_change_that_has_to_be_saved(kernel, local_client):
     """
-    An empty bed plus a file *is* that file; a mixture exists nowhere on disk.
-
-    The route marked the design clean after every load, which was right while
-    importing replaced everything. Now that it adds, that would tell the recovery
-    file there is nothing to keep — and the work you imported onto would be the
-    thing that gets lost.
+    Also the first file on an empty bed: it is somewhere on that person's computer, but
+    not in a project yet.
     """
     svg = (
         b'<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="80mm">'
         b'<rect x="1" y="1" width="20" height="10"/></svg>'
     )
-
-    local_client.post("/api/job/load", files={"file": ("one.svg", svg, "image/svg+xml")})
-    assert local_client.get("/api/design").json()["dirty"] is False
-
-    local_client.post("/api/job/load", files={"file": ("two.svg", svg, "image/svg+xml")})
-
-    assert local_client.get("/api/design").json()["dirty"] is True
+    for name in ("one.svg", "two.svg"):
+        local_client.post("/api/job/load", files={"file": (name, svg, "image/svg+xml")})
+        assert local_client.get("/api/design").json()["dirty"] is True
+        assert local_client.post("/api/project/save").json()["name"] == "one"
+        assert local_client.get("/api/design").json()["dirty"] is False
 
 
 def test_load_refuses_a_file_that_is_not_a_drawing(kernel, local_client):
@@ -313,11 +307,51 @@ def test_load_refuses_a_file_that_is_not_a_drawing(kernel, local_client):
     )
 
     assert response.status_code == 409
-    message = " ".join(response.json()["detail"]["output"])
+    message = response.json()["detail"]
+    assert response.headers["X-OpenKerf-Error"] == "load.unreadable"
     assert "broken.svg" in message
     # The user's language, not the protocol's: no "Malformed", no temp path.
     assert "Malformed" not in message
     assert "/var/" not in message
+
+
+def _a_photo() -> bytes:
+    from io import BytesIO
+
+    from PIL import Image
+
+    out = BytesIO()
+    Image.effect_noise((200, 200), 60).save(out, "JPEG")
+    return out.getvalue()
+
+
+@pytest.mark.parametrize(
+    "name, data, code",
+    [
+        ("photo.jpg", _a_photo()[:900], "load.unreadable"),
+        ("photo.png", b"not a picture", "load.unreadable"),
+        ("notes.txt", b"hello\n", "load.unsupported"),
+        ("letter.docx", b"PK\x03\x04", "load.unsupported"),
+    ],
+)
+def test_load_tells_a_damaged_or_wrong_file_from_an_empty_drawing(
+    kernel, local_client, name, data, code
+):
+    """Each of these said "holds no shapes, look for a hidden layer" before."""
+    answer = local_client.post(
+        "/api/job/load", files={"file": (name, data, "application/octet-stream")}
+    )
+    assert answer.status_code == 409
+    assert answer.headers["X-OpenKerf-Error"] == code
+    assert name in answer.json()["detail"]
+    assert "hidden" not in answer.json()["detail"]
+
+
+def test_load_still_takes_a_whole_photo(kernel, local_client):
+    answer = local_client.post(
+        "/api/job/load", files={"file": ("photo.jpg", _a_photo(), "image/jpeg")}
+    )
+    assert answer.status_code == 200, answer.text
 
 
 def test_load_says_so_when_the_file_holds_no_shapes(kernel, local_client):
@@ -329,7 +363,8 @@ def test_load_says_so_when_the_file_holds_no_shapes(kernel, local_client):
     )
 
     assert response.status_code == 409
-    assert "no shapes" in " ".join(response.json()["detail"]["output"])
+    assert response.headers["X-OpenKerf-Error"] == "load.noShapes"
+    assert "no shapes" in response.json()["detail"]
 
 
 def test_upload_filename_cannot_escape_the_upload_directory(kernel):
@@ -355,11 +390,15 @@ def test_capabilities_reflect_the_active_device(kernel, local_client):
     assert ruida["stop"] is True
 
 
-def test_unsupported_action_reports_a_conflict(local_client):
+def test_unsupported_action_reports_a_conflict(local_client, told):
     """The dummy device has no pause; that must be a clean 409, not a 500."""
     response = local_client.post("/api/job/pause")
     assert response.status_code == 409
-    assert "not a registered command" in " ".join(response.json()["detail"]["output"])
+    assert response.headers["X-OpenKerf-Error"] == "internal"
+    # What the console said is for a report, so it is among the machine's messages.
+    assert "not a registered command" in " ".join(
+        text for event in told if event["code"] == "internal" for text in event["args"]
+    )
 
 
 # ------------------------------------------------------------- CommandRunner
@@ -398,7 +437,7 @@ def test_starting_an_empty_design_is_refused(local_client):
 
     assert response.status_code == 409
     message = response.json()["detail"]
-    assert "nothing ready to burn" in message
+    assert "nothing to burn" in message
     # And it says what to do about it.
     assert "layer" in message
 

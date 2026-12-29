@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import type { MessageKey } from '$lib/i18n/core';
-	import { apiError } from '$lib/i18n/core';
-	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { apiError, noAnswer } from '$lib/i18n/core';
+	import { again, i18n, keep, t } from '$lib/i18n/index.svelte';
 	import Dialog from './Dialog.svelte';
 	import FontPicker from './FontPicker.svelte';
 	import GeneratorPreview from './GeneratorPreview.svelte';
@@ -125,7 +125,18 @@
 	});
 
 	// The types python-barcode can handle that make sense on a laser.
-	const BARCODES = ['code128', 'code39', 'ean13', 'ean8', 'upca', 'itf', 'issn'];
+	// By the name on the packaging of a scanner, not by the library's key.
+	const BARCODES: Record<string, string> = {
+		code128: 'Code 128',
+		code39: 'Code 39',
+		ean13: 'EAN-13',
+		ean8: 'EAN-8',
+		upca: 'UPC-A',
+		itf: 'ITF',
+		issn: 'ISSN'
+	};
+	/** How many digits these take; the check digit comes behind them by itself. */
+	const DIGITS: Record<string, number> = { ean13: 12, ean8: 7, upca: 11 };
 
 	// "Grid" was called the same as the test grid, and that is something else
 	// entirely. "Repeat" says what it does.
@@ -410,7 +421,7 @@
 			preview = data;
 		} catch (e) {
 			if (mijn === round)
-				previewError = t('error.network', { message: e instanceof Error ? e.message : e });
+				previewError = noAnswer(e);
 		} finally {
 			if (mijn === round) previewPending = false;
 		}
@@ -452,7 +463,7 @@
 			return;
 		}
 		if (unfinished) {
-			previewError = t('gen.incomplete');
+			previewError = keep(() => t('gen.incomplete'));
 			return;
 		}
 		previewPending = true;
@@ -478,7 +489,7 @@
 					: t('gen.tail.fits', { parts: preview.parts.length })
 			}`;
 		const b = preview.bounds;
-		const size = (v: number) => (v >= 100 ? v.toFixed(0) : v.toFixed(1));
+		const size = (v: number) => i18n.number(v, v >= 100 ? 0 : 1);
 		return ` — ${t('gen.tail.size', { width: size(b[2] - b[0]), height: size(b[3] - b[1]) })}`;
 	});
 	let actionKey = $derived<MessageKey>(
@@ -518,7 +529,7 @@
 		<p class="help warn said">{t('gen.needsSelection')}</p>
 	{/if}
 	{#if error}
-		<div class="said"><Notice tone="danger" live>{error}</Notice></div>
+		<div class="said"><Notice tone="danger" live>{again(error)}</Notice></div>
 	{/if}
 	{#if notice}
 		<div class="said"><Notice tone="info" live>{notice}</Notice></div>
@@ -530,12 +541,12 @@
 		{#if !blocked}<p class="help lead">{t('gen.grid.lead')}</p>{/if}
 		<div class="fields">
 			<div class="pair">
-				<NumberField label={t('gen.columns')} step={1} min={1} bind:value={grid.columns} />
-				<NumberField label={t('gen.rows')} step={1} min={1} bind:value={grid.rows} />
+				<NumberField label={t('gen.columns')} step={1} whole min={1} bind:value={grid.columns} />
+				<NumberField label={t('gen.rows')} step={1} whole min={1} bind:value={grid.rows} />
 			</div>
 			<div class="pair">
 				<NumberField label={t('gen.gapX')} unit="mm" step={0.5} bind:value={grid.gap_x_mm} />
-				<NumberField label={t('gen.gapY')} unit="mm" step={0.5} bind:value={grid.gap_y_mm} />
+				<NumberField label={t('gen.hinge.rows')} unit="mm" step={0.5} bind:value={grid.gap_y_mm} />
 			</div>
 			<!-- The one thing in this dialog that reads from outside the drawing. It goes
 			     through `opdracht()` with everything else, so the preview and the button
@@ -562,7 +573,7 @@
 		<p class="help lead">{t('gen.radial.lead')}</p>
 		<div class="fields">
 			<div class="pair">
-				<NumberField label={t('gen.count')} step={1} min={2} bind:value={radial.repeats} />
+				<NumberField label={t('gen.count')} step={1} whole min={2} bind:value={radial.repeats} />
 				<NumberField label={t('gen.radius')} unit="mm" step={1} bind:value={radial.radius_mm} />
 			</div>
 			<label class="check"
@@ -574,7 +585,7 @@
 		<p class="help lead">{t('gen.polygon.lead')}</p>
 		<div class="fields">
 			<div class="pair">
-				<NumberField label={t('gen.corners')} step={1} min={3} bind:value={polygon.corners} />
+				<NumberField label={t('gen.corners')} step={1} whole min={3} bind:value={polygon.corners} />
 				<NumberField label={t('gen.radius')} unit="mm" step={1} bind:value={polygon.radius_mm} />
 			</div>
 			<div class="pair">
@@ -642,14 +653,14 @@
 					bind:value={bar.text}
 				/></label
 			>
-			{#if ['ean13', 'ean8', 'upca'].includes(bar.kind)}
-				<p class="help">{t('gen.barcode.numeric', { type: bar.kind.toUpperCase() })}</p>
+			{#if DIGITS[bar.kind]}
+				<p class="help">{t('gen.barcode.numeric', { type: BARCODES[bar.kind], digits: DIGITS[bar.kind] })}</p>
 			{/if}
 			<label>
 				<span>{t('gen.barcode.type')}</span>
 				<select bind:value={bar.kind}>
-					{#each BARCODES as item (item)}
-						<option value={item}>{item}</option>
+					{#each Object.entries(BARCODES) as [kind, name] (kind)}
+						<option value={kind}>{name}</option>
 					{/each}
 				</select>
 			</label>
@@ -711,7 +722,7 @@
 					bind:value={focus.z_from_mm}
 				/>
 				<NumberField label={t('gen.focus.to')} unit="mm" step={0.5} bind:value={focus.z_to_mm} />
-				<NumberField label={t('gen.focus.marks')} step={1} min={2} bind:value={focus.marks} />
+				<NumberField label={t('gen.focus.marks')} step={1} whole min={2} bind:value={focus.marks} />
 			</div>
 			<!-- Which way is which. "+2" on the board says nothing by itself, and the sign
 			     convention is the same one the drop per pass uses — one rule, not two. -->
@@ -778,7 +789,7 @@
 	</div>
 
 	<!-- The shape beside the form that makes it. -->
-	<GeneratorPreview kind={tab} values={currentValues} {preview} failure={previewError}>
+	<GeneratorPreview kind={tab} values={currentValues} {preview} failure={again(previewError)}>
 		{#if current.needsSelection}
 			{t('gen.preview.sketch')}
 		{:else if !voorbeeldbaar}
@@ -791,7 +802,7 @@
 	{#snippet footer()}
 		{#if buttonTail}<p class="output-summary" role="status">{buttonTail.replace(/^ — /, '')}</p>{/if}
 		<button class="btn primary" disabled={actionBlocked}
-			title={busy ? t('reason.busy') : blocked ? t('reason.pickShape') : previewError ?? (previewPending ? t('gen.preview.calculating') : !voorbeeldbaar ? t('reason.needsText') : undefined)}
+			title={busy ? t('reason.busy') : blocked ? t('reason.pickShape') : again(previewError) ?? (previewPending ? t('gen.preview.calculating') : !voorbeeldbaar ? t('reason.needsText') : undefined)}
 			onclick={() => run(opdracht())}>
 			{t(actionKey, { n: n(grid.columns) * n(grid.rows), tail: '' })}
 		</button>

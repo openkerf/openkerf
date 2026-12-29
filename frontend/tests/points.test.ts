@@ -44,7 +44,7 @@ test('placing points does not fall back to Select after every one', () => {
 });
 
 
-test('the stencil is reachable, and the window reads the route that measures', () => {
+test('the stencil is reachable, and the page reads the route that measures', () => {
 	// The rule this file's neighbours were written for: a route with no caller is not a
 	// feature. `POST /api/design/stencil` is the whole of the stencil, and it is reached
 	// from exactly one place — the menu row — through one client method.
@@ -55,14 +55,16 @@ test('the stencil is reachable, and the window reads the route that measures', (
 	const edits = src('lib', 'edits.svelte.ts');
 	assert.match(edits, /'\/api\/design\/stencil'/, 'nothing calls the stencil route');
 
-	// The window measures before it acts, and it measures on the same route with a flag
+	// The page measures before it acts, and it measures on the same route with a flag
 	// rather than on a second code path: a preview that is its own arithmetic is a preview
 	// that can disagree with what happens.
-	const dialog = src('lib', 'components', 'StencilDialog.svelte');
-	assert.match(dialog, /onLook\(width, each\)/);
-	assert.match(dialog, /onApply\(numbers\.bridge, numbers\.per\)/);
+	const dialog = src('lib', 'components', 'StencilPage.svelte');
+	assert.match(dialog, /ids: \[\.\.\.ids\], bridge_mm: bridge, per_island: per/);
+	assert.match(dialog, /edits\.look\('\/api\/design\/stencil', body, signal\)/);
+	assert.match(edits, /\{ \.\.\.body, preview: true \}/);
+	assert.match(dialog, /onApply\(bridge, per\)/);
 	const page = src('routes', '+page.svelte');
-	assert.match(page, /edits\.stencil\(design\.selectedIds, bridgeMm, perIsland, true,/);
+	assert.match(page, /edits\.stencil\(design\.selectedIds, bridge, per\)/);
 
 	// And the crossing is written the way every other number in this app is written. `n` is
 	// the plural selector and is the one value that does not go through `Intl`, so a

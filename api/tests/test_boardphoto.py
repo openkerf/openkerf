@@ -203,7 +203,7 @@ def test_a_board_without_a_code_is_still_filed_by_hand(client):
     refused = upload(client, plank)
     assert refused.status_code == 409
     assert code_of(refused) == "library.photo.noCode"
-    assert "Choose the board" in refused.json()["detail"]
+    assert "Choose the test grid" in refused.json()["detail"]
 
 
 @needs_cv2
@@ -349,7 +349,7 @@ def test_without_opencv_the_id_route_behaves_exactly_as_it_did(client, monkeypat
     assert refused.status_code == 409
     assert code_of(refused) == "library.photo.noDecoder"
     assert "opencv-python-headless" in refused.json()["detail"]
-    assert "Choose the board yourself" in refused.json()["detail"]
+    assert "Choose the test grid from the list" in refused.json()["detail"]
 
 
 def test_an_empty_upload_is_not_a_refusal_about_codes(client):

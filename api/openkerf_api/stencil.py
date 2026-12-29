@@ -55,7 +55,8 @@ be before it burns away or tears under a spray can is a measurement on material.
 
 import math
 
-from .bridges import MAX_COUNT, TAB_TYPES, _Ruler, _carries, path_length
+from .bridges import MAX_COUNT, TAB_TYPES, _carries, _Ruler, path_length, segment_lengths
+from .looking import wanted
 from .tiling import _inside_outline
 
 #: The node types a stencil can work on. The same list the ordinary bridges use, because
@@ -84,8 +85,10 @@ def _subpaths(geom) -> list[list[int]]:
     The segment indices of each subpath, in order.
 
     A `Geomstr` is one flat list of segments with `TYPE_END` markers between subpaths, and
-    a shape from a font is one node holding a dozen of them. Everything below works per
-    subpath, because a contour is what has an inside.
+    a shape from a font is one node holding a dozen of them. A path from an SVG has no
+    markers: there the next contour simply starts somewhere else, and a ring from a file was
+    refused as one open line. Everything below works per subpath, because a contour is what
+    has an inside.
     """
     from meerk40t.core.geomstr import TYPE_END
 
@@ -99,13 +102,19 @@ def _subpaths(geom) -> list[list[int]]:
             current = []
             continue
         if _carries(geom, index):
+            start = geom.segments[index][0]
+            if current and abs(geom.segments[current[-1]][4] - start) > max(
+                1.0, abs(start) * 1e-9
+            ):
+                runs.append(current)
+                current = []
             current.append(index)
     if current:
         runs.append(current)
     return runs
 
 
-def _walk(geom, indices: list[int]):
+def _walk(geom, indices: list[int], measured=None):
     """
     Points along one contour, each with where it came from.
 
@@ -114,7 +123,9 @@ def _walk(geom, indices: list[int]):
     turn a crossing into a percentage of the whole path; the distance along the contour is
     needed to keep a gap off the contour's own seam — see `_crossings`.
     """
-    lengths = [abs(float(geom.length(i))) for i in indices]
+    if measured is None:
+        measured = segment_lengths(geom)
+    lengths = [float(measured[i]) for i in indices]
     lengths = [value if math.isfinite(value) else 0.0 for value in lengths]
     total = sum(lengths)
     if total <= 0:
@@ -144,7 +155,25 @@ def _closed(points) -> bool:
     return abs(points[0] - points[-1]) < max(1.0, abs(points[0]) * 1e-9)
 
 
-def contours(geom) -> list[dict]:
+def _box(points) -> tuple:
+    across, down = [p.real for p in points], [p.imag for p in points]
+    return min(across), min(down), max(across), max(down)
+
+
+def _holds(contour: dict, point) -> bool:
+    """
+    Does this point lie inside this contour?
+
+    The box first: 800 rectangles in a row took more than two minutes of walking round
+    contours the point was nowhere near.
+    """
+    left, top, right, bottom = contour["box"]
+    if not (left <= point.real <= right and top <= point.imag <= bottom):
+        return False
+    return _inside_outline(point, [contour["points"]])
+
+
+def contours(geom, check=wanted) -> list[dict]:
     """
     Every contour of a geometry, with its points, its provenance and its nesting depth.
 
@@ -152,14 +181,17 @@ def contours(geom) -> list[dict]:
     encloses is material with an opening around it — an island.
     """
     found = []
+    measured = segment_lengths(geom)
     for indices in _subpaths(geom):
-        points, places, along, length = _walk(geom, indices)
+        check()
+        points, places, along, length = _walk(geom, indices, measured)
         if len(points) < 3:
             continue
         found.append(
             {
                 "indices": indices,
                 "points": points,
+                "box": _box(points),
                 "places": places,
                 "along": along,
                 "length": length,
@@ -167,9 +199,10 @@ def contours(geom) -> list[dict]:
             }
         )
     for i, contour in enumerate(found):
+        check()
         probe = contour["points"][0]
         contour["depth"] = sum(
-            1 for j, other in enumerate(found) if j != i and _inside_outline(probe, [other["points"]])
+            1 for j, other in enumerate(found) if j != i and _holds(other, probe)
         )
     for i, contour in enumerate(found):
         # The parent is the deepest contour that contains this one: on a letter that is the
@@ -179,7 +212,7 @@ def contours(geom) -> list[dict]:
         parents = [
             (found[j]["depth"], j)
             for j in range(len(found))
-            if j != i and _inside_outline(probe, [found[j]["points"]])
+            if j != i and _holds(found[j], probe)
         ]
         contour["parent"] = max(parents)[1] if parents else None
     return found
@@ -190,21 +223,36 @@ def islands(found: list[dict]) -> list[int]:
     return [i for i, contour in enumerate(found) if contour["depth"] % 2 == 1]
 
 
+class _Rulers(dict):
+    """A ruler per segment, made when one is asked for: a bridge needs four of them."""
+
+    def __init__(self, geom, lengths):
+        super().__init__()
+        self._geom, self._lengths = geom, lengths
+
+    def __missing__(self, index):
+        self[index] = ruler = _Ruler(self._geom, index, float(self._lengths[index]))
+        return ruler
+
+
 def _cumulative(geom):
-    """Arc length before each segment, and the total, in engine units."""
+    """
+    Arc length before each segment, and the total, in engine units.
+
+    Once per path: `stencil_paths` asked it again for each end of each bridge, and on five
+    lines of Zapfino a Stop then waited 377 ms, and 2.5 s at worst.
+    """
+    lengths = segment_lengths(geom)
     before = {}
     total = 0.0
-    rulers = {}
     for index in range(geom.index):
         if not _carries(geom, index):
             continue
-        length = abs(float(geom.length(index)))
-        if not math.isfinite(length):
-            length = 0.0
+        if not math.isfinite(lengths[index]):
+            lengths[index] = 0.0
         before[index] = total
-        rulers[index] = _Ruler(geom, index, length)
-        total += length
-    return before, rulers, total
+        total += float(lengths[index])
+    return before, _Rulers(geom, lengths), total
 
 
 def _percent(before, rulers, total, place) -> float:
@@ -244,20 +292,20 @@ def _crossings(island: dict, parent: dict, count: int, keep_out: float = 0.0) ->
     paint edge. Spread, because the two shortest are usually neighbours — see `APART`. And
     both ends have to have room for the gap inside their own contour — see `_room`.
     """
+    import numpy as np
+
     pairs = []
-    for i, point in enumerate(island["points"]):
+    free = [
+        j for j in range(len(parent["points"])) if not keep_out or _room(parent, j, keep_out)
+    ]
+    # In one go per point: 240 against 240 took 14 to 23 ms of Python per island.
+    others = np.array([parent["points"][j] for j in free], dtype=complex)
+    for i, point in enumerate(island["points"] if free else ()):
         if keep_out and not _room(island, i, keep_out):
             continue
-        best = None
-        for j, other in enumerate(parent["points"]):
-            if keep_out and not _room(parent, j, keep_out):
-                continue
-            gap = abs(point - other)
-            if best is None or gap < best[0]:
-                best = (gap, j)
-        if best is None:
-            continue
-        pairs.append((best[0], i, best[1]))
+        gaps = np.abs(others - point)
+        nearest = int(np.argmin(gaps))
+        pairs.append((float(gaps[nearest]), i, free[nearest]))
     pairs.sort()
 
     apart = max(1, int(len(island["points"]) * APART))
@@ -294,7 +342,9 @@ def plan_stencil(geom, bridge_mm: float, per_island: int, units_per_mm: float) -
     }
 
 
-def plan_many(shapes, bridge_mm: float, per_island: int, units_per_mm: float) -> dict:
+def plan_many(
+    shapes, bridge_mm: float, per_island: int, units_per_mm: float, check=wanted
+) -> dict:
     """
     The same analysis over a whole selection, because nesting is not a property of one shape.
 
@@ -313,9 +363,10 @@ def plan_many(shapes, bridge_mm: float, per_island: int, units_per_mm: float) ->
     tagged = []
     rulers = {}
     for key, geom in shapes:
+        check()
         before, ruler, total = _cumulative(geom)
         rulers[key] = (before, ruler, total)
-        for contour in contours(geom):
+        for contour in contours(geom, check):
             contour["key"] = key
             tagged.append(contour)
 
@@ -324,11 +375,12 @@ def plan_many(shapes, bridge_mm: float, per_island: int, units_per_mm: float) ->
 
     # Depths again, now across everything: a contour of shape A can sit inside one of shape B.
     for i, contour in enumerate(tagged):
+        check()
         probe = contour["points"][0]
         inside = [
-            (other["depth_own"] if False else j)
+            j
             for j, other in enumerate(tagged)
-            if j != i and _inside_outline(probe, [other["points"]])
+            if j != i and _holds(other, probe)
         ]
         contour["depth"] = len(inside)
         contour["holders"] = inside
@@ -345,6 +397,7 @@ def plan_many(shapes, bridge_mm: float, per_island: int, units_per_mm: float) ->
     unbridged = 0
     keep_out = bridge_mm * units_per_mm
     for index in loose:
+        check()
         island = tagged[index]
         if island["parent"] is None:
             unbridged += 1
@@ -383,20 +436,21 @@ def plan_many(shapes, bridge_mm: float, per_island: int, units_per_mm: float) ->
     }
 
 
-def point_at(geom, percent: float):
+def point_at(geom, percent: float, measured=None):
     """The point at a percentage along a path — the inverse of `_percent`."""
-    before, rulers, total = _cumulative(geom)
+    before, rulers, total = measured or _cumulative(geom)
     if total <= 0 or not before:
         return None
     want = percent / 100.0 * total
-    last = max(before)
-    for index in sorted(before):
-        if before[index] + rulers[index].length >= want or index == last:
-            return geom.position(index, rulers[index].t_at(max(0.0, want - before[index])))
-    return None
+    index = next(iter(before))
+    for one, start in before.items():
+        if start > want:
+            break
+        index = one
+    return geom.position(index, rulers[index].t_at(max(0.0, want - before[index])))
 
 
-def stencil_paths(shapes, plan: dict, bridge_units: float) -> dict:
+def stencil_paths(shapes, plan: dict, bridge_units: float, check=wanted) -> dict:
     """
     The finished stencil, per shape: contours with their gaps, plus the crossing cuts.
 
@@ -419,9 +473,13 @@ def stencil_paths(shapes, plan: dict, bridge_units: float) -> dict:
     from .bridges import bridged_geometry
 
     geoms = dict(shapes)
-    lengths = {key: path_length(geom) for key, geom in shapes}
+    measured = {}
+    for key, geom in shapes:
+        check()
+        measured[key] = _cumulative(geom)
     out: dict = {}
     for key, geom in shapes:
+        check()
         positions = plan["per_shape"].get(key) or []
         opened = bridged_geometry(geom, positions, bridge_units) if positions else None
         if opened is None:
@@ -434,14 +492,16 @@ def stencil_paths(shapes, plan: dict, bridge_units: float) -> dict:
         island, parent = geoms.get(island_key), geoms.get(parent_key)
         if island is None or parent is None:
             continue
-        if lengths[island_key] <= 0 or lengths[parent_key] <= 0:
+        check()
+        ours, theirs = measured[island_key], measured[parent_key]
+        if ours[2] <= 0 or theirs[2] <= 0:
             continue
         # A gap is centred on its position — the rule `gap_spans` follows — so its ends are
         # half a bridge either side, in the percentage of *that* shape's own path.
-        i_half = 100.0 * (bridge_units / 2.0) / lengths[island_key]
-        p_half = 100.0 * (bridge_units / 2.0) / lengths[parent_key]
-        a1, a2 = point_at(island, here - i_half), point_at(island, here + i_half)
-        b1, b2 = point_at(parent, there - p_half), point_at(parent, there + p_half)
+        i_half = 100.0 * (bridge_units / 2.0) / ours[2]
+        p_half = 100.0 * (bridge_units / 2.0) / theirs[2]
+        a1, a2 = (point_at(island, here + side, ours) for side in (-i_half, i_half))
+        b1, b2 = (point_at(parent, there + side, theirs) for side in (-p_half, p_half))
         if None in (a1, a2, b1, b2):
             continue
         straight = abs(a1 - b1) + abs(a2 - b2)

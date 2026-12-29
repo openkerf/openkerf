@@ -171,7 +171,7 @@ def test_a_machine_without_a_z_axis_is_refused_in_words(flat, tmp_path):
 
         assert refused.status_code == 409
         assert refused.headers.get("X-OpenKerf-Error") == "focus.noZAxis"
-        assert "Z axis" in refused.json()["detail"]
+        assert "cannot move the height" in refused.json()["detail"]
 
 
 def test_the_same_flag_gates_the_board_and_the_step_per_pass(grbl, flat, tmp_path):

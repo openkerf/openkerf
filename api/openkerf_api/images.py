@@ -18,6 +18,7 @@ one.
 
 from .commands import CommandRunner
 from .edits import DesignError
+from .refusals import field_label
 
 # Edits that work without arguments; verified against the engine.
 ADJUSTMENTS = {
@@ -96,9 +97,15 @@ class Images:
     def _node(self, element_id: str):
         node = self.elements.find_node(element_id)
         if node is None:
-            raise DesignError(f"Element {element_id} does not exist (any more).")
+            raise DesignError(
+                "That shape is no longer there. Select the shapes again.",
+                code="edit.staleElement",
+            )
         if node.type != "elem image":
-            raise DesignError("This element is not an image.")
+            raise DesignError(
+                "This shape is not an image.",
+                code="image.notAnImage",
+            )
         return node
 
     def adjustments(self, element_id: str) -> dict:
@@ -143,7 +150,11 @@ class Images:
         spec = ADJUSTMENTS.get(name)
         if spec is None:
             usable = ", ".join(k for k in ADJUSTMENTS if k != "crop")
-            raise DesignError(f"Unknown adjustment: {name}. Choose from {usable}.")
+            raise DesignError(
+                f"Unknown adjustment: {name}. Choose from {usable}.",
+                code="image.unknownAdjustment",
+                values={"name": name, "known": usable},
+            )
         node = self._node(element_id)
 
         operation = self._find(node, name)
@@ -156,12 +167,18 @@ class Images:
 
         for key, value in (values or {}).items():
             if key not in spec["defaults"]:
-                raise DesignError(f"'{key}' does not belong to {name}.")
+                raise DesignError(
+                    f"'{key}' does not belong to {name}.",
+                    code="image.unknownValue",
+                    values={"key": key, "name": name},
+                )
             operation[key] = self._checked(name, key, value, spec)
 
         if name == "dither" and operation.get("type") not in DITHER_TYPES:
             raise DesignError(
-                f"Unknown dither type. Choose from {', '.join(DITHER_TYPES)}."
+                f"Unknown kind of dither. Choose from {', '.join(DITHER_TYPES)}.",
+                code="image.unknownDither",
+                values={"known": ', '.join(DITHER_TYPES)},
             )
 
         with self.elements.undoscope(f"Image: {spec['label']}"):
@@ -189,10 +206,18 @@ class Images:
         try:
             number = float(value)
         except (TypeError, ValueError) as e:
-            raise DesignError(f"{key} has to be a number.") from e
+            raise DesignError(
+                f"The value of {key} has to be a number between {low} and {high}.",
+                code="image.valueRange",
+                values={"key": key, "low": low, "high": high},
+            ) from e
         low, high = bounds
         if not low <= number <= high:
-            raise DesignError(f"{key} has to be between {low} and {high}.")
+            raise DesignError(
+                f"The value of {key} has to be a number between {low} and {high}.",
+                code="image.valueRange",
+                values={"key": key, "low": low, "high": high},
+            )
         return number if isinstance(spec["defaults"][key], float) else int(number)
 
     def _reprocess(self, node):
@@ -212,9 +237,16 @@ class Images:
         try:
             value = float(dpi)
         except (TypeError, ValueError) as e:
-            raise DesignError("dpi has to be a number.") from e
+            raise DesignError(
+                f"“{field_label('dpi')}” has to be a number.",
+                code="value.notANumber",
+                values={"field": "dpi"},
+            ) from e
         if not 10 <= value <= 2000:
-            raise DesignError("dpi has to be between 10 and 2000.")
+            raise DesignError(
+                "The DPI has to be between 10 and 2000.",
+                code="layer.dpiRange",
+            )
         with self.elements.undoscope("Image DPI"):
             node.dpi = value
             node.altered()
@@ -235,8 +267,11 @@ class Images:
         available = self.vectorisers()
         if method not in available:
             raise DesignError(
-                "Tracing with "
-                f"{method} is not possible; available: {', '.join(available) or 'none'}."
+                "This way of tracing an image is not available. This computer has: "
+                f"{', '.join(available) or 'nothing'}.",
+                code="image.noTracer",
+                values={},
+                technical=f"No tracer called {method}; there is: {', '.join(available) or 'none'}.",
             )
         node = self._node(element_id)
         before = {id(n) for n in self.elements.elems()}
@@ -267,18 +302,30 @@ class Images:
         image = getattr(node, "image", None)
         bounds = getattr(node, "bounds", None)
         if image is None or not bounds:
-            raise DesignError("This image has no pixels to crop.")
+            raise DesignError(
+                "There is nothing to see in this image. Remove it and add it again.",
+                code="image.empty",
+            )
         try:
             rect = [float(v) for v in (x_mm, y_mm, width_mm, height_mm)]
         except (TypeError, ValueError) as e:
-            raise DesignError("The crop box has to consist of numbers.") from e
+            raise DesignError(
+                "The crop box has to consist of numbers.",
+                code="image.cropNotNumbers",
+            ) from e
         if rect[2] <= 0 or rect[3] <= 0:
-            raise DesignError("The crop box needs a width and a height.")
+            raise DesignError(
+                "The crop box has no width or no height. Drag it bigger.",
+                code="image.cropNoSize",
+            )
 
         x0, y0, x1, y1 = (v / UNITS_PER_MM for v in bounds)
         width, height = image.size
         if x1 - x0 <= 0 or y1 - y0 <= 0:
-            raise DesignError("This image has no box.")
+            raise DesignError(
+                "There is nothing to see in this image. Remove it and add it again.",
+                code="image.empty",
+            )
 
         def to_pixels(value, low, high, count):
             return int(round((value - low) / (high - low) * count))
@@ -290,7 +337,10 @@ class Images:
         left, right = max(0, min(left, width)), max(0, min(right, width))
         upper, lower = max(0, min(upper, height)), max(0, min(lower, height))
         if right - left < 1 or lower - upper < 1:
-            raise DesignError("The crop box falls outside the image.")
+            raise DesignError(
+                "The crop box lies outside the image. Drag it over the image.",
+                code="image.cropOutside",
+            )
 
         operation = self._find(node, "crop")
         if operation is None:
@@ -320,7 +370,10 @@ class Images:
         node = self._node(element_id)
         image = getattr(node, "active_image", None) or getattr(node, "image", None)
         if image is None:
-            raise DesignError("This image has no pixels.")
+            raise DesignError(
+                "There is nothing to see in this image. Remove it and add it again.",
+                code="image.empty",
+            )
         buffer = BytesIO()
         image.convert("RGBA").save(buffer, "PNG")
         return buffer.getvalue()

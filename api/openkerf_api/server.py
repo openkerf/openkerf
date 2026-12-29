@@ -14,16 +14,19 @@ write runs through the serialised CommandRunner.
 import asyncio
 import inspect
 import json
+import os
 import shutil
+import signal
 import tempfile
 import threading
 import time
 import uuid
+import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
 from .auth import extract_token, generate_token, is_loopback, token_matches
-from . import boardcode
+from . import boardcode, picture
 from .commands import CommandError, CommandRunner
 from .design import DesignReader
 from .document import Document
@@ -35,19 +38,23 @@ from .drawing import Drawing
 from .edits import DesignEditor, DesignError
 from .images import Images
 from .library import BUNDLE_SUFFIX, Library, LibraryError, default_path
-from .autosave import Autosave
 from .camera import Camera
 from .clipart import Clipart
 from .cutpath import CutPath
 from .fonts import Fonts
 from .generators import Generators
+from .gate import Passing
+from .keeper import Keeper
 from .nesting import Nesting
 from .nodes import Nodes
 from .palette import Palette, machine_key
 from .presetariat import Presetariat
+from .projects import Projects, _why
 from .provenance import Provenance
+from .refusals import fault, scrubbed
 from .rotary import RotaryControl
 from .ruida_upload import RuidaUpload
+from .controller import ControllerReader
 from .series import (
     OverrunMutator,
     Series,
@@ -72,6 +79,7 @@ from .testgrid import (
     raster_supported,
 )
 from .link import is_ruida, links_for
+from .looking import Looker, NobodyWaits
 from .machine import MachineControl
 from .machines import MachineError, MachineManager
 from .operations import fence_operations
@@ -79,11 +87,6 @@ from .status import StatusReader
 
 # Kernel signals worth forwarding to connected clients. Every one of these is
 # emitted by the engine itself; we only listen.
-CAMERA_HINT = (
-    "A camera image needs OpenCV. Install it beside the engine with "
-    "'pip install opencv-python-headless'."
-)
-
 SIGNALS = (
     "pipe;usb_status",
     "pipe;running",
@@ -124,7 +127,7 @@ INSTANCE_ID = uuid.uuid4().hex
 OUR_REFUSALS = (MachineError, DesignError, LibraryError)
 
 
-def refuse(e):
+def refuse(e, status: int = 409):
     """
     Our own refusal, as the 409 a client can act on. Returns the exception to raise.
 
@@ -132,32 +135,40 @@ def refuse(e):
     reader of a route helper sees the control flow and the traceback keeps the refusal
     that caused it.
 
-    Our own refusals carry an optional code, and it travels in a header rather than in
-    the body: `detail` is a string everywhere in this API and every client reads it that
-    way. A header adds the machine-readable half without breaking the human-readable
-    one, so the web app can say the refusal in the reader's language while curl still
-    shows a sentence.
+    The code travels in a header rather than in the body: `detail` is a string everywhere in
+    this API and every client reads it that way. A header adds the machine-readable half
+    without breaking the human-readable one, so the web app can say the refusal in the
+    reader's language while curl still shows a sentence.
 
-    A refusal may also carry the numbers its sentence needs, and those go in a second
-    header as JSON. That is for the number that is a constant of ours — "at most 200
-    bridges" — which a code alone cannot carry, so the translated sentence used to be
-    impossible and the panel showed English.
+    What the sentence needs — a number, a layer's name — goes in a second header as JSON.
+    `json.dumps` writes everything outside ASCII as an escape, line breaks included, so a
+    layer called "Één" or a file name with a quotation mark fits in a header.
 
-    One function and not a branch in each helper, because `manage()` had this from
-    the start while `act()` caught `CommandError` only — so a refusal of ours raised
-    inside `/api/job/start` (`act(run)`, below) came out of FastAPI as a 500 with no
-    sentence and no code, on the one button every client presses to burn.
+    Inside `build_app` this is wrapped once, so that the technical text of a refusal lands
+    with the machine's messages (`_report`).
     """
     # fastapi lives inside `build_app` in this module and this helper keeps to that, so
     # importing the module still does not pull the web framework in.
     from fastapi import HTTPException
 
+    return HTTPException(status_code=status, detail=str(e), headers=refusal_headers(e))
+
+
+def refusal_headers(e) -> dict | None:
     code = getattr(e, "code", None)
-    headers = {"X-OpenKerf-Error": code} if code else None
+    if not code:
+        return None
+    headers = {"X-OpenKerf-Error": code}
     values = getattr(e, "values", None)
-    if headers and values:
+    if values:
         headers["X-OpenKerf-Error-Values"] = json.dumps(values)
-    return HTTPException(status_code=409, detail=str(e), headers=headers)
+    return headers
+
+
+def _console_fault(e: CommandError):
+    """A console command that failed under us; what it said is technical text."""
+    said = "\n".join(str(line) for line in e.output or [])
+    return fault(f"{e.command}: {said}")
 
 
 class EventBridge:
@@ -309,6 +320,9 @@ class ApiServer:
         # as the burn does, so what is sent is what would have been burned; what it
         # deliberately has not got is a way to start it — that stays on the panel.
         self.ruida_upload = RuidaUpload(kernel, self.commands)
+        # Reading a Ruida controller: identity, settings, stored files. Read-only; it
+        # has no way to write, delete or start anything (controller.py).
+        self.controller = ControllerReader(kernel)
         # The rotary. Machine-wide, stored on the device service, and applied while the
         # plan is being built — so the runner needs to know about it, not the routes: a
         # job, a tile run, the preview and the exact estimate all go through there.
@@ -326,8 +340,6 @@ class ApiServer:
             self.document,
             self._beside("openkerf-sheets", "openkerf-vellen"),
         )
-        from .projects import Projects
-
         self.projects = Projects(
             Path(projects).expanduser() if projects else Path(self.library.path).parent / "projects",
             drawing=self.drawing,
@@ -335,6 +347,10 @@ class ApiServer:
             sheets=self.sheets,
             document=self.document,
         )
+        self.document.sheet = lambda: self.sheets._active
+        self.document.row = lambda: self.series.row()
+        # When the work goes into its file; see keeper.py.
+        self.keeper = Keeper(self.document, self.projects, kernel=kernel)
         self.tiles = TileRun(
             kernel,
             self.drawing,
@@ -389,22 +405,21 @@ class ApiServer:
             kernel, self.drawing, self.sheets, self.generators, self.series, self.editor
         )
         self.duplicates = Duplicates(kernel, self.drawing)
+        self.looker = Looker()
         self.focus = FocusBoard(kernel, self.drawing)
         self.printcut = PrintCut(kernel, self.drawing, self.motion)
         self.fonts = Fonts(kernel)
         self.camera = Camera(kernel, self.commands)
         self.clipart = Clipart(kernel, self.drawing)
-        self.autosave = Autosave(
-            kernel,
-            self.drawing,
-            self.document,
-            Path(self.library.path).with_name("openkerf-herstel.svg"),
-        )
         self.design = DesignReader(
             kernel,
             keep_operations=self.drawing.user_operations,
             grid_operations=lambda: self.library.grid_operations(),
         )
+        self.projects.picture = lambda: picture.draw(
+            self.design.snapshot(), self.kernel.elements.find_node
+        )
+        self.projects.on_empty = self.provenance.clear
         self.drawing.grid_operations = lambda: self.library.grid_operations()
         # Decision B2: a layer that comes into being while drawing starts at what that
         # colour did on this machine before.
@@ -427,6 +442,12 @@ class ApiServer:
         self._server = None
         self._thread = None
         self._listeners = []
+        self._signals_before = {}
+
+        self.keeper.on_state = lambda state: self._say_project()
+        # Last, because it puts the project that was open on the bed. `openkerf-herstel.svg`
+        # is the copy OpenKerf made of the work before it saved by itself.
+        self.projects.wake(Path(self.library.path).with_name("openkerf-herstel.svg"))
 
     # ------------------------------------------------------------------ app
 
@@ -703,6 +724,10 @@ class ApiServer:
         if mutator is None:
             yield
             return
+        with self.document.aside():
+            yield from self._hidden_for_now(mutator)
+
+    def _hidden_for_now(self, mutator):
         hidden = []
         for node in self.kernel.elements.elems():
             if getattr(node, "hidden", False):
@@ -729,10 +754,21 @@ class ApiServer:
         socket, so without these fields here a running series never
         arrived there — exactly what `_tiling_state`'s docstring promised to prevent.
         """
+        work = self._work()
         payload = self.reader.snapshot()
+        payload["work"] = work
         payload["tiling"] = self._tiling_state()
         payload["series"] = self._series_state()
+        # On every heartbeat as well, so that a browser that missed the message about it
+        # does not go on saying that something is not saved.
+        payload["project"] = self._project_state()
         return payload
+
+    def _work(self) -> str:
+        """`Document.work`, once it is certain which sheet is the active one."""
+        if self.document.sheet() is None:
+            self._active_sheet()
+        return self.document.work()
 
     def build_app(self):
         from contextlib import asynccontextmanager, contextmanager
@@ -742,45 +778,70 @@ class ApiServer:
             FastAPI,
             HTTPException,
             Request,
+            Response,
             UploadFile,
             WebSocket,
             WebSocketDisconnect,
         )
-        from fastapi.responses import HTMLResponse
+        from fastapi.concurrency import run_in_threadpool
+        from fastapi.responses import HTMLResponse, JSONResponse
+
+        answer = refuse
+
+        def refuse_and_report(e, status=409):
+            """`refuse`, with the technical text of it among the machine's messages."""
+            self._report(e)
+            return answer(e, status)
 
         def require_write(request: Request):
             if self.local_only:
                 return
             if not token_matches(extract_token(request.headers), self.token):
-                raise HTTPException(
-                    status_code=401,
-                    detail=(
-                        "Write actions need a token when the API is not bound to "
-                        "localhost. Send it as 'Authorization: Bearer <token>'."
+                raise refuse_and_report(
+                    DesignError(
+                        "This OpenKerf is protected, and the access code is missing or "
+                        "wrong. Fill in the access code and try again.",
+                        code="access.needed",
                     ),
+                    status=401,
                 )
 
-        write = [Depends(require_write)]
+        async def through_the_gate(request: Request):
+            """
+            After who may write: whose turn it is (`gate.py`). Its body is in by now, and
+            `Passing` lets it out again.
+            """
+            mine = request.scope.get("openkerf.pass")
+            if mine is not None:
+                body = None
+                if mine.reads_the_body:
+                    try:
+                        body = await request.json()
+                    except ValueError:
+                        pass  # Nothing sent along.
+                try:
+                    await mine.enter(body if isinstance(body, dict) else None)
+                except OUR_REFUSALS as e:
+                    raise refuse_and_report(e) from e
+
+        write = [Depends(require_write), Depends(through_the_gate)]
 
         def act(action, *args):
             """
             Run a write action and turn failure into a 409.
 
-            Engine-side failure keeps its own shape: `detail` is then the command and
-            its output, because that is what a developer needs to see. A refusal of
-            ours goes through `refuse()` with its code in the header, the same as in
-            `manage()`: a route being wrapped in `act()` says the action is a
-            command, not that our layer never says no before sending it.
+            A command that failed under us is a fault inside OpenKerf: one general
+            sentence, with the command and what the console said about it among the
+            machine's messages. A refusal of ours goes out with its own code, the same as
+            in `manage()`: a route being wrapped in `act()` says the action is a command,
+            not that our layer never says no before sending it.
             """
             try:
                 return {"ok": True, "output": action(*args)}
             except OUR_REFUSALS as e:
-                raise refuse(e) from e
+                raise refuse_and_report(e) from e
             except CommandError as e:
-                raise HTTPException(
-                    status_code=409,
-                    detail={"command": e.command, "output": e.output},
-                ) from e
+                raise refuse_and_report(_console_fault(e)) from e
 
         def manage(action, *args, **kwargs):
             """
@@ -794,11 +855,20 @@ class ApiServer:
             try:
                 return action(*args, **kwargs)
             except OUR_REFUSALS as e:
-                raise refuse(e) from e
+                raise refuse_and_report(e) from e
             except CommandError as e:
-                raise HTTPException(
-                    status_code=409, detail={"command": e.command, "output": e.output}
-                ) from e
+                raise refuse_and_report(_console_fault(e)) from e
+
+        def with_work(step):
+            """A step of a series, with what the bed is after it: the next burn names that."""
+            return {**manage(step), "work": self._work()}
+
+        def on_disk(action, *args, **kwargs):
+            """The same for a project file, where the disk may refuse as well."""
+            try:
+                return manage(action, *args, **kwargs)
+            except OSError as e:
+                raise refuse_and_report(_why(e)) from e
 
         @contextmanager
         def spooling():
@@ -841,6 +911,19 @@ class ApiServer:
             description="Read-only status API on top of the MeerK40t engine.",
             lifespan=lifespan,
         )
+        app.add_middleware(Passing, document=self.document)
+
+        @app.exception_handler(Exception)
+        async def broken(_request: Request, error: Exception):
+            """
+            What nobody foresaw. Still a 500 and still in the log with its traceback — the
+            framework raises it on after this answer — but a sentence for the reader.
+            """
+            said = fault(f"{type(error).__name__}: {error}")
+            self._report(said)
+            return JSONResponse(
+                {"detail": str(said)}, status_code=500, headers=refusal_headers(said)
+            )
 
         @app.get("/api/health")
         def health():
@@ -866,10 +949,11 @@ class ApiServer:
         @app.get("/api/design")
         def design():
             """Element outlines and the operations that claim them."""
+            work = self._work()
             snapshot = self.design.snapshot()
-            # So that the frontend knows whether opening would throw work away.
+            snapshot["work"] = work
             snapshot["dirty"] = self.document.dirty
-            snapshot["project"] = self.projects.state()
+            snapshot["project"] = self._project_state()
             return snapshot
 
         @app.get("/api/capabilities")
@@ -890,13 +974,15 @@ class ApiServer:
                 # different and grbl does not know it; what is false here should not be a
                 # button.
                 "connection": self.motion.connection_capabilities(),
+                # Reading the controller's settings and stored files: a Ruida only.
+                "controller": self.controller.capabilities(),
                 "auth_required": not self.local_only,
             }
 
         # ---------------------------------------------------------- write API
 
         @app.post("/api/job/load", dependencies=write)
-        async def load_job(file: UploadFile):
+        def load_job(file: UploadFile):
             """
             Upload a drawing and add it to the sheet.
 
@@ -913,10 +999,21 @@ class ApiServer:
             target = self._upload_path(file.filename or "upload.svg")
             with target.open("wb") as handle:
                 shutil.copyfileobj(file.file, handle)
+            # The first file on an empty bed gives the project its name.
+            bed = self.document.bed
+            names_it = self.projects.takes_a_name()
+            result = bring_in(target)
+            if names_it:
+                self.projects.name_after(file.filename or "Project", bed)
+            return result
+
+        def bring_in(target: Path) -> dict:
+            """A drawing file onto the sheet, settled into the layers that are there."""
             before = self.design.element_ids()
             before_nodes = {id(node) for node in self.kernel.elements.elems()}
             before_ops = {id(op) for op in self.kernel.elements.ops()}
             result = act(self.commands.load_file, str(target))
+            self.drawing.out_of_the_file_node()
             # Text in the file has no shape without a font renderer: it becomes vector
             # text here, or is named so the interface can say which labels did not come
             # in (see `svgtext`).
@@ -931,13 +1028,6 @@ class ApiServer:
             # by the engine's classification (see `Drawing.settle_import`).
             settled = self.drawing.settle_import(before_ops, before_nodes)
             added = [id_ for id_ in self.design.element_ids() if id_ not in before]
-            # An empty bed plus a file *is* that file; anything else is a mixture that
-            # exists nowhere on disk, so it counts as unsaved work. Marking it clean
-            # there would tell the recovery file there is nothing to keep.
-            if before:
-                self.document.touch()
-            else:
-                self.document.clean()
             return {
                 **result,
                 "added": added,
@@ -1035,7 +1125,7 @@ class ApiServer:
         @app.post("/api/design/clear", dependencies=write)
         def clear_design():
             """
-            Empty the design — what opening does before it reads a file.
+            Empty the sheet. A change like any other: the project stays open.
 
             No screen presses this, and that is on purpose: for a user, emptying the bed
             is `POST /api/project/new`, which also gives back a fresh sheet and a clean
@@ -1049,44 +1139,27 @@ class ApiServer:
                 # counts plates made from *this* drawing, and emptying the bed leaves that
                 # count about nothing. Asked before one shape is touched.
                 self.series.vet_new_design()
-                # Before `clean()`, because that erases the very answer: if this design was
-                # already safely on disk, there is nothing left to recover after the
-                # clearing and the recovery dialog need not bring it up next time.
-                self.autosave.forget_if_saved()
                 self.kernel.elements.clear_all()
                 self.drawing.user_operations.clear()
-                self.document.clean()
                 return {"cleared": True}
 
             return manage(run)
 
         @app.post("/api/project/new", dependencies=write)
-        def new_project():
+        def new_project(discard: bool = False):
             """
-            Starting over: an empty design, one empty sheet.
-
-            Saving and opening already existed, starting over did not — the only way to
-            make a new project was to remove everything by hand, and anybody who forgets
-            that burns yesterday's remnants along.
+            Starting over: an empty design, one empty sheet, no project yet.
 
             The library stays. Materials, presets and machine profiles are what you know
             about your laser; they belong not to *this* project but to this workshop. A
             project file does carry them along, because there they go to somebody else.
+
+            What was on the bed is in its own project first. `discard` goes on when that
+            cannot be written; only then is anything lost.
             """
 
             def run():
-                # See `/api/design/clear`: a running series may not have its drawing
-                # replaced, and the refusal comes before anything is emptied.
-                self.series.vet_new_design()
-                # Before `clean()`: that erases the answer to whether there is anything
-                # left to recover. See `/api/design/clear`.
-                self.autosave.forget_if_saved()
-                self.kernel.elements.clear_all()
-                self.drawing.user_operations.clear()
-                self.sheets.reset()
-                self.provenance.clear()
-                self.document.clean()
-                self.projects.forget()
+                self.projects.new(discard)
                 return {"new": True, **self.sheets.state()}
 
             return manage(run)
@@ -1096,26 +1169,104 @@ class ApiServer:
             """Every project in the folder, newest first, the open one marked."""
             return self.projects.list()
 
+        @app.post("/api/project/save", dependencies=write)
+        def project_keep():
+            """*Save*: the latest change into the file, and that state as a version."""
+            on_disk(self.projects.keep_now)
+            return self._project_state()
+
         @app.post("/api/projects/{name}", dependencies=write)
-        def project_save(name: str, overwrite: bool = False):
-            """Writes the current design under this name; answers the list entry."""
-            return manage(self.projects.save, name, overwrite)
+        def project_save(name: str):
+            """
+            The current design under this name, and on under it; answers the list entry.
+
+            A project without a name of its own is called this from now on; one that has a
+            name stays as it is, and this is a copy.
+            """
+            return on_disk(self.projects.save, name)
 
         @app.post("/api/projects/{name}/open", dependencies=write)
-        def project_open(name: str):
+        def project_open(name: str, discard: bool = False):
             """Replaces the current design with this named project; answers the import result."""
-            return manage(self.projects.open, name)
+            return on_disk(self.projects.open, name, discard)
 
         @app.post("/api/projects/{name}/rename", dependencies=write)
         def project_rename(name: str, body: dict):
-            """Renames a saved project on disk; answers its new list entry."""
-            return manage(self.projects.rename, name, str(body.get("name") or ""))
+            """Another name for a project, its versions included; answers its list entry."""
+            return on_disk(self.projects.rename, name, str(body.get("name") or ""))
+
+        @app.post("/api/projects/{name}/duplicate", dependencies=write)
+        def project_duplicate(name: str):
+            """A second one beside it, under a free name; answers the new list entry."""
+            return on_disk(self.projects.duplicate, name)
+
+        def picture_of(name: str, version: str | None = None):
+            from fastapi.responses import Response
+
+            return Response(
+                content=on_disk(self.projects.preview, name, version),
+                media_type="image/svg+xml",
+                headers={
+                    # The file may have come from somebody else. In an `<img>` nothing in it
+                    # runs; opened by itself nothing may either.
+                    "Content-Security-Policy": "sandbox; default-src 'none'; img-src data:",
+                    "X-Content-Type-Options": "nosniff",
+                    "Cache-Control": "no-cache",
+                },
+            )
+
+        @app.get("/api/projects/{name}/preview.svg")
+        def project_picture(name: str):
+            """The picture that was drawn when the project was last written."""
+            return picture_of(name)
+
+        @app.get("/api/projects/{name}/export.openkerf")
+        def project_download(name: str):
+            """A project from the list as a file, without opening it."""
+            from fastapi.responses import FileResponse
+
+            path = on_disk(self.projects.file_of, name)
+            return FileResponse(
+                path, media_type="application/zip", filename=f"{name}.openkerf"
+            )
 
         @app.delete("/api/projects/{name}", dependencies=write)
         def project_delete(name: str):
-            """Removes a saved project's file from disk; answers `{"ok": true}`."""
-            manage(self.projects.delete, name)
+            """
+            Out of the list, with its versions. `undo` in the answer brings it back, until
+            `DELETE /api/project/removed/{undo}` or the next start.
+            """
+            return {"ok": True, "undo": on_disk(self.projects.delete, name)}
+
+        @app.post("/api/project/removed/{token}", dependencies=write)
+        def project_undelete(token: str):
+            """A deleted project back in the list; answers its entry."""
+            return on_disk(self.projects.undo_delete, token)
+
+        @app.delete("/api/project/removed/{token}", dependencies=write)
+        def project_gone(token: str):
+            """Deleted for good: the window that could undo it has closed."""
+            on_disk(self.projects.delete_for_good, token)
             return {"ok": True}
+
+        @app.get("/api/projects/{name}/versions")
+        def project_versions(name: str):
+            """The previous versions of a project, newest first."""
+            return on_disk(self.projects.history, name)
+
+        @app.get("/api/projects/{name}/versions/{version}/preview.svg")
+        def version_picture(name: str, version: str):
+            return picture_of(name, version)
+
+        @app.post("/api/projects/{name}/versions/{version}/restore", dependencies=write)
+        def version_restore(name: str, version: str, discard: bool = False):
+            """The open project as it was then; the present state is a version first."""
+            return on_disk(self.projects.restore, name, version, discard)
+
+        @app.post("/api/projects/{name}/versions/{version}/copy", dependencies=write)
+        def version_copy(name: str, version: str, discard: bool = False):
+            """That version as a project of its own, opened."""
+            return on_disk(self.projects.copy_version, name, version, discard)
 
         @app.get("/api/project/export.openkerf")
         def export_project(filename: str | None = None):
@@ -1126,27 +1277,39 @@ class ApiServer:
             path = manage(
                 self.drawing.export_project, self.library, wanted, self.sheets
             )
-            self.document.clean()
             return FileResponse(
-                path, media_type="application/zip", filename=path.name
+                path, media_type="application/zip", filename=path.name,
+                background=thrown_away(path),
             )
 
-        @app.post("/api/project/open", dependencies=write)
-        async def open_project(file: UploadFile):
-            """
-            Import an uploaded `.openkerf` bundle and adopt it as a project of its own.
+        def thrown_away(path: Path):
+            """Take the file an export wrote for one download with it when that is over."""
+            from starlette.background import BackgroundTask
 
-            The answer is the project's list entry (`name`, `saved_at`, `bytes`,
-            `current`) — not the drawing's own import result — because the one thing a
-            client needs after an upload is what the project is now called: a name
-            already taken becomes "Name 2", and that is the name the export button and
-            the project list have to agree on next.
+            return BackgroundTask(shutil.rmtree, path.parent, ignore_errors=True)
+
+        @app.post("/api/project/open", dependencies=write)
+        def open_project(file: UploadFile, discard: bool = False):
             """
-            target = self._upload_path(file.filename or "project.openkerf")
+            A file from this computer as a project of its own, opened.
+
+            A project file gets a place in the list; another drawing becomes a new project
+            with the name of that file. The answer is the list entry, because the one thing
+            a client needs after this is what the project is now called: a name already
+            taken becomes "Name 2". A file that cannot be read leaves what is open alone.
+            """
+            wanted = file.filename or "project.openkerf"
+            target = self._upload_path(wanted)
             with target.open("wb") as handle:
                 shutil.copyfileobj(file.file, handle)
-            result = manage(self.projects.adopt, target, file.filename or "project.openkerf")
-            return result
+            if target.suffix.lower() == ".openkerf" or zipfile.is_zipfile(target):
+                return on_disk(self.projects.adopt, target, wanted, discard)
+
+            def run():
+                result = self.projects.begin(wanted, lambda: bring_in(target), discard)
+                return {**result, **self.projects.state()}
+
+            return manage(run)
 
         @app.get("/api/design/elements/{element_id}/image.png")
         def element_image(element_id: str):
@@ -1310,12 +1473,15 @@ class ApiServer:
             blockage. If it were only in `/api/job/estimate`, "falls outside the bed" would
             only appear once the time estimate was back.
             """
+            work = self._work()
             sheet = self._active_sheet()
+            machine_id = (self._active_profile() or {}).get("id")
             return manage(
                 lambda: {
+                    "work": work,
                     "sheet": sheet,
                     "layers": self.drawing.job_layers(
-                        self.library, self.provenance, sheet
+                        self.library, self.provenance, sheet, machine_id
                     ),
                     "bounds": self.drawing.bounds_report(sheet),
                     "engine": self.drawing.engine_report(),
@@ -1367,6 +1533,7 @@ class ApiServer:
             the pre-flight has one field to draw and no branch of its own.
             """
             mutator, burns_left = self._series_burn()
+            work = self._work()
 
             def measure():
                 with self._as_it_burns(mutator):
@@ -1375,9 +1542,11 @@ class ApiServer:
                         self.provenance,
                         self._active_sheet(),
                         exact=exact,
+                        machine_id=(self._active_profile() or {}).get("id"),
                     )
                 return {
                     **answer,
+                    "work": work,
                     "burns_left": burns_left,
                     "seconds_total": round(answer["seconds"] * burns_left, 1),
                 }
@@ -1408,9 +1577,9 @@ class ApiServer:
             from fastapi.responses import FileResponse
 
             path = manage(self.drawing.export_svg, filename)
-            self.document.clean()
             return FileResponse(
-                path, media_type="image/svg+xml", filename=path.name
+                path, media_type="image/svg+xml", filename=path.name,
+                background=thrown_away(path),
             )
 
         @app.patch("/api/design/elements/{element_id}/line", dependencies=write)
@@ -1466,22 +1635,44 @@ class ApiServer:
                 )
             )
 
+        async def edit_or_look(request, body: dict, action, **values):
+            """
+            The edit itself, or with `preview` only the lines it would make.
+
+            Both come out of the same calculation, with the same refusals. Looking happens
+            beside everything else (`looking.py`): it passes no gate, and it stops as soon
+            as the browser asks for something newer.
+            """
+            if not body.get("preview"):
+                return await run_in_threadpool(manage, action, body.get("ids"), **values)
+            return await look(
+                request,
+                lambda check: manage(
+                    action, body.get("ids"), **values, preview=True, check=check
+                ),
+            )
+
+        async def look(request, calculate):
+            try:
+                return await self.looker.look(request, calculate)
+            except NobodyWaits:
+                return Response(status_code=204)  # Nobody reads it.
+
         @app.post("/api/design/stencil", dependencies=write)
-        def make_stencil(body: dict):
+        async def make_stencil(request: Request, body: dict):
             """
             Bridge the parts that a cut-out would set loose — a spray stencil.
 
             The same node attributes an ordinary bridge uses, so nothing downstream needs to
-            know about stencils. `preview` measures and reports without writing, which is
-            what the window reads while the two numbers are turned.
+            know about stencils. `preview` measures and draws without writing, which is what
+            the page beside the bed reads while the two numbers are turned.
             """
-            return manage(
-                lambda: self.drawing.make_stencil(
-                    body.get("ids"),
-                    bridge_mm=body.get("bridge_mm"),
-                    per_island=body.get("per_island"),
-                    preview=bool(body.get("preview")),
-                )
+            return await edit_or_look(
+                request,
+                body,
+                self.drawing.make_stencil,
+                bridge_mm=body.get("bridge_mm"),
+                per_island=body.get("per_island"),
             )
 
         # A POST and not a DELETE: the ids are in the body, and this API sends a body only
@@ -1491,22 +1682,25 @@ class ApiServer:
             return manage(self.drawing.clear_bridges, body.get("ids"))
 
         @app.post("/api/design/offset", dependencies=write)
-        def offset_elements(body: dict):
-            return manage(self.drawing.offset, body.get("ids"), body.get("distance_mm"))
+        async def offset_elements(request: Request, body: dict):
+            return await edit_or_look(
+                request, body, self.drawing.offset, distance_mm=body.get("distance_mm")
+            )
 
         @app.post("/api/design/corners", dependencies=write)
-        def corner_elements(body: dict):
+        async def corner_elements(request: Request, body: dict):
             """
             Hoeken afronden of afschuinen.
 
             Rounding a rectangle stays a rectangle (the engine draws that with `rx`/`ry`);
             everything else becomes a path, and that is one-way.
             """
-            return manage(
+            return await edit_or_look(
+                request,
+                body,
                 self.drawing.corners,
-                body.get("ids"),
-                body.get("style") or "round",
-                body.get("size_mm"),
+                style=body.get("style") or "round",
+                size_mm=body.get("size_mm"),
             )
 
         @app.post("/api/design/simplify", dependencies=write)
@@ -1645,7 +1839,7 @@ class ApiServer:
             return manage(self.motion.focus, body.get("distance_mm"))
 
         @app.post("/api/machine/frame", dependencies=write)
-        def frame_design(body: dict | None = None):
+        def frame_design(request: Request, body: dict | None = None):
             """
             Sending the head around the outline of the work, without burning.
 
@@ -1654,14 +1848,21 @@ class ApiServer:
             """
             def run():
                 fields = body or {}
+                read = request.scope["openkerf.pass"].leave
                 if fields.get("width_mm"):
+                    read()
                     return self.motion.frame(
                         fields.get("x_mm"), fields.get("y_mm"),
                         fields.get("width_mm"), fields.get("height_mm"),
                     )
                 doos = self.design.bounds_mm()
+                read()
                 if doos is None:
-                    raise DesignError("There is nothing on the bed to frame.")
+                    raise DesignError(
+                        "There is nothing on the bed to show the outline of. Draw or "
+                        "load something first.",
+                        code="machine.nothingToOutline",
+                    )
                 # Gap J12: framing has to show where it will *really* lie. A frame on the
                 # drawing coordinates while the zero point puts the work 100 mm aside is
                 # precisely the check you thought you had made.
@@ -1700,7 +1901,7 @@ class ApiServer:
             return manage(self.motion.lock)
 
         @app.post("/api/machine/upload", dependencies=write)
-        def machine_upload(body: dict | None = None):
+        def machine_upload(request: Request, body: dict | None = None):
             """
             Put the job in the machine's memory as a file.
 
@@ -1715,7 +1916,66 @@ class ApiServer:
             puts both in the headers, so an upload that half arrived can say so
             in the reader's own language.
             """
-            return manage(self.ruida_upload.upload, str((body or {}).get("name") or ""))
+            return manage(
+                self.ruida_upload.upload,
+                str((body or {}).get("name") or ""),
+                request.scope["openkerf.pass"].leave,
+            )
+
+        # -- reading the controller (Ruida only, read-only) — see controller.py ------
+        #
+        # Behind the token, like the upload, although nothing is written: a read talks
+        # to the machine, holds its line for its whole length (a job, an upload or a
+        # move pressed meanwhile is refused) and pauses the status monitor. A GET such
+        # as /api/status only reads what the monitor already has. On loopback the
+        # token is not asked, as for every write route.
+
+        @app.get("/api/controller/identity", dependencies=write)
+        def controller_identity():
+            """Card id, model and mainboard version, read from the controller now."""
+            return manage(self.controller.identity)
+
+        @app.get("/api/controller/parameters", dependencies=write)
+        def controller_parameters():
+            """Every readable entry of the address table (`ruida/memory.py`)."""
+            return manage(self.controller.parameters)
+
+        @app.get("/api/controller/files", dependencies=write)
+        def controller_files():
+            """The files the controller keeps: number, name, stored run time."""
+            return manage(self.controller.files)
+
+        @app.get("/api/controller/backup", dependencies=write)
+        def controller_backup():
+            """Identity, parameters and files as one JSON file to keep."""
+            from fastapi.responses import JSONResponse
+
+            document, filename = manage(self.controller.backup)
+            return JSONResponse(
+                document,
+                headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            )
+
+        @app.post("/api/design/text/preview", dependencies=write)
+        async def preview_text(request: Request, body: dict):
+            """
+            A text as it would stand on the bed; nothing is placed or changed.
+
+            With `id` what the PATCH below makes of that text, without it what placing a new
+            one at `x_mm`, `y_mm` gives.
+            """
+            fields = {
+                name: body.get(name)
+                for name in (
+                    "x_mm", "y_mm", "text", "font", "font_size_mm", "spacing", "align"
+                )
+            }
+            return await look(
+                request,
+                lambda check: manage(
+                    self.drawing.preview_text, body.get("id"), check=check, **fields
+                ),
+            )
 
         @app.patch("/api/design/elements/{element_id}/text", dependencies=write)
         def update_text(element_id: str, body: dict):
@@ -2065,7 +2325,14 @@ class ApiServer:
             """
             profile = self._active_profile()
             if profile is None:
-                raise HTTPException(status_code=409, detail="There is no active machine.")
+                raise refuse_and_report(
+                    DesignError(
+                        "There is no active machine. Choose one in the machine "
+                        "settings.",
+                        code="machine.noneActive",
+                    ),
+                    status=409,
+                )
             # The offer rides along, so no surface needs a second call to find out
             # whether this machine has anything at all. It costs six COUNT(*)s over the
             # library and no network at all — see Starter.offer.
@@ -2199,9 +2466,13 @@ class ApiServer:
             # that all the presets that hung off it have come loose.
             active = self._active_profile()
             if active and active["id"] == machine_id:
-                raise HTTPException(
-                    status_code=409,
-                    detail="This is the machine you are working on; it cannot go.",
+                raise refuse_and_report(
+                    MachineError(
+                        "This is the machine you are working on, so it stays. Make "
+                        "another machine active first.",
+                        code="library.machine.removeActive",
+                    ),
+                    status=409,
                 )
             return manage(self.library.remove_machine, machine_id)
 
@@ -2286,7 +2557,13 @@ class ApiServer:
         def _bundle(body: dict) -> Path:
             name = Path(str(body.get("bundle") or "")).name
             if not name:
-                raise HTTPException(status_code=422, detail="Choose a file first.")
+                raise refuse_and_report(
+                    DesignError(
+                        "No file has been chosen. Choose a file first.",
+                        code="file.notChosen",
+                    ),
+                    status=422,
+                )
             return self._upload_path(name)
 
         @app.post("/api/library/import/preview", dependencies=write)
@@ -2347,10 +2624,16 @@ class ApiServer:
 
         @app.post("/api/library/presets/{preset_id}/apply", dependencies=write)
         def apply_preset(preset_id: int, body: dict):
-            """Write a preset's speed, power and passes onto an operation."""
+            """Write a preset's speed, power, passes and line spacing onto an operation."""
             operation_id = body.get("operation_id")
             if not operation_id:
-                raise HTTPException(status_code=422, detail="'operation_id' is missing.")
+                raise refuse_and_report(
+                    DesignError(
+                        "No layer was named to put this setting on.",
+                        code="library.preset.needsLayer",
+                    ),
+                    status=422,
+                )
 
             def run():
                 preset = self.library.preset(preset_id)
@@ -2359,6 +2642,7 @@ class ApiServer:
                     speed=preset["speed_mm_s"],
                     power_percent=preset["power_percent"],
                     passes=preset["passes"],
+                    interval_mm=preset["interval_mm"],
                 )
                 # Only after a successful application: a failed attempt is not use, and
                 # "recently used" has to stay true.
@@ -2422,7 +2706,15 @@ class ApiServer:
             from fastapi.responses import StreamingResponse
 
             if not self.camera.available:
-                raise HTTPException(status_code=409, detail=CAMERA_HINT)
+                raise refuse_and_report(
+                    DesignError(
+                        "This computer misses the software for a camera "
+                        "(opencv-python-headless). Install it, then start OpenKerf "
+                        "again.",
+                        code="camera.noSupport",
+                    ),
+                    status=409,
+                )
 
             async def frames():
                 with self.camera.viewer():
@@ -2546,8 +2838,9 @@ class ApiServer:
                     current = self.motion._current_mm()
                     if current is None:
                         raise DesignError(
-                            "This machine reports no position, so 'Here' does not know "
-                            "where it is. Fill in the coordinates by hand."
+                            "This machine does not report where its head is, so Here "
+                            "has no place to take.",
+                            code="tiles.noPosition",
                         )
                     points.append({"x_mm": current[0], "y_mm": current[1]})
                 return self.tiles.align(points, body.get("reference") or "markers")
@@ -2627,8 +2920,8 @@ class ApiServer:
                 # header to say the sentence in the reader's own language. A 422 here
                 # would be the one refusal in the family that only speaks English.
                 raise DesignError(
-                    "No file has been chosen, so there is no list to read. Pick a "
-                    "file, or fill in the numbers to count from.",
+                    "No file has been chosen. Choose a file, or fill in the numbers to "
+                    "count from.",
                     code="series.noFileChosen",
                 )
             target = self._upload_path(name)
@@ -2637,7 +2930,7 @@ class ApiServer:
                 # so a page left open across a restart holds a name that means nothing
                 # any more. Saying so beats a preview of an empty list.
                 raise DesignError(
-                    "That file is no longer on the server. Pick it again.",
+                    "That list is no longer there. Choose the file again.",
                     code="series.uploadGone",
                 )
             return read_rows(target.read_bytes(), body.get("has_header")), {
@@ -2702,11 +2995,10 @@ class ApiServer:
             if written > SERIES_UPLOAD_LIMIT:
                 target.unlink(missing_ok=True)
                 limit = SERIES_UPLOAD_LIMIT // (1024 * 1024)
-                raise refuse(
+                raise refuse_and_report(
                     DesignError(
-                        f"This file is larger than {limit} MB. "
-                        "A list of names is a few kilobytes; this is probably not the "
-                        "file you meant.",
+                        f"This file is bigger than {limit} MB, too big for a list of "
+                        "names. Check that it is the right file.",
                         code="series.fileTooBig",
                         values={"max_mb": limit},
                     )
@@ -2792,12 +3084,12 @@ class ApiServer:
             name was to press Start, which writes a run — an operator looking around
             would be starting one.
             """
-            return manage(lambda: self.series.set_row((body or {}).get("row")))
+            return with_work(lambda: self.series.set_row((body or {}).get("row")))
 
         @app.post("/api/series/start", dependencies=write)
         def series_start(body: dict | None = None):
             """Begin the run. `row` counts from nought; absent is where the bed is."""
-            return manage(lambda: self.series.start((body or {}).get("row")))
+            return with_work(lambda: self.series.start((body or {}).get("row")))
 
         @app.post("/api/series/burn", dependencies=write)
         def series_burn(body: dict | None = None):
@@ -2814,22 +3106,22 @@ class ApiServer:
                 with spooling() as pose:
                     return self.series.burn(confirm=confirm, mutators=pose)
 
-            return manage(run)
+            return with_work(run)
 
         @app.post("/api/series/advance", dependencies=write)
         def series_advance():
             """Move on to the next burn that still has to happen."""
-            return manage(self.series.advance)
+            return with_work(self.series.advance)
 
         @app.post("/api/series/redo", dependencies=write)
         def series_redo(body: dict):
             """Burn one of these again: point at its burn and mark that burn undone."""
-            return manage(lambda: self.series.redo((body or {}).get("row")))
+            return with_work(lambda: self.series.redo((body or {}).get("row")))
 
         @app.post("/api/series/stop", dependencies=write)
         def series_stop():
             """End the run and keep the list."""
-            return manage(self.series.stop)
+            return with_work(self.series.stop)
 
         # --------------------------------------------------------------- clipart
 
@@ -2846,38 +3138,26 @@ class ApiServer:
             chosen = [s.strip() for s in (sources or "").split(",") if s.strip()]
             return manage(self.clipart.search, q, chosen or None, limit, page)
 
-        @app.post("/api/clipart/insert", dependencies=write, status_code=201)
-        def clipart_insert(body: dict):
-            return manage(
-                self.clipart.insert,
-                body.get("url"),
-                body.get("width_mm", 60.0),
+        @app.post(
+            "/api/clipart/insert", dependencies=[Depends(require_write)], status_code=201
+        )
+        async def clipart_insert(request: Request, body: dict):
+            """Fetched first, and only then its turn: a slow source holds up nobody."""
+            width = body.get("width_mm", 60.0)
+            drawing = await run_in_threadpool(
+                manage, self.clipart.download, body.get("url"), width
+            )
+            await through_the_gate(request)
+            return await run_in_threadpool(
+                manage,
+                self.clipart.place,
+                drawing,
+                width,
                 body.get("x_mm", 10.0),
                 body.get("y_mm", 10.0),
             )
 
         # ----------------------------------------------------------- generatoren
-
-        @app.get("/api/design/autosave")
-        def autosave_state():
-            """Whether work from a previous session is waiting."""
-            return self.autosave.state()
-
-        @app.post("/api/design/autosave/restore", dependencies=write)
-        def restore_autosave():
-            def run():
-                if any(True for _ in self.kernel.elements.elems()):
-                    raise LibraryError(
-                        "There is already something on the canvas. Empty it first; "
-                        "recovering on top of existing work gives a jumble."
-                    )
-                return self.autosave.restore()
-
-            return manage(run)
-
-        @app.delete("/api/design/autosave", dependencies=write)
-        def discard_autosave():
-            return self.autosave.discard()
 
         @app.post("/api/design/path", dependencies=write, status_code=201)
         def create_path(body: dict):
@@ -3389,7 +3669,8 @@ class ApiServer:
             if boardcode.available():
                 return
             raise LibraryError(
-                f"{boardcode.NO_DECODER_HINT} Choose the board yourself for now.",
+                "This computer misses the software to read a code from a photo "
+                "(opencv-python-headless). Choose the test grid from the list.",
                 code="library.photo.noDecoder",
             )
 
@@ -3412,32 +3693,36 @@ class ApiServer:
             suffix = Path(file.filename or "").suffix
             data = await file.read()
             if not data:
-                raise HTTPException(status_code=422, detail="Empty photo.")
+                raise refuse_and_report(
+                    DesignError(
+                        "This photo is empty. Choose another one.",
+                        code="library.photo.empty",
+                    ),
+                    status=422,
+                )
 
             def run():
                 a_decoder_or_a_refusal()
                 known, strangers = boards_that_named_themselves(data)
                 if not known and not strangers:
                     raise LibraryError(
-                        "No code was found in this photograph. Choose the board it "
-                        "belongs to yourself, or photograph the code more squarely.",
+                        "There is no code in this photo. Choose the test grid from the "
+                        "list, or take the photo straight from above.",
                         code="library.photo.noCode",
                     )
                 if not known:
                     found = boardcode.human(strangers[0])
                     raise LibraryError(
-                        f"The code in this photograph says board {found}, and this "
-                        "library holds no board of that name. It belongs to another "
-                        "library, or the picture caught a code that is not a board.",
+                        f"The code in this photo says {found}, and this library has no "
+                        "test grid of that name. Choose the test grid from the list.",
                         code="library.photo.unknownBoard",
                         values={"found": found},
                     )
                 if len(known) > 1:
                     named = " and ".join(boardcode.human(b["uid"]) for b in known[:2])
                     raise LibraryError(
-                        f"This photograph holds the codes of more than one board "
-                        f"({named}). Photograph one board at a time, so the picture is "
-                        "evidence for the board it is filed under.",
+                        f"This photo holds the codes of {len(known)} test grids "
+                        f"({named}). Take a photo of one test grid at a time.",
                         code="library.photo.manyBoards",
                         values={"found": named, "n": len(known)},
                     )
@@ -3467,7 +3752,13 @@ class ApiServer:
             suffix = Path(file.filename or "").suffix
             data = await file.read()
             if not data:
-                raise HTTPException(status_code=422, detail="Empty photo.")
+                raise refuse_and_report(
+                    DesignError(
+                        "This photo is empty. Choose another one.",
+                        code="library.photo.empty",
+                    ),
+                    status=422,
+                )
 
             def run():
                 picked = self.library.test_grid(grid_id)
@@ -3483,23 +3774,17 @@ class ApiServer:
                     mine = (
                         boardcode.human(picked["uid"])
                         if picked.get("uid")
-                        else f"number {picked['id']}"
+                        else f"#{picked['id']}"
                     )
                     raise LibraryError(
-                        f"The code in this photograph says board {found}; you picked "
-                        f"{mine}. File it under {found}, or pick that board here.",
+                        f"The code in this photo says {found}, and you picked {mine}. "
+                        f"Choose {found} and add the photo there.",
                         code="library.photo.codeMismatch",
                         values={
                             "found": found,
                             "picked": mine,
-                            # The row the picture really belongs to, so the interface can
-                            # offer "File it under {found}" as a button rather than as a
-                            # sentence the reader has to act on themselves. It stays a
-                            # number safely because this refusal keeps its English
-                            # sentence — the codes in it are per-call data, not a constant
-                            # of ours — so it never passes through `values()` in core.ts,
-                            # which would write it through `Intl` and turn 1234 into
-                            # "1.234" for a Dutch reader.
+                            # The row the picture really belongs to, for a client that offers
+                            # to file it there. It is in no sentence.
                             "found_id": known[0]["id"],
                         },
                     )
@@ -3533,14 +3818,24 @@ class ApiServer:
             grid = manage(self.library.test_grid, grid_id)
             path = grid.get("photo_path")
             if not path or not Path(path).is_file():
-                raise HTTPException(status_code=404, detail="No photo yet.")
+                raise refuse_and_report(
+                    DesignError(
+                        "This test grid has no photo yet.",
+                        code="library.photo.none",
+                    ),
+                    status=404,
+                )
             if not cell:
                 return FileResponse(path)
             try:
                 row, column = (int(part) for part in str(cell).split("-", 1))
             except ValueError:
-                raise HTTPException(
-                    status_code=422, detail="cell has the shape <row>-<column>."
+                raise refuse_and_report(
+                    DesignError(
+                        "A square is written as row-column.",
+                        code="library.photo.badSquare",
+                    ),
+                    status=422,
                 ) from None
             data = manage(markeer_foto, grid, path, row, column)
             return Response(content=data, media_type="image/jpeg")
@@ -3556,13 +3851,21 @@ class ApiServer:
             """
             chosen = body.get("cells")
             if not isinstance(chosen, list) or not chosen:
-                raise HTTPException(status_code=422, detail="Pick at least one square.")
+                raise refuse_and_report(
+                    DesignError(
+                        "No square has been picked. Pick at least one.",
+                        code="library.grid.pickSquares",
+                    ),
+                    status=422,
+                )
 
             def run():
                 grid = self.library.test_grid(grid_id)
                 if grid["material_id"] is None:
                     raise LibraryError(
-                        "This grid belongs to no material; link one to it first."
+                        "This test grid belongs to no material. Link a material to it "
+                        "first.",
+                        code="library.grid.noMaterial",
                     )
                 by_position = {(c["row"], c["column"]): c for c in grid["cells"]}
                 created = []
@@ -3570,7 +3873,11 @@ class ApiServer:
                     key = (pick.get("row"), pick.get("column"))
                     cell = by_position.get(key)
                     if cell is None:
-                        raise LibraryError(f"Cell {key} does not belong to this grid.")
+                        raise LibraryError(
+                            f"Cell {key} does not belong to this grid.",
+                            code="library.grid.foreignCell",
+                            values={"cell": key},
+                        )
                     preset = self.library.add_preset(
                         material_id=grid["material_id"],
                         machine_id=grid["machine_id"],
@@ -3622,7 +3929,13 @@ class ApiServer:
         def machine_create(body: dict):
             info = body.get("info")
             if not info:
-                raise HTTPException(status_code=422, detail="'info' is missing.")
+                raise refuse_and_report(
+                    DesignError(
+                        "The kind of machine is missing.",
+                        code="machine.kindMissing",
+                    ),
+                    status=422,
+                )
             return manage(self.machines.create, info, body.get("label"))
 
         # --------------------------------------- exchanging a machine profile (E5)
@@ -3644,7 +3957,13 @@ class ApiServer:
         def import_machine_profile(body: dict):
             name = Path(str(body.get("profile") or "")).name
             if not name:
-                raise HTTPException(status_code=422, detail="Choose a file first.")
+                raise refuse_and_report(
+                    DesignError(
+                        "No file has been chosen. Choose a file first.",
+                        code="file.notChosen",
+                    ),
+                    status=422,
+                )
             return manage(
                 self.machines.import_profile,
                 self._upload_path(name),
@@ -3685,7 +4004,13 @@ class ApiServer:
         def machine_rename(path: str, body: dict):
             label = (body.get("label") or "").strip()
             if not label:
-                raise HTTPException(status_code=422, detail="'label' is missing.")
+                raise refuse_and_report(
+                    DesignError(
+                        "The new name is missing.",
+                        code="machine.nameMissing",
+                    ),
+                    status=422,
+                )
             result = manage(self.machines.rename, path, label)
             # The library carries a copy of the name. It catches up by itself as soon as
             # somebody asks for the active profile, but until that moment an old name is in
@@ -3768,6 +4093,7 @@ class ApiServer:
     def start(self):
         import uvicorn
 
+        self.document.gate.open()
         app = self.build_app()
         config = uvicorn.Config(
             app, host=self.bind, port=self.port, log_level="warning", access_log=False
@@ -3785,13 +4111,12 @@ class ApiServer:
         self._camera_job = self.kernel.add_job(
             self.camera.reap, name="openkerf-camera-reap", interval=5.0
         )
-        # The tail of the automatic saving. `touch` hangs off tree signals, so the last
-        # change before you walk away never got a write: no further signal comes to pick it
-        # up. This job does, on the kernel thread, so without a second thread in the element
-        # tree.
-        self._autosave_job = self.kernel.add_job(
-            self.autosave.flush, name="openkerf-autosave-flush", interval=5.0
+        # Saving by itself. Deciding is a kernel job; the writing goes beside it.
+        self.keeper.beside = True
+        self._keeper_job = self.kernel.add_job(
+            self.keeper.tick, name="openkerf-keeper", interval=1.0
         )
+        self._write_before_ending()
         self.channel(f"OpenKerf API listening on http://{self.bind}:{self.port}/")
         if self.local_only:
             self.channel("Write actions are open (bound to localhost).")
@@ -3873,13 +4198,11 @@ class ApiServer:
         if job is not None:
             self.kernel.unschedule(job)
             self._camera_job = None
-        job = getattr(self, "_autosave_job", None)
+        job = getattr(self, "_keeper_job", None)
         if job is not None:
             self.kernel.unschedule(job)
-            self._autosave_job = None
-        # Once more, while it still can: what was drawn after the last write must not
-        # disappear with the process.
-        self.autosave.save()
+            self._keeper_job = None
+        self._save_the_last()
         self.camera.stop()
         if self._server is not None:
             self._server.should_exit = True
@@ -3893,6 +4216,55 @@ class ApiServer:
         # Our own lines last. Bounded and idempotent, see `RuidaLink.close`.
         self.links.close()
         self.channel("OpenKerf API stopped.")
+
+    def _save_the_last(self) -> None:
+        """What was drawn after the last write must not disappear with the process."""
+        self.document.gate.shut()
+        try:
+            if self.document.dirty:
+                self.keeper.save_now()
+            self.projects.stop()
+        except Exception as error:
+            self.channel(f"The last changes could not be saved: {error}")
+
+    def _write_before_ending(self) -> None:
+        """
+        Save when the process is told to stop: Docker's SIGTERM, a closed terminal window.
+
+        The engine has no handler for either, so without this up to ten seconds of work
+        went with it. Whoever had a handler of their own keeps it, and gets the signal
+        after the file is there. Only on the main thread, where Python allows it.
+        """
+        if threading.current_thread() is not threading.main_thread():
+            return
+        for name in ("SIGTERM", "SIGHUP"):
+            number = getattr(signal, name, None)
+            if number is None:
+                continue
+
+            def ending(number, frame):
+                self._save_the_last()
+                before = self._signals_before.get(number)
+                if callable(before):
+                    before(number, frame)
+                else:
+                    signal.signal(number, signal.SIG_DFL)
+                    os.kill(os.getpid(), number)
+
+            before = signal.getsignal(number)
+            if before is signal.SIG_IGN:
+                continue
+            self._signals_before[number] = before
+            signal.signal(number, ending)
+
+    def _project_state(self) -> dict:
+        """The open project and whether it is saved, the same on every road out."""
+        return {**self.projects.state(), "bed": self.document.bed, "keeping": self.keeper.state()}
+
+    def _say_project(self) -> None:
+        """To every browser that looks along, whenever saving goes to another state."""
+        if self.bridge.client_count:
+            self.bridge.publish_threadsafe({"type": "project", "data": self._project_state()})
 
     def is_running(self):
         return self._thread is not None and self._thread.is_alive()
@@ -3913,12 +4285,28 @@ class ApiServer:
                 pass
         self._listeners.clear()
 
+    def _report(self, e) -> None:
+        """
+        The technical half of a refusal, among the messages of the machine.
+
+        Shaped as the kernel's own signals are, so every screen that shows those shows this
+        too. Scrubbed, because it is read on a screen and pasted into a report.
+        """
+        technical = getattr(e, "technical", None)
+        if not technical:
+            return
+        self.bridge.publish_threadsafe(
+            {
+                "type": "signal",
+                "code": getattr(e, "code", None) or "internal",
+                "origin": "openkerf",
+                "args": [scrubbed(technical, secrets=(self.token,))],
+                "time": time.time(),
+            }
+        )
+
     def _make_handler(self, code):
         def handler(origin, *args):
-            # Tree changes are also the signal to save automatically; the brake is in
-            # Autosave, because dragging produces dozens of signals.
-            if code in ("tree_changed", "rebuild_tree", "element_property_update"):
-                self.autosave.touch()
             self.bridge.publish_threadsafe(
                 {
                     "type": "signal",

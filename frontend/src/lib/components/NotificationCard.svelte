@@ -13,7 +13,7 @@
 	 *   be able to see *and* undo, so it says not only that it is blocked but also
 	 *   where you turn that back.
 	 */
-	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { again, i18n, t } from '$lib/i18n/index.svelte';
 	import { permissionText, type Notifications } from '$lib/notifications.svelte';
 	import Notice from './Notice.svelte';
 
@@ -103,14 +103,14 @@
 		{/if}
 
 		{#if notifications.failure}
-			<p class="refusal" role="alert">{notifications.failure}</p>
+			<p class="refusal" role="alert">{again(notifications.failure)}</p>
 		{/if}
 
 		{#if notifications.last}
 			<p class="help">
 				{t('notify.last', {
 					time: clockTime(notifications.last.time),
-					title: notifications.last.title
+					title: again(notifications.last.title)
 				})}
 				{#if !notifications.last.shown}
 					<span>{t('notify.last.notShown')}</span>

@@ -7,7 +7,8 @@
  */
 
 import { machineDisconnected, type Device } from './api';
-import { apiError, t } from './i18n/core.ts';
+import { apiError, keep, t } from './i18n/core.ts';
+import { shown } from './shown.svelte';
 
 export type TileRect = { x0_mm: number; y0_mm: number; x1_mm: number; y1_mm: number };
 export type Tile = {
@@ -35,6 +36,8 @@ export type TileRun = {
 	done: number[];
 	aligned: boolean;
 	stale: boolean;
+	/** Why this run cannot go on, as a code; `message` is the English of it. */
+	code?: string | null;
 	message: string;
 	angle_deg: number | null;
 	distance_error_mm: number | null;
@@ -97,7 +100,7 @@ export class TilingStore {
 
 	async #send(path: string, body?: unknown) {
 		if (path === '/api/tiling/burn' && machineDisconnected(this.device())) {
-			this.error = t('job.notResponding');
+			this.error = keep(() => t('job.notResponding'));
 			return false;
 		}
 		this.busy = true;
@@ -113,6 +116,7 @@ export class TilingStore {
 				body: body === undefined ? undefined : JSON.stringify(body)
 			});
 			if (!response.ok) {
+				shown.refused(response);
 				this.error = apiError(response, (await response.json().catch(() => null))?.detail);
 				return false;
 			}
@@ -123,7 +127,7 @@ export class TilingStore {
 			// failure flies out uncaught, `error` stays empty and the user stands at
 			// the machine looking at a button that did nothing. In a workshop that is
 			// not an edge case.
-			this.error = t('error.noMachine');
+			this.error = keep(() => t('error.noMachine'));
 			return false;
 		} finally {
 			this.busy = false;
@@ -147,7 +151,7 @@ export class TilingStore {
 
 	start = () => this.#send('/api/tiling/start');
 	/** `confirm: true` confirms that an already burned tile may go again. */
-	burn = (confirm = false) => this.#send('/api/tiling/burn', confirm ? { confirm: true } : undefined);
+	burn = (confirm = false) => this.#send('/api/tiling/burn', { confirm, work: shown.meant });
 	advance = () => this.#send('/api/tiling/advance');
 	cancel = () => this.#send('/api/tiling/cancel');
 
@@ -178,7 +182,7 @@ export class TilingStore {
 				return false;
 			}
 		} catch {
-			this.error = t('error.noMachine');
+			this.error = keep(() => t('error.noMachine'));
 			return false;
 		} finally {
 			this.busy = false;

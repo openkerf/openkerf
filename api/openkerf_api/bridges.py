@@ -39,6 +39,8 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
+
 #: The element types whose `final_geometry()` really applies tabs.
 #:
 #: `elem line` carries both attributes but ignores them: `LineNode.final_geometry` sets
@@ -123,14 +125,50 @@ def path_length(geom) -> float:
     "Out of range float values are not JSON compliant" — one bad segment and the canvas went
     blank.
     """
-    total = 0.0
-    for index in range(geom.index):
-        if not _carries(geom, index):
-            continue
-        value = abs(geom.length(index))
-        if math.isfinite(value):
-            total += float(value)
-    return total
+    lengths = segment_lengths(geom)
+    return float(lengths[np.isfinite(lengths)].sum())
+
+
+def segment_lengths(geom):
+    """
+    The length of every segment in engine units, 0 for the ones that are not a line.
+
+    The engine's own numbers — a cubic is the 49 chords of `Geomstr.length` — computed for
+    all curves at once. Asked one by one the engine first does `from scipy.integrate import
+    quad` for every cubic (`geomstr.py:6070`). OpenKerf does not install scipy, and Python
+    does not remember a failed import, so that is a search through the disk per curve:
+    measured 0.1 ms each, about a quarter of a snapshot of 800 shapes.
+
+    A quad goes the same way and not through the engine's formula (`geomstr.py:5899`). That
+    one takes the logarithm of 0 or divides by it when the quad is nearly straight: one such
+    piece in a line of Bradley Hand answered a stencil with a 500.
+    """
+    from meerk40t.core.geomstr import TYPE_ARC, TYPE_CUBIC, TYPE_LINE, TYPE_QUAD
+
+    segments = geom.segments[: geom.index]
+    lengths = np.zeros(geom.index)
+    if not geom.index:
+        return lengths
+    # Read as `_carries` reads it, so both count the same segments.
+    kinds = segments[:, 2].real.astype(int)
+    lines = kinds == TYPE_LINE
+    lengths[lines] = np.abs(segments[lines, 4] - segments[lines, 0])
+    curves = np.flatnonzero((kinds == TYPE_CUBIC) | (kinds == TYPE_QUAD))
+    t = np.linspace(0, 1)
+    for first in range(0, len(curves), 4096):  # 4096 curves is 3 MB of points
+        some = curves[first : first + 4096]
+        p0, p1, p2, p3 = (segments[some, column, None] for column in (0, 1, 3, 4))
+        quad = kinds[some, None] == TYPE_QUAD  # The cubic that is the same curve.
+        p1, p2 = (
+            np.where(quad, p0 + (p1 - p0) * 2 / 3, p1),
+            np.where(quad, p3 + (p1 - p3) * 2 / 3, p2),
+        )
+        points = ((1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1
+                  + 3 * (1 - t) * t**2 * p2 + t**3 * p3)
+        lengths[some] = np.abs(np.diff(points, axis=1)).sum(axis=1)
+    for index in np.flatnonzero(kinds == TYPE_ARC):
+        lengths[index] = abs(geom.length(int(index)))
+    return lengths
 
 
 def _carries(geom, index: int) -> bool:
@@ -262,12 +300,13 @@ def bridged_geometry(geom, positions_percent, length_units: float):
     if not spans:
         return None
 
+    lengths = segment_lengths(geom)
     out = Geomstr()
     walked = 0.0
     for index in range(geom.index):
         if not _carries(geom, index):
             continue
-        seglen = abs(geom.length(index))
+        seglen = float(lengths[index])
         if not math.isfinite(seglen) or seglen <= 0:
             continue
         start, end = walked, walked + seglen

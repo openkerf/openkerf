@@ -17,10 +17,12 @@
 		LAYER_COLORS,
 		layerNamed,
 		layerNumber,
+		readable,
 		stripColours,
 		type DesignStore
 	} from '$lib/design.svelte';
 	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { layerLabel } from '$lib/layers';
 	import type { EditController } from '$lib/edits.svelte';
 
 	let {
@@ -72,15 +74,18 @@
 	function describe(colour: string): string {
 		const found = layerOf(colour);
 		const figures = values(colour);
-		const where = found
-			? layerNamed(found.number ?? 0, found.op.label)
-			: figures
-				? t('palette.noLayerYetRemembered')
-				: t('palette.noLayerYetBlank');
-		const what = selection
-			? t('palette.putInColour', { n: selection })
-			: t('palette.setForNewWork');
-		return `${what} ${where}${figures ? ` · ${figures}` : ''}`;
+		if (found) {
+			const name = layerNamed(found.number ?? 0, layerLabel(found.op));
+			const layer = figures ? `${name} (${figures})` : name;
+			return selection
+				? t('palette.move.layer', { n: selection, layer })
+				: t('palette.new.layer', { layer });
+		}
+		if (figures)
+			return selection
+				? t('palette.move.remembered', { n: selection, values: figures })
+				: t('palette.new.remembered', { values: figures });
+		return selection ? t('palette.move.blank', { n: selection }) : t('palette.new.blank');
 	}
 
 	// The height of the bottom edge (this strip plus a possible warning) is
@@ -111,7 +116,7 @@
 				class="swatch"
 				class:used={!!found}
 				class:now={colour === active}
-				style="background: {colour}; color: {inkOn(colour)}"
+				style="background: {readable(colour)}; color: {inkOn(readable(colour))}"
 				disabled={!canEdit || edits.busy}
 				aria-pressed={colour === active}
 				aria-label={t('palette.colourAria', { n: index + 1, description: describe(colour) })}
@@ -140,10 +145,10 @@
 		{#if shown}
 			{@const found = layerOf(shown)}
 			{@const figures = values(shown)}
-			<span class="dot" style="background: {shown}"></span>
+			<span class="dot" style="background: {readable(shown)}"></span>
 			<span class="who">
 				{#if found}
-					{layerNamed(found.number ?? 0, found.op.label)}
+					{layerNamed(found.number ?? 0, layerLabel(found.op))}
 				{:else if shown === active}
 					{t('palette.newWork')}
 				{:else}
@@ -287,10 +292,13 @@
 		white-space: nowrap;
 	}
 	/* The closing sentence gives way first — it is explanation, not control — and below
-	   1200px it is not there at all. */
+	   1200px it is not there at all. It takes the room that is left and asks for none:
+	   with a width of its own it went to a second line as soon as a shape was selected,
+	   and then the bed changed size between the two presses of a double-click. */
 	.closing {
+		flex: 1 1 0;
 		min-width: 0;
-		margin-left: auto;
+		text-align: right;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

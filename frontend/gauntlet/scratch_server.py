@@ -28,14 +28,19 @@ KH5030_MOVING_WORD = 16975360
 SECOND_CLIENT_PATTERN = (True, False, True, False, False)
 
 
-def start_ruida_peer():
-    """The emulator peer on 127.0.0.1 at a free port; the API's Ruida links go there."""
+def start_ruida_peer(root):
+    """The emulator peer on 127.0.0.1 at a free port; the API's Ruida links go there.
+
+    Its stored files live in `root/ruida-files`, beside the library and the projects:
+    the emulator otherwise writes `.rd` files into — and on `E8 00` deletes every `.rd`
+    from — the user's own MeerK40t directory (`ruida_peer.py`, "Files stay in the
+    peer's own directory")."""
     tests = str(Path(__file__).resolve().parents[2] / "api" / "tests")
     if tests not in sys.path:
         sys.path.insert(0, tests)
     from ruida_peer import RuidaPeer
 
-    peer = RuidaPeer(host="127.0.0.1", send_port=0).start()
+    peer = RuidaPeer(host="127.0.0.1", send_port=0, files=Path(root) / "ruida-files").start()
     # Read by `Links._make` for every Ruida link this process makes.
     os.environ["OPENKERF_RUIDA_SEND_PORT"] = str(peer.send_port)
     os.environ["OPENKERF_RUIDA_LISTEN_PORT"] = "0"
@@ -57,6 +62,11 @@ def bootstrap(root, frontend=None, ruida_emulator=False):
     from meerk40t.fill import fills
     from meerk40t.image import imagetools
     modules = [basedevice, dummydevice, core, imagetools, vectrace, param_functions, fills, cag, hershey, svg_io]
+    # The burn order of the drawing, as our plugin does at `register`.
+    from openkerf_api.burn_order import install as keep_the_burn_order
+    keep_the_burn_order()
+    from openkerf_api.stretching import install as stretch_arcs_well
+    stretch_arcs_well()
     peer = None
     if ruida_emulator:
         # Before any Ruida device exists: the engine's own session must never be made
@@ -69,7 +79,7 @@ def bootstrap(root, frontend=None, ruida_emulator=False):
         from meerk40t.ruida import plugin as ruida_plugin
         # coolant before the driver: the Ruida service claims a coolant channel at init.
         modules += [coolant, ruida_plugin]
-        peer = start_ruida_peer()
+        peer = start_ruida_peer(root)
     for module in modules:
         kernel.add_plugin(module.plugin)
     kernel(partial=True)
@@ -108,6 +118,7 @@ def bootstrap(root, frontend=None, ruida_emulator=False):
                         "workdir": kernel.os_information["WORKDIR"]}}
     if ruida_emulator:
         marker["emulator"] = {"ruida": f"127.0.0.1:{peer.send_port}"}
+        marker["paths"]["ruida_files"] = str(peer.files)
         state = {"connection": "connected", "phase": "idle", "second_client": False, "z_step": False,
                  "job": None}
     else:

@@ -95,7 +95,7 @@ class Nodes:
         points = self._unique(geometry)
         if not 0 <= position < len(points):
             raise DesignError(
-                f"Node {position} does not exist; there are {len(points)}.",
+                "That node is no longer there. Select the shape again.",
                 code="nodes.noSuchNode",
             )
 
@@ -134,8 +134,7 @@ class Nodes:
             index = self._whole(segment_index, "segment_index")
             if index not in carrying:
                 raise DesignError(
-                    f"Segment {index} does not exist; this shape has "
-                    f"{len(carrying)} of them.",
+                    "That part of the line is no longer there. Select the shape again.",
                     code="nodes.noSuchSegment",
                 )
             parameter = 0.5 if t is None else self._number(t, "t")
@@ -174,18 +173,18 @@ class Nodes:
         position = self._whole(index, "index")
         if not 0 <= position < len(anchors):
             raise DesignError(
-                f"Node {position} does not exist; there are {len(anchors)}.",
+                "That node is no longer there. Select the shape again.",
                 code="nodes.noSuchNode",
             )
         closed = self._closed(geometry)
         if closed and len(anchors) <= 3:
             raise DesignError(
-                "A closed shape needs three points; this one has three.",
+                "A closed shape needs at least three nodes, so this one stays.",
                 code="nodes.closedNeedsThree",
             )
         if not closed and len(anchors) <= 2:
             raise DesignError(
-                "A line needs two points; there are two left.",
+                "A line needs at least two nodes, so this one stays.",
                 code="nodes.openNeedsTwo",
             )
 
@@ -195,7 +194,7 @@ class Nodes:
         outgoing = [i for i in self._carrying(geometry) if self._same(rows[i][0], point)]
         if not incoming and not outgoing:  # pragma: no cover - _unique found it
             raise DesignError(
-                f"Node {position} does not exist; there are {len(anchors)}.",
+                "That node is no longer there. Select the shape again.",
                 code="nodes.noSuchNode",
             )
         if not incoming:
@@ -240,6 +239,7 @@ class Nodes:
             raise DesignError(
                 f"A segment can be a {', '.join(self.KINDS)}, not a '{wanted}'.",
                 code="nodes.unknownKind",
+                values={"kinds": ', '.join(self.KINDS), "wanted": wanted},
             )
         node = self._node(element_id)
         self._must_be_editable(node)
@@ -274,14 +274,15 @@ class Nodes:
         info = int(complex(row[2]).real)
         if info == TYPE_LINE:
             raise DesignError(
-                "A straight segment has no handle; make it a curve first.",
+                "A straight piece has no handle. Make it a curve first.",
                 code="nodes.noHandle",
             )
         target = self._units(x_mm, y_mm, "handle")
         side = self._whole(which, "which") if which is not None else 1
         if side not in (1, 2):
             raise DesignError(
-                "A handle is the first or the second one.", code="nodes.noSuchHandle"
+                "A handle is the first or the second one.",
+                code="nodes.noSuchHandle",
             )
         columns = (1,) if side == 1 else (3,)
         if info != TYPE_CUBIC:
@@ -302,13 +303,16 @@ class Nodes:
     def _node(self, element_id: str):
         node = self.elements.find_node(element_id)
         if node is None:
-            raise DesignError(f"Element {element_id} does not exist (any more).")
+            raise DesignError(
+                "That shape is no longer there. Select the shapes again.",
+                code="edit.staleElement",
+            )
         return node
 
     def _must_be_editable(self, node) -> None:
         if node.type not in SHAPES:
             raise DesignError(
-                f"The nodes of a {node.type} cannot be edited.",
+                "The nodes of this shape cannot be edited.",
                 code="nodes.notEditable",
             )
 
@@ -433,7 +437,7 @@ class Nodes:
         index = self._whole(segment_index, "segment_index")
         if index not in carrying:
             raise DesignError(
-                f"Segment {index} does not exist; this shape has {len(carrying)} of them.",
+                "That part of the line is no longer there. Select the shape again.",
                 code="nodes.noSuchSegment",
             )
         return index
@@ -456,7 +460,7 @@ class Nodes:
                     best = (index, t, gap)
         if best[0] is None:
             raise DesignError(
-                "This shape has no segment to put a node on.",
+                "There is no line in this shape to put a node on.",
                 code="nodes.noSegments",
             )
         index, coarse = best[0], best[1]
@@ -504,11 +508,15 @@ class Nodes:
             number = float(value)
         except (TypeError, ValueError) as e:
             raise DesignError(
-                f"{what.capitalize()} needs a number.", code="nodes.needsNumber"
+                f"The value “{what}” has to be a number.",
+                code="nodes.needsNumber",
+                values={"what": what},
             ) from e
         if not math.isfinite(number):
             raise DesignError(
-                f"{what.capitalize()} needs a number.", code="nodes.needsNumber"
+                f"The value “{what}” has to be a number.",
+                code="nodes.needsNumber",
+                values={"what": what},
             )
         return number
 
@@ -517,7 +525,9 @@ class Nodes:
             return int(value)
         except (TypeError, ValueError) as e:
             raise DesignError(
-                f"{what.capitalize()} needs a whole number.", code="nodes.needsNumber"
+                f"The value “{what}” has to be a number.",
+                code="nodes.needsNumber",
+                values={"what": what},
             ) from e
 
     # ---- rebuilding one segment -------------------------------------------------
@@ -621,7 +631,12 @@ class Nodes:
         try:
             return node.as_geometry()
         except Exception as e:  # pragma: no cover - only on exotic nodes
-            raise DesignError(f"No shape can be read from this element: {e}") from e
+            raise DesignError(
+                "OpenKerf cannot read the outline of this shape, so its nodes cannot "
+                "be edited.",
+                code="nodes.noGeometry",
+                technical=str(e),
+            ) from e
 
     def _unique(self, geometry) -> list[complex]:
         """

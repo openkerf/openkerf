@@ -29,8 +29,9 @@
  */
 
 import { machineDisconnected, type Device } from './api';
-import { apiError, t } from './i18n/core.ts';
+import { apiError, keep, noAnswer, t, type Note } from './i18n/core.ts';
 import { burnsFor, resolve, type Row } from './series.ts';
+import { shown } from './shown.svelte';
 
 // Re-exported so that a surface reading rows off this store does not have to import
 // from two files to name what it is holding.
@@ -162,7 +163,7 @@ export type PlatePlan = {
 export type SeriesList = SeriesState & { rows: Row[] };
 
 /** Something the reader's file survived rather than was refused for. */
-export type SeriesWarning = { code: string; text: string; values?: Record<string, unknown> };
+export type SeriesWarning = Note;
 
 /**
  * What a file or a counted range turns out to hold, before anything is attached.
@@ -332,6 +333,7 @@ export class SeriesStore {
 		try {
 			const response = await fetch(path, init);
 			if (!response.ok) {
+				shown.refused(response);
 				const body = await response.json().catch(() => null);
 				this.error = apiError(response, body?.detail);
 				this.errorCode = response.headers.get('X-OpenKerf-Error');
@@ -342,7 +344,7 @@ export class SeriesStore {
 			// Without this there is nothing to see when the connection drops: the failure
 			// flies out uncaught, `error` stays empty and somebody stands at the machine
 			// looking at a button that did nothing.
-			this.error = t('error.network', { message: e instanceof Error ? e.message : String(e) });
+			this.error = noAnswer(e);
 			return null;
 		} finally {
 			this.busy = false;
@@ -497,9 +499,7 @@ export class SeriesStore {
 			this.sample = data as SeriesPreview;
 		} catch (e) {
 			if (mine === this.#round) {
-				this.previewError = t('error.network', {
-					message: e instanceof Error ? e.message : String(e)
-				});
+				this.previewError = noAnswer(e);
 			}
 		} finally {
 			if (mine === this.#round) this.busyPreview = false;
@@ -597,9 +597,7 @@ export class SeriesStore {
 			this.plate = body as PlatePlan;
 			return this.plate;
 		} catch (e) {
-			this.plateError = t('error.network', {
-				message: e instanceof Error ? e.message : String(e)
-			});
+			this.plateError = noAnswer(e);
 			return null;
 		}
 	}
@@ -640,10 +638,10 @@ export class SeriesStore {
 	 */
 	burn(confirm = false) {
 		if (machineDisconnected(this.device())) {
-			this.error = t('job.notResponding');
+			this.error = keep(() => t('job.notResponding'));
 			return Promise.resolve(null);
 		}
-		return this.#write('/api/series/burn', confirm ? { confirm: true } : {});
+		return this.#write('/api/series/burn', { confirm, work: shown.meant });
 	}
 
 	/** Move on to the next burn that still has to happen. Marks nothing done. */
@@ -676,6 +674,8 @@ export class SeriesStore {
 		});
 		if (!data) return null;
 		this.#adopt(data);
+		// Another row is other work: the next press is about this one.
+		shown.see((data as { work?: string }).work);
 		return data as SeriesState & {
 			burned?: number;
 			burned_rows?: number[];

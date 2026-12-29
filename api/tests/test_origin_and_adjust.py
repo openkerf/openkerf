@@ -240,7 +240,7 @@ def test_adjustment_is_offered_when_the_driver_has_it(kernel):
     assert uitslag["power"] == pytest.approx(0.9)
     assert uitslag["speed"] == pytest.approx(1.1)
 
-    with pytest.raises(DesignError, match="outside what the machine accepts"):
+    with pytest.raises(DesignError, match="not possible during a job"):
         motion.adjust(power=3.0)
     with pytest.raises(DesignError, match="speed or power"):
         motion.adjust()

@@ -26,7 +26,7 @@ import time
 
 from meerk40t.ruida.rdjob import parse_commands
 
-from .busy import sending_a_file, the_line_is_in_use
+from .busy import refuse_before_the_first_status, sending_a_file, the_line_is_in_use
 from .commands import CommandRunner
 from .edits import DesignError
 from .link import LineTaken, SendInterrupted, link_for
@@ -86,8 +86,8 @@ def _checked_name(name: str) -> str:
     short = machine_name(name)
     if not short:
         raise DesignError(
-            "Give the file a name of up to eight letters or digits; that is "
-            "what the machine's panel shows.",
+            "Give the file a name of up to eight letters or digits. That name appears "
+            "on the panel of the machine.",
             code="upload.needsName",
         )
     return short
@@ -156,7 +156,8 @@ class RuidaUpload:
         device = getattr(self.kernel, "device", None)
         if device is None:
             raise DesignError(
-                "There is no active machine to send the file to.",
+                "There is no active machine to send the file to. Choose a machine "
+                "first.",
                 code="upload.noMachine",
             )
         return device
@@ -179,8 +180,8 @@ class RuidaUpload:
                 break
             time.sleep(self.poll_seconds)
         raise DesignError(
-            "There is no connection to the machine, so the file cannot be "
-            "sent. Connect first; nothing has been sent.",
+            "There is no connection to the machine, so the file was not sent. Connect "
+            "first.",
             code="upload.notConnected",
         )
 
@@ -216,22 +217,23 @@ class RuidaUpload:
             values={"sent": sent, "chunks": chunks, "announced": announced},
         )
 
-    def upload(self, name: str) -> dict:
+    def upload(self, name: str, built=lambda: None) -> dict:
+        """`built` is called once the job is a file: from there on the bed may change."""
         with sending_a_file(self.kernel) as claimed:
             if not claimed:
                 raise DesignError(
-                    "This machine is already being sent a file. Wait until that "
-                    "one is done and press again; nothing has been sent.",
+                    "A file is already being sent to this machine, so this one was not "
+                    "sent. Wait until that is done, then try again.",
                     code="upload.busy",
                 )
-            return self._upload(name)
+            return self._upload(name, built)
 
-    def _upload(self, name: str) -> dict:
+    def _upload(self, name: str, built) -> dict:
+        refuse_before_the_first_status(self.kernel)
         if the_line_is_in_use(self.kernel) in ("burning", "queued"):
             raise DesignError(
-                "A job is on this machine — burning, or waiting in the queue to "
-                "start. Wait until it is done, or stop it: the file would go down "
-                "the same connection that job uses. Nothing has been sent.",
+                "There is a job on this machine, burning or waiting, so the file was "
+                "not sent. Wait until it is done, or stop it.",
                 code="upload.whileBurning",
             )
         link = self._link()
@@ -241,15 +243,16 @@ class RuidaUpload:
             # build would refuse it (`CommandRunner.build_job_bytes`), before a byte
             # is built or sent.
             raise DesignError(
-                "This machine does not keep files in memory; that is a Ruida thing.",
+                "This machine cannot keep files in its memory. Only a Ruida can.",
                 code="upload.notRuida",
             )
         short = _checked_name(name)
         payload = self.runner.build_job_bytes()
+        built()
         if not payload:
             raise DesignError(
-                "The job came out empty, so there is nothing to send. Nothing "
-                "has been sent.",
+                "The job is empty, so nothing was sent. Put something in a layer that "
+                "burns first.",
                 code="upload.emptyFile",
             )
         packets = self.frames(short, payload)
@@ -257,9 +260,8 @@ class RuidaUpload:
         oversized = next((len(p) for p in packets[2:] if len(p) > CHUNK), None)
         if oversized is not None:
             raise DesignError(
-                f"This job holds a single command of {oversized} bytes, and a "
-                f"block may be at most {CHUNK}. The machine would silently keep "
-                f"only the first part of it, so nothing has been sent.",
+                f"One command in this job is {oversized} bytes, and the machine takes "
+                f"at most {CHUNK}. It would burn incomplete, so nothing was sent.",
                 code="upload.commandTooLong",
                 values={"block": oversized, "limit": CHUNK},
             )
@@ -278,8 +280,8 @@ class RuidaUpload:
                            claim_seconds=self.line_claim_seconds)
         except LineTaken as exc:
             raise DesignError(
-                "This machine is already being sent something on this line. Wait "
-                "until that is done and press again; nothing has been sent.",
+                "The connection to this machine is in use, so the file was not sent. "
+                "Try again in a moment.",
                 code="upload.lineInUse",
             ) from exc
         except SendInterrupted as exc:

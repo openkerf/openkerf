@@ -67,6 +67,11 @@ class Provenance:
             # somebody has turned them by hand.
             "speed_mm_s": preset.get("speed_mm_s"),
             "power_percent": preset.get("power_percent"),
+            "passes": preset.get("passes"),
+            "interval_mm": preset.get("interval_mm"),
+            # Whether those numbers were burned on a board, at the moment of applying. The
+            # setting may be edited afterwards; this layer still carries the burned ones.
+            "tested": preset.get("tested"),
             "applied_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
         self._write(data)

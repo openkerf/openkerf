@@ -1,6 +1,8 @@
+import { sheetLabel } from './sheet-name.ts';
 import { number, t, type MessageKey } from './i18n/core.ts';
 /** Types mirroring the openkerf-api snapshot (api/openkerf_api/status.py). */
 
+import type { CurrentProject } from './projects.svelte';
 import type { TileRun } from './tiling.svelte';
 import type { SeriesState } from './series.svelte';
 
@@ -44,12 +46,14 @@ export type Job = {
  * How the last job on a line that carries jobs (a Ruida, phase 5) ended, when it ended
  * without a "done". The engine's spooler drops a job once it is through, whichever way,
  * so for every other laser this is `null`. `detail` is the line's own sentence, in
- * English: it says what happened on that attempt, not a constant of ours.
+ * English; `code` with `values` is the same in the reader's language, where it has one.
  */
 export type JobEnded = {
 	name: string | null;
 	phase: 'stopped' | 'failed';
 	detail: string | null;
+	code?: string | null;
+	values?: Record<string, unknown> | null;
 	/** `time.time()` on the server, seconds; what tells one ending from the next. */
 	finished: number | null;
 };
@@ -98,6 +102,12 @@ export type Device = {
 	path: string | null;
 	active: boolean;
 	laser_status: string | null;
+	/**
+	 * What a Ruida's controller says it is doing. `laser_status` has one word for a head
+	 * that travels and a job that burns; this has two, and it knows about a job that was
+	 * started on the panel. `null` or absent: nobody said, which is not "idle".
+	 */
+	activity?: 'idle' | 'moving' | 'running' | 'paused' | null;
 	/** Pause pressed? `null` when this driver does not say. */
 	paused?: boolean | null;
 	connection?: Connection;
@@ -164,10 +174,21 @@ export type Capabilities = {
 		connect: boolean;
 		disconnect: boolean;
 	};
+	/** Can this machine's controller be read — its stored files, its settings? True
+	 *  exactly for a Ruida, connected or not (`controller.py`). Read-only: there is no
+	 *  capability to write, start or delete, because there is no route for it. */
+	controller?: {
+		files: boolean;
+		parameters: boolean;
+	};
 	auth_required: boolean;
 };
 
 export type Snapshot = {
+	/** The open project, and whether it is saved. */
+	project?: CurrentProject;
+	/** Which work is on the bed; see `$lib/shown.svelte`. */
+	work?: string;
 	kernel: { name: string | null; version: string | null };
 	devices: Device[];
 	/** The running tile run, or nothing. See `$lib/tiling.svelte` (`TileRun`). */
@@ -205,7 +226,9 @@ export type SnapshotEvent = { type: 'snapshot'; data: Snapshot };
  * to a different life (gap E2).
  */
 export type HelloEvent = { type: 'hello'; instance: string };
-export type ApiEvent = SignalEvent | SnapshotEvent | HelloEvent;
+/** Saving went to another state; see `openkerf_api/keeper.py`. */
+export type ProjectEvent = { type: 'project'; data: CurrentProject };
+export type ApiEvent = SignalEvent | SnapshotEvent | HelloEvent | ProjectEvent;
 
 /** Controller reachability is independent of any locally queued or running job. */
 export type MachineConnection = 'offline' | 'unplugged' | 'unknown' | 'connected';
@@ -383,6 +406,30 @@ export function isStalled(job: Job | null): boolean {
 }
 
 /**
+ * Must the head stay where it is?
+ *
+ * While a job burns, and just as much while it is paused: it goes on where the head
+ * stopped. A job that was started or paused on a Ruida's panel is no job of ours, so the
+ * controller's own word counts too. The API refuses the same (`busy.a_job_is_running`),
+ * and like there a head that only travels does not count.
+ */
+export function headIsHeld(device: Device | null, job: Job | null): boolean {
+	return (
+		Boolean(job?.running) ||
+		isStalled(job) ||
+		device?.laser_status === 'paused' ||
+		panelJob(device, job) !== null
+	);
+}
+
+/** A job the machine works on that OpenKerf did not send: started on a Ruida's panel. */
+export function panelJob(device: Device | null, job: Job | null): 'burning' | 'paused' | null {
+	if (job) return null;
+	if (device?.activity === 'running') return 'burning';
+	return device?.activity === 'paused' ? 'paused' : null;
+}
+
+/**
  * Is this job's progress a clock against an estimate rather than a measurement?
  *
  * The one question every surface asks before it shows a Ruida's percentage: the bar
@@ -473,7 +520,7 @@ export function jobLabel(job: Job | null): string {
 	if (anonymous) return t('job.label.operations', { n: Number(anonymous[1]) });
 	const movement = tupleLabel(raw);
 	if (movement) return movement;
-	return raw || t('job.label.unnamed');
+	return raw ? sheetLabel(raw) : t('job.label.unnamed');
 }
 
 /**
@@ -568,7 +615,7 @@ export type JobPhase =
 const DONE = 0.995;
 
 export function jobPhase(device: Device | null, job: Job | null, designEmpty: boolean): JobPhase {
-	if (!job) return designEmpty ? 'nothing' : 'ready';
+	if (!job) return panelJob(device, job) ?? (designEmpty ? 'nothing' : 'ready');
 	if (isPaused(job) || device?.paused || device?.laser_status === 'pause' || device?.laser_status === 'paused') return 'paused';
 	if (job.running) return 'burning';
 	if (isFinished(job)) return 'done';

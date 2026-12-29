@@ -33,7 +33,7 @@
 	import Notice from './Notice.svelte';
 	import Why from './Why.svelte';
 	import NumberField from './NumberField.svelte';
-	import { i18n, t } from '$lib/i18n/index.svelte';
+	import { again, i18n, t } from '$lib/i18n/index.svelte';
 	import { StarterStore, operationName, type StarterRow } from '$lib/library.svelte';
 	import { LASER_KINDS, laserKindLabel, type LaserKind } from '$lib/machines.svelte';
 
@@ -73,6 +73,22 @@
 	);
 
 	let view = $derived(starter.view);
+
+	/** In the library the main button stands at the foot of the window, as everywhere. */
+	export function foot() {
+		if (!door || !view.needed || view.state !== 'askMachine') return undefined;
+		return {
+			label: t('starter.ask.record'),
+			off: starter.busy
+				? t('reason.busy')
+				: !kind
+					? t('starter.ask.kindFirst')
+					: watt === 'NaN'
+						? t('field.first')
+						: undefined,
+			run: describeMachine
+		};
+	}
 	let machine = $derived(starter.offer?.machine ?? null);
 	let coverage = $derived(starter.offer?.coverage ?? null);
 
@@ -116,6 +132,7 @@
 	}
 
 	async function describeMachine() {
+		if (watt === 'NaN') return;
 		const fields: { laser_type?: string; power_watt?: number | null } = {};
 		if (kind) fields.laser_type = kind;
 		if (watt.trim() !== '') fields.power_watt = Number(watt);
@@ -261,7 +278,8 @@
 							     as it stands. -->
 							<strong>{group.material}</strong>
 							<button
-								class="btn primary mini"
+								class="btn mini"
+								class:primary={!door}
 								onclick={() => take(group.material)}
 								disabled={starter.busy}
 								title={t('starter.take.why', { material: group.material })}
@@ -375,6 +393,8 @@
 						{t('starter.has.emptyLibrary')}
 					{:else if !coverage.materials_covered}
 						{t('starter.has.none', { n: coverage.materials_known })}
+					{:else if coverage.materials_covered >= coverage.materials_known}
+						{t('starter.has.all')}
 					{:else}
 						{t('starter.has.some', {
 							n: coverage.materials_covered,
@@ -418,16 +438,18 @@
 						disabled={starter.busy || !kind}
 						title={kind ? undefined : t('starter.ask.kindFirst')}
 					>
-						{t('starter.ask.notSure')}
+						{t('setup.laser.wattUnknown')}
 					</button>
-					<button
-						class="btn primary"
-						onclick={describeMachine}
-						disabled={starter.busy || !kind}
-						title={kind ? undefined : t('starter.ask.kindFirst')}
-					>
-						{t('starter.ask.record')}
-					</button>
+					{#if !door}
+						<button
+							class="btn primary"
+							onclick={describeMachine}
+							disabled={starter.busy || !kind}
+							title={kind ? undefined : t('starter.ask.kindFirst')}
+						>
+							{t('starter.ask.record')}
+						</button>
+					{/if}
 				</div>
 				<!-- Both buttons need the kind, and only one of them needs the wattage.
 				     Measured before this: pressing "I am not sure" on a machine of an
@@ -436,7 +458,7 @@
 				     the catalogue held nothing for this laser, which was not true. A
 				     disabled button that says why beats a fetch that lies. -->
 				<p class="help">
-					{kind ? t('starter.ask.notSure.body') : t('starter.ask.kindFirst')}
+					{kind ? t('setup.laser.wattUnknown.then') : t('starter.ask.kindFirst')}
 				</p>
 			</fieldset>
 		{/if}
@@ -450,7 +472,7 @@
 			<p class="advice">{t('starter.unburned.body')}</p>
 			{#if onTestGrid}
 				<div class="buttons">
-					<button class="btn primary" onclick={onTestGrid}>{t('starter.unburned.grid')}</button>
+					<button class="btn" class:primary={!door} onclick={onTestGrid}>{t('starter.unburned.grid')}</button>
 				</div>
 			{/if}
 		{/if}
@@ -478,7 +500,7 @@
 
 		{@render catalogueRows()}
 
-		{#if starter.error}<Notice tone="danger" live>{starter.error}</Notice>{/if}
+		{#if starter.error}<Notice tone="danger" live>{again(starter.error)}</Notice>{/if}
 	</section>
 {:else if door && machine}
 	<!-- The door, for when there is nothing to offer.
@@ -508,7 +530,7 @@
 		</div>
 		{@render tookLines()}
 		{@render catalogueRows()}
-		{#if starter.error}<Notice tone="danger" live>{starter.error}</Notice>{/if}
+		{#if starter.error}<Notice tone="danger" live>{again(starter.error)}</Notice>{/if}
 	</section>
 {/if}
 

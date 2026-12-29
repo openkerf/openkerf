@@ -124,6 +124,46 @@ class RuidaEmulatorTest(unittest.TestCase):
                 kernel()
                 peer.close()
 
+    def test_the_emulators_stored_files_stay_in_the_scratch_root(self):
+        """An upload's `E8 02` + `E7 01 <name> 00` opens `<name>.rd` through the
+        emulator's `get_safe_path`; here that lands under the scratch root, and the
+        read-only controller routes list what is there."""
+        import socket
+        import time
+        from openkerf_api.ruida import framing
+
+        with tempfile.TemporaryDirectory(prefix="openkerf-gauntlet-test-") as folder:
+            root = Path(folder).resolve()
+            kernel, server, marker = bootstrap(root, ruida_emulator=True)
+            peer = server.gauntlet_peer
+            try:
+                files = Path(marker["paths"]["ruida_files"])
+                self.assertTrue(files.is_relative_to(root), files)
+                self.assertEqual(files, peer.files.resolve())
+                swizzler = framing.Swizzler()
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                    sock.bind(("127.0.0.1", 0))
+                    for payload in (b"\xe8\x02", b"\xe7\x01SCRATCH1\x00"):
+                        sock.sendto(framing.frame(payload, swizzler),
+                                    ("127.0.0.1", peer.send_port))
+                    peer.wait_for(2)
+                deadline = time.monotonic() + 2
+                while not (files / "SCRATCH1.rd").exists() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertTrue((files / "SCRATCH1.rd").exists())
+                client = TestClient(server.build_app())
+                answer = client.post('/api/gauntlet/state', json={'connection': 'connected'})
+                self.assertEqual(answer.status_code, 200, answer.text)
+                self.assertTrue(client.get('/api/capabilities').json()['controller']['files'])
+                listed = client.get('/api/controller/files')
+                self.assertEqual(listed.status_code, 200, listed.text)
+                self.assertEqual([f['name'] for f in listed.json()['files']['files']],
+                                 ['SCRATCH1'])
+            finally:
+                server.links.close()
+                kernel()
+                peer.close()
+
 
 if __name__ == "__main__":
     unittest.main()

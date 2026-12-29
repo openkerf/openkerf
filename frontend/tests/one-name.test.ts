@@ -42,6 +42,7 @@ import {
 	elementName,
 	selectionName
 } from '../src/lib/design.svelte.ts';
+import { layerLabel } from '../src/lib/layers.ts';
 import { objectMenu, type Context, type Handlers, type Menu } from '../src/lib/actions.ts';
 import { noServer } from './no-server.ts';
 
@@ -184,7 +185,7 @@ test('a group is called a group, not a heap of shapes', () => {
 let reachable = false;
 let browser: Browser | null = null;
 /** The bed everything below is measured on. */
-let scene: { qr: string; grouped: string; layers: { id: string; label: string }[] } = {
+let scene: { qr: string; grouped: string; layers: { id: string; label: string; type: string }[] } = {
 	qr: '',
 	grouped: '',
 	layers: []
@@ -202,7 +203,6 @@ const post = (path: string, body?: unknown) =>
  * sixteen cells are layers in the engine, a generated QR and two grouped rectangles.
  */
 async function aBed() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	for (const layer of [
 		{ type: 'cut', label: 'Outline', speed: 12, power_percent: 65 },
@@ -260,7 +260,6 @@ async function aBed() {
 		grouped: group?.id ?? '',
 		layers: after.operations.filter((o: { grid?: unknown }) => !o.grid)
 	};
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 }
 
 before(async () => {
@@ -319,7 +318,7 @@ test('the library applies to the layers you draw in, numbered as the panel numbe
 		for (const [index, layer] of scene.layers.entries())
 			assert.equal(
 				options[index],
-				layerNamed(index + 1, layer.label),
+				layerNamed(index + 1, layerLabel(layer)),
 				`the library calls the panel's layer ${index + 1} "${options[index]}"`
 			);
 	} finally {
