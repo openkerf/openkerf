@@ -32,7 +32,7 @@ services:
     env_file: .env
     volumes:
       # Settings, the chosen machine, the layer list, the material library and the
-      # autosave all live under /data. Back it up and you have everything.
+      # projects all live under /data. Back it up and you have everything.
       - openkerf-data:/data
     devices:
       # The camera over the bed. `ls /dev/video*` on the host shows what is there; a
@@ -97,7 +97,9 @@ container: `MeerK40t.cfg` (the chosen machine and its settings), `operations.cfg
 layer list), `openkerf-library.db` (the material library) and `openkerf-photos/` (the
 test grid photographs) — the container's `HOME` is `/data`, and the engine writes to
 `~/.config/MeerK40t` as it always does. Beside it, `/data/projects/` holds one file per
-saved project — a project of the handbook's design is about 23 KB. Compose puts
+project — a project of the handbook's design is about 23 KB — and in `.versions/` the
+previous versions, at most 500 MB together. The open project saves itself there, and once
+more when the container is stopped. Compose puts
 that on a named volume, `openkerf-data`, so `docker compose down` and `up` keep it, and
 so does an update. Measured on a local compose stack with the same image and volume
 mechanism: a project saved through the API was still there, under `/data/projects`,

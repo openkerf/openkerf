@@ -80,7 +80,6 @@ const post = (path: string, body?: unknown) =>
  * cases the app used to say with the same sentence are both on the bed.
  */
 async function aBed() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	for (const layer of [
 		{ type: 'cut', label: 'Outline', speed: 12, power_percent: 65 },
@@ -121,7 +120,6 @@ async function aBed() {
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ output: false })
 	});
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	scene = {
 		offLabel: layers[2].label,
 		loose: elements[0].id,

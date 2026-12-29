@@ -4,6 +4,7 @@
 	// Numbers in the reader's own notation, and a refusal in the reader's own language
 	// when the engine sent a code for it.
 	import { apiError, mm, number } from '$lib/i18n/core.ts';
+	import { shown } from '$lib/shown.svelte';
 	import { operations, type LibraryStore } from '$lib/library.svelte';
 	import NumberField from './NumberField.svelte';
 	import Notice from './Notice.svelte';
@@ -625,10 +626,15 @@
 		height: number;
 	} | null>(null);
 
+	/** The bed with this board on it: what *Show frame* and *Start job* below are about. */
+	let boardWork = $state<string | null>(null);
+
 	async function generate() {
 		done = null;
 		const grid = await send('/api/library/testgrids', true);
 		if (grid) {
+			const response = await fetch('/api/job/layers').catch(() => null);
+			boardWork = response?.ok ? (await response.json()).work : null;
 			done = { id: grid.id, cellen: grid.cells?.length ?? 0 };
 			const plan = preview?.plan;
 			vorigBord = plan
@@ -941,8 +947,14 @@
 				machineError = t('job.notResponding');
 				return;
 			}
-			const response = await fetch(pad, { method: 'POST', headers, body: '{}' });
+			const response = await fetch(pad, {
+				method: 'POST',
+				headers,
+				body: JSON.stringify({ work: boardWork ?? shown.meant })
+			});
 			if (!response.ok) {
+				// The sentence says to look first; the next press is about what stands there.
+				if (shown.refused(response)) boardWork = null;
 				const data = await response.json().catch(() => null);
 				const notice = data?.detail;
 				machineError =

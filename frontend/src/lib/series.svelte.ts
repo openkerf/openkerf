@@ -31,6 +31,7 @@
 import { machineDisconnected, type Device } from './api';
 import { apiError, t } from './i18n/core.ts';
 import { burnsFor, resolve, type Row } from './series.ts';
+import { shown } from './shown.svelte';
 
 // Re-exported so that a surface reading rows off this store does not have to import
 // from two files to name what it is holding.
@@ -332,6 +333,7 @@ export class SeriesStore {
 		try {
 			const response = await fetch(path, init);
 			if (!response.ok) {
+				shown.refused(response);
 				const body = await response.json().catch(() => null);
 				this.error = apiError(response, body?.detail);
 				this.errorCode = response.headers.get('X-OpenKerf-Error');
@@ -643,7 +645,7 @@ export class SeriesStore {
 			this.error = t('job.notResponding');
 			return Promise.resolve(null);
 		}
-		return this.#write('/api/series/burn', confirm ? { confirm: true } : {});
+		return this.#write('/api/series/burn', { confirm, work: shown.meant });
 	}
 
 	/** Move on to the next burn that still has to happen. Marks nothing done. */
@@ -676,6 +678,8 @@ export class SeriesStore {
 		});
 		if (!data) return null;
 		this.#adopt(data);
+		// Another row is other work: the next press is about this one.
+		shown.see((data as { work?: string }).work);
 		return data as SeriesState & {
 			burned?: number;
 			burned_rows?: number[];

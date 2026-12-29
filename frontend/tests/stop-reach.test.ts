@@ -64,7 +64,6 @@ before(async () => {
 	if (!machines.some((m) => m.configured)) {
 		await post('/api/machines', { info: 'ruida-beta', label: 'Stop reach test bench' });
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	// Something on the bed, because the cut-path window refuses to open on an empty one.
 	await post('/api/design/elements', { type: 'rect', x_mm: 20, y_mm: 20, width_mm: 60, height_mm: 40 });

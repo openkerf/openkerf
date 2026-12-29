@@ -13,6 +13,8 @@ changes. The server listens only on localhost.
 
 The existing KH-5030 profile and library in macOS Application Support are used.
 A backup made before first launch is in `.venv/mac-profile-backup-20260916`.
+Projects are files in the folder `projects` beside that library, with their previous
+versions in `.versions`; OpenKerf saves them by itself.
 Choose KH-5030 if another machine is selected. Connecting does not start a job.
 
 ## Validation and scope

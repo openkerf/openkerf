@@ -216,7 +216,8 @@ class RuidaUpload:
             values={"sent": sent, "chunks": chunks, "announced": announced},
         )
 
-    def upload(self, name: str) -> dict:
+    def upload(self, name: str, built=lambda: None) -> dict:
+        """`built` is called once the job is a file: from there on the bed may change."""
         with sending_a_file(self.kernel) as claimed:
             if not claimed:
                 raise DesignError(
@@ -224,9 +225,9 @@ class RuidaUpload:
                     "one is done and press again; nothing has been sent.",
                     code="upload.busy",
                 )
-            return self._upload(name)
+            return self._upload(name, built)
 
-    def _upload(self, name: str) -> dict:
+    def _upload(self, name: str, built) -> dict:
         if the_line_is_in_use(self.kernel) in ("burning", "queued"):
             raise DesignError(
                 "A job is on this machine — burning, or waiting in the queue to "
@@ -246,6 +247,7 @@ class RuidaUpload:
             )
         short = _checked_name(name)
         payload = self.runner.build_job_bytes()
+        built()
         if not payload:
             raise DesignError(
                 "The job came out empty, so there is nothing to send. Nothing "

@@ -64,6 +64,7 @@ function context(over: Partial<Context> = {}): Context {
 		snap: true,
 		layerNumbers: true,
 		empty: false,
+		project: true,
 		splittable: { shapes: 0, pieces: 0 },
 		under: [],
 		columns: [],

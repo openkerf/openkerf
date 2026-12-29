@@ -57,7 +57,6 @@ before(async () => {
 	if (!machines.some((m) => m.configured)) {
 		await post('/api/machines', { info: 'ruida-beta', label: 'Cut path test bench' });
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	browser = await chromium.launch();
 	page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
@@ -69,7 +68,6 @@ after(async () => {
 
 test('on an empty bed the key obeys the row that says why not', async (t) => {
 	if (!reachable) return noServer(t, BASE);
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' });
 	await post('/api/project/new');
 	await page.goto(`${BASE}/?tab=design`, { waitUntil: 'domcontentloaded' });
 	await page.waitForTimeout(2500);

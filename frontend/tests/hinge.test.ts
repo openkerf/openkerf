@@ -64,7 +64,6 @@ before(async () => {
 	if (!machines.some((m) => m.configured)) {
 		await post('/api/machines', { info: 'ruida-beta', label: 'Hinge test bench' });
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await fetch(`${BASE}/api/design/clear`, { method: 'POST' });
 
 	browser = await chromium.launch();

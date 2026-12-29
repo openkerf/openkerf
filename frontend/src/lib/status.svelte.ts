@@ -208,6 +208,8 @@ export class StatusConnection {
 				// the previous job across the current work is a lie that looks exactly
 				// like progress.
 				headTrail.begin(this.#jobKey());
+			} else if (payload.type === 'project') {
+				if (this.snapshot) this.snapshot.project = payload.data;
 			} else {
 				if (payload.code === 'driver;position' && this.activeJob) {
 					headTrail.push(payload.args);

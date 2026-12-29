@@ -34,7 +34,6 @@ export async function addLayer(layer: Record<string, unknown>, rest: Record<stri
 }
 
 export async function fresh() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await send('POST', '/api/project/new');
 	await fetch(`${BASE}/api/design/operations`, { method: 'DELETE' });
 }
@@ -44,7 +43,6 @@ export async function onlyThese(ids: string[]) {
 	const design = await (await fetch(`${BASE}/api/design`)).json();
 	for (const op of design.operations)
 		if (!ids.includes(op.id)) await fetch(`${BASE}/api/design/operations/${op.id}`, { method: 'DELETE' });
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 }
 
 export async function open(

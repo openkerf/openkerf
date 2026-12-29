@@ -203,7 +203,6 @@ const post = (path: string, body?: unknown) =>
  * sixteen cells are layers in the engine, a generated QR and two grouped rectangles.
  */
 async function aBed() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	for (const layer of [
 		{ type: 'cut', label: 'Outline', speed: 12, power_percent: 65 },
@@ -261,7 +260,6 @@ async function aBed() {
 		grouped: group?.id ?? '',
 		layers: after.operations.filter((o: { grid?: unknown }) => !o.grid)
 	};
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 }
 
 before(async () => {

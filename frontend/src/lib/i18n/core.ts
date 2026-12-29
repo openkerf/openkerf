@@ -251,6 +251,17 @@ function sqlToIso(value: string): string {
 	return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(value) ? `${value.replace(' ', 'T')}Z` : value;
 }
 
+/** The code of a refusal, for the few places that act on one instead of only saying it. */
+export function apiErrorCode(response: Response): string | null {
+	return response.headers.get('X-OpenKerf-Error');
+}
+
+/** A refusal that came in an answer instead of in a header: its code, or the API's sentence. */
+export function translateCode(code: string | null, sentence: string | null): string {
+	const key = `api.${code}` as MessageKey;
+	return code && key in en ? t(key) : (sentence ?? t('notice.failed'));
+}
+
 /**
  * The sentence for a refusal from our own API.
  *

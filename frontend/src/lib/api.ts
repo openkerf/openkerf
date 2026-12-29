@@ -1,6 +1,7 @@
 import { number, t, type MessageKey } from './i18n/core.ts';
 /** Types mirroring the openkerf-api snapshot (api/openkerf_api/status.py). */
 
+import type { CurrentProject } from './projects.svelte';
 import type { TileRun } from './tiling.svelte';
 import type { SeriesState } from './series.svelte';
 
@@ -175,6 +176,10 @@ export type Capabilities = {
 };
 
 export type Snapshot = {
+	/** The open project, and whether it is saved. */
+	project?: CurrentProject;
+	/** Which work is on the bed; see `$lib/shown.svelte`. */
+	work?: string;
 	kernel: { name: string | null; version: string | null };
 	devices: Device[];
 	/** The running tile run, or nothing. See `$lib/tiling.svelte` (`TileRun`). */
@@ -212,7 +217,9 @@ export type SnapshotEvent = { type: 'snapshot'; data: Snapshot };
  * to a different life (gap E2).
  */
 export type HelloEvent = { type: 'hello'; instance: string };
-export type ApiEvent = SignalEvent | SnapshotEvent | HelloEvent;
+/** Saving went to another state; see `openkerf_api/keeper.py`. */
+export type ProjectEvent = { type: 'project'; data: CurrentProject };
+export type ApiEvent = SignalEvent | SnapshotEvent | HelloEvent | ProjectEvent;
 
 /** Controller reachability is independent of any locally queued or running job. */
 export type MachineConnection = 'offline' | 'unplugged' | 'unknown' | 'connected';

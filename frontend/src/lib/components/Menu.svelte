@@ -88,9 +88,6 @@
 		)
 	);
 	let cursor = $state(-1);
-	let scrolls = $derived(
-		!menu.some((group) => group.items.some((item) => item !== 'separator' && 'items' in item))
-	);
 	let openSub = $state<string | null>(null);
 	/** Where the keys are in the open submenu, over its choosable rows; -1 is outside it. */
 	let subCursor = $state(-1);
@@ -102,7 +99,9 @@
 	function choose(item: MenuItem) {
 		if (item.off) return;
 		if ('items' in item) {
-			openSub = openSub === item.id ? null : item.id;
+			// Not a switch: the pointer opened it by arriving, and on a touch screen arriving
+			// and pressing are one tap.
+			openSub = item.id;
 			subCursor = -1;
 			return;
 		}
@@ -140,6 +139,15 @@
 				: (cursor + direction + choosable.length) % choosable.length;
 		openSub = null;
 		subCursor = -1;
+	}
+
+	/** A submenu beside its row: on the right, or on the left without room, and on screen. */
+	function beside(node: HTMLElement) {
+		const row = node.parentElement!.getBoundingClientRect();
+		const { width: w, height: h } = node.getBoundingClientRect();
+		const left = row.right + w > viewport.w ? row.left - w : row.right;
+		node.style.left = `${Math.max(0, left)}px`;
+		node.style.top = `${Math.max(0, Math.min(row.top, viewport.h - h))}px`;
 	}
 
 	/** The keys inside a submenu. A block of icons is walked in both directions. */
@@ -224,7 +232,6 @@
 
 <div
 	class="menu"
-	class:scrolls
 	role="menu"
 	aria-label={label}
 	tabindex="-1"
@@ -282,7 +289,7 @@
 						<div
 							class="submenu"
 							class:grid={item.grid}
-							class:leftward={place.left + width + 220 > viewport.w}
+							{@attach beside}
 							role="menu"
 							aria-label={item.label}
 						>
@@ -339,10 +346,9 @@
 		box-shadow: var(--shadow-float);
 		font-size: var(--text-sm);
 	}
-	/* A long menu without submenus scrolls rather than running off the screen (the
-	   tool rail's on a short tablet). One with submenus cannot: they hang outside its
-	   box, and a scrolling box clips them. */
-	.menu.scrolls {
+	/* A long menu scrolls rather than running off the screen (the tool rail's on a short
+	   tablet). A submenu is `fixed`, so this box does not clip it. */
+	.menu {
 		max-height: calc(100vh - 2 * var(--space-2));
 		overflow-y: auto;
 	}
@@ -416,9 +422,7 @@
 		color: var(--text-2);
 	}
 	.submenu {
-		position: absolute;
-		left: 100%;
-		top: calc(-1 * var(--space-1));
+		position: fixed;
 		min-width: 200px;
 		padding: var(--space-1);
 		background: var(--surface-1);
@@ -426,10 +430,6 @@
 		border-radius: var(--radius-card);
 		box-shadow: var(--shadow-float);
 		z-index: 2;
-	}
-	.submenu.leftward {
-		left: auto;
-		right: 100%;
 	}
 	.submenu.grid {
 		display: grid;

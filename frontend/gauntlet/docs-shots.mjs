@@ -98,14 +98,9 @@ async function theHandbookMachineIsActive() {
 }
 
 /**
- * An empty bed, one sheet, no recovery file.
- *
- * The recovery file is the reason this exists: leave one behind and the next run
- * opens with a dialog over the screen asking whether to restore it, and every
- * picture after that has a modal in it. That cost the i18n round a set of shots.
+ * An empty bed with one sheet, and no project open.
  */
 async function clear() {
-	await fetch(BASE + '/api/design/autosave', { method: 'DELETE' });
 	// A list attached for the series pictures would still be attached for every
 	// picture after them: the names stay on the bed, the Job tab keeps its block
 	// about a series nobody started here, and the next person to open the app in
@@ -604,7 +599,7 @@ await scene('16-testgrid.png', '/?tab=design', {}, async (page) => {
 // ══════════════════════════════════════════════════════ 3. the drawing on the bed
 
 if (
-	['06', '07', '08', '09', '10', '11', '12', '14', '15', '18', '19', '20', '21', '24', '25', '47', '48'].some(
+	['06', '07', '08', '09', '10', '11', '12', '14', '15', '18', '19', '20', '21', '24', '25', '47', '48', '55'].some(
 		wanted
 	)
 ) {
@@ -748,42 +743,60 @@ await scene(
 	}
 );
 
-/**
- * The Projects window with two projects in it, the open one marked.
- *
- * Seeded through the routes, not the mouse: the design on the bed is saved twice under
- * two names, so the list has something to show and the second is the open one.
- */
-await scene('47-projects.png', '/?tab=design', { selector: DIALOG, pad: 0 }, async (page) => {
-	await api('POST', '/api/projects/Box%20panels?overwrite=true');
-	await api('POST', '/api/projects/Kastje?overwrite=true');
-	await page.locator('button.project-button').click();
-	await page.getByRole('menuitem', { name: 'Open…' }).click();
-	await page.waitForSelector(`${DIALOG} .row`, { timeout: 10000 });
-	await page.waitForTimeout(800);
-});
+/** The bed as the project of that name, and the pages about saving start from it. */
+async function savedAs(name) {
+	const { project } = await api('GET', '/api/design');
+	if (project.name === name) return;
+	// Left by an earlier run on this scratch server.
+	const old = (await api('GET', '/api/projects')).some((e) => e.name === name);
+	if (old) await api('DELETE', `/api/projects/${encodeURIComponent(name)}`);
+	await api('POST', `/api/projects/${encodeURIComponent(name)}`);
+}
 
 /**
- * The top bar naming the open project, with the menu open under it.
+ * The Open window with two projects in it, the open one marked.
  *
- * Saved under its own name first, self-contained the way every other shot is: a run of
- * this scene alone must not depend on scene 47 having left "Kastje" as the open project.
- * One more shape after the save is what puts the dot after the name.
+ * Seeded through the routes, not the mouse: the design on the bed is saved, and once more
+ * as a copy.
  */
+await scene('47-projects.png', '/?tab=design', { selector: DIALOG, pad: 0 }, async (page) => {
+	const names = (await api('GET', '/api/projects')).map((e) => e.name);
+	if (!names.includes('Box panels')) await savedAs('Box panels');
+	if (!names.includes('Kastje')) await savedAs('Kastje');
+	await page.keyboard.press('ControlOrMeta+o');
+	await page.waitForSelector(`${DIALOG} .project`, { timeout: 10000 });
+	await page.waitForTimeout(1500);
+});
+
+/** The top bar with the name of the project, Saved beside it, and the menu open. */
 await scene(
 	'48-topbar-project.png',
 	'/?tab=design',
 	{ selector: ['.topbar', '[role="menu"]'], pad: 0 },
 	async (page) => {
-		await api('POST', '/api/projects/Kastje?overwrite=true');
-		await api('POST', '/api/design/elements', { type: 'rect', x_mm: 400, y_mm: 250, width_mm: 10, height_mm: 10 });
-		await page.reload({ waitUntil: 'domcontentloaded' });
-		await page.waitForTimeout(2000);
+		await savedAs('Kastje');
+		await page.locator('.keeping .on', { hasText: 'Saved' }).waitFor({ timeout: 20000 });
 		await page.locator('button.project-button').click();
 		await page.waitForSelector('[role="menu"]', { timeout: 5000 });
 		await page.waitForTimeout(600);
 	}
 );
+
+/** Previous versions: Save keeps one, so three saves with a shape between them are three rows. */
+await scene('55-versions.png', '/?tab=design', { selector: DIALOG, pad: 0 }, async (page) => {
+	await savedAs('Kastje');
+	const before = (await api('GET', '/api/design')).elements.map((e) => e.id);
+	for (const x of [400, 420, 440]) {
+		await api('POST', '/api/design/elements', { type: 'rect', x_mm: x, y_mm: 250, width_mm: 10, height_mm: 10 });
+		await api('POST', '/api/project/save');
+	}
+	const ids = (await api('GET', '/api/design')).elements.map((e) => e.id);
+	await api('POST', '/api/design/elements/delete', { ids: ids.filter((id) => !before.includes(id)) });
+	await page.locator('button.project-button').click();
+	await page.getByRole('menuitem', { name: 'Previous versions…' }).click();
+	await page.waitForSelector(`${DIALOG} .version`, { timeout: 10000 });
+	await page.waitForTimeout(1500);
+});
 
 await scene('14-library.png', '/?tab=design', {}, async (page) => {
 	await page.locator(TOOL.library).click();
@@ -933,9 +946,9 @@ if (wanted('22')) {
 `
 	);
 	await scene('22-import.png', '/?tab=design', {}, async (page) => {
-		// The import sits in the top bar at this width, as a file field behind a
-		// label. Feeding the field directly is what a click on that label leads to.
-		const input = page.locator('input[type="file"][accept*=".svg"]').first();
+		// The field behind *Add a design…*; the one behind *From this computer…* opens
+		// the file as a project instead.
+		const input = page.locator('input[aria-label="Choose a design to add to this sheet"]');
 		await input.setInputFiles(file);
 		await page.waitForTimeout(3000);
 	});
@@ -2119,8 +2132,7 @@ if (wanted('41') || wanted('42') || wanted('43') || wanted('44')) {
 			});
 		}
 		if (wanted('43')) {
-			// Same as 41 and 42: an autosaved design from an earlier run puts the recovery
-			// dialog over the rail, and then nothing on this form can be reached.
+			// Same as 41 and 42: start from an empty bed.
 			await clear();
 			// The two switches on the form, both on, with what each of them then says. On
 			// the scratch library for the same reason as 41 and 42: with a material that has

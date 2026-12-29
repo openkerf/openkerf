@@ -36,7 +36,7 @@ after(async () => {
 });
 
 /** Two layers with a shape each; `/api/project/new` leaves the design without a name. */
-async function unsaved() {
+async function unnamed() {
 	await fresh();
 	const ids = [
 		await addLayer({ type: 'engrave', label: 'Caption', speed: 250, power_percent: 22 }),
@@ -64,15 +64,12 @@ async function project(page: Page, row: RegExp) {
 	await page.getByRole('menuitem', { name: row }).click();
 }
 
-test('a window that opened another one gives the focus back past itself', async (t) => {
+test('the window that asks a name gives the focus back to the menu it came from', async (t) => {
 	if (!reachable || !browser) return noServer(t, BASE);
-	await unsaved();
+	await unnamed();
 	const { page, close } = await open(browser, DESK, 'en');
 	try {
-		await project(page, /^New/);
-		await windows(page).waitFor();
-		// The question goes away with its button, and the next window came from that button.
-		await windows(page).getByRole('button', { name: 'Save', exact: true }).click();
+		await project(page, /^Save ?[⌘C]/);
 		await page.locator('[role="dialog"] input.project-name').waitFor();
 		assert.equal(await inWindow(page), true);
 		await page.keyboard.press('Escape');
@@ -87,13 +84,13 @@ test('a window that opened another one gives the focus back past itself', async 
 for (const button of ['left', 'right'] as const)
 	test(`a ${button} press beside a menu gives the focus back to the window it is in`, async (t) => {
 		if (!reachable || !browser) return noServer(t, BASE);
-		await unsaved();
+		await unnamed();
 		await send('POST', `/api/projects/${encodeURIComponent(NAME)}`);
 		const { page, close } = await open(browser, DESK, 'en');
 		try {
 			await project(page, /^Open/);
 			await windows(page).waitFor();
-			const more = page.locator(`[role="dialog"] .row:has-text("${NAME}") button[aria-haspopup="menu"]`);
+			const more = page.locator(`[role="dialog"] .project:has-text("${NAME}") button[aria-haspopup="menu"]`);
 			await more.click();
 			await page.locator('.menu').waitFor();
 			// On the heading of the window: nothing there takes the focus itself.
@@ -111,7 +108,7 @@ for (const button of ['left', 'right'] as const)
 
 test('a right press on another row moves the menu there', async (t) => {
 	if (!reachable || !browser) return noServer(t, BASE);
-	const ids = await unsaved();
+	const ids = await unnamed();
 	const { page, close } = await open(browser, DESK, 'en');
 	try {
 		const box = async (id: string) => (await page.locator(`[data-layer="${id}"] .label`).boundingBox())!;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import {
 		phaseBody,
 		phaseTitle,
@@ -23,6 +24,7 @@
 	import type { Controller, Position } from '$lib/control.svelte';
 	import type { SeriesStore } from '$lib/series.svelte';
 	import { connection } from '$lib/connection.svelte';
+	import { shown } from '$lib/shown.svelte';
 	import { inkOn, layerNumber, type Design } from '$lib/design.svelte';
 	import JobPreview from './JobPreview.svelte';
 	import Dialog from './Dialog.svelte';
@@ -131,6 +133,19 @@
 	// to `drawn: null`, and offering "drive to mark 2" for a shape that is gone would be
 	// a button that can only fail.
 	let cutMarks = $derived((cut?.marks ?? []).filter((mark) => mark.drawn !== null));
+	// These two groups open by themselves when there is something in them. Bound, so that
+	// the next status of the machine (every two seconds) does not close what somebody
+	// opened; it did.
+	let originSet = $derived(control.origin !== null);
+	let cutBusy = $derived(Boolean(cut?.aligned || cut?.lapsed || cutMarks.length));
+	let originOpen = $state(false);
+	let cutOpen = $state(false);
+	$effect(() => {
+		originOpen = originSet;
+	});
+	$effect(() => {
+		cutOpen = cutBusy;
+	});
 	let tokenDraft = $state('');
 	let step = $state(10);
 	type Warning = { code: string; text: string; weight?: number };
@@ -201,6 +216,8 @@
 	 * before starting; it should not be queued behind a time estimate.
 	 */
 	let overview = $state<{
+		/** Which work this is about; the start sends it along. See `$lib/shown.svelte`. */
+		work?: string;
 		sheet?: SheetInfo | null;
 		layers?: Layer[];
 		bounds?: Bounds | null;
@@ -265,6 +282,34 @@
 	 * was there when the canvas last refreshed.
 	 */
 	let design = $state<Design | null>(null);
+	/**
+	 * The work this preparation was read from: what "Start now" is about.
+	 *
+	 * The table and the drawing are two answers. When something changed between them they
+	 * are about two different things, and then this names neither, so the server refuses.
+	 */
+	let preparedWork = $derived(
+		overview?.work && overview.work === design?.work ? overview.work : 'nothing read yet'
+	);
+	/** Being read again, after a change: until it is here there is nothing to agree to. */
+	let reading = $state(false);
+	let catchingUp = $derived(reading && preparedWork !== shown.work);
+	/** Why the second tap did not come or did not count: the work is no longer the same. */
+	let changedSince = $state<string | null>(null);
+	function arm() {
+		changedSince = null;
+		preflight = true;
+	}
+	function disarm() {
+		if (!preflight) return;
+		preflight = false;
+		changedSince = t('job.changedSince');
+	}
+	$effect(() => {
+		void shown.work;
+		// Whoever armed it, armed it for what stood here then.
+		untrack(disarm);
+	});
 
 	// What the layer carries against what is being burned. This is the last moment at
 	// which that difference still costs something you can undo.
@@ -433,7 +478,9 @@
 	// arrives at once, the clock may come afterwards. The other way round the
 	// warning about the wrong material waiting minutes behind a time estimate on a
 	// heavy design.
+	let round = 0;
 	async function loadEstimate() {
+		const mine = ++round;
 		estimating = true;
 		estimateSlow = false;
 		try {
@@ -443,20 +490,30 @@
 				fetch('/api/job/layers'),
 				fetch('/api/design')
 			]);
-			overview = layers.ok ? await layers.json() : null;
-			design = snapshot.ok ? await snapshot.json() : null;
+			const [read, drawn] = [
+				layers.ok ? await layers.json() : null,
+				snapshot.ok ? await snapshot.json() : null
+			];
+			// A slower answer to an earlier question is about work that has gone.
+			if (mine !== round) return;
+			overview = read;
+			design = drawn;
 		} catch {
+			if (mine !== round) return;
 			overview = null;
 			design = null;
 		}
+		reading = false;
 		const slow = setTimeout(() => (estimateSlow = true), ESTIMATE_PATIENCE);
 		try {
 			const response = await fetch('/api/job/estimate');
-			estimate = response.ok ? await response.json() : null;
+			const read = response.ok ? await response.json() : null;
+			if (mine === round) estimate = read;
 		} catch {
-			estimate = null;
+			if (mine === round) estimate = null;
 		} finally {
 			clearTimeout(slow);
+			if (mine !== round) return;
 			estimating = false;
 			estimateSlow = false;
 		}
@@ -499,6 +556,7 @@
 			if (schatKlok) clearTimeout(schatKlok);
 			return;
 		}
+		reading = true;
 		if (schatKlok) clearTimeout(schatKlok);
 		schatKlok = setTimeout(loadEstimate, 400);
 		return () => {
@@ -580,7 +638,13 @@
 
 	async function confirmStart() {
 		if (!actions?.start || blocked || seriesRunning || device?.connection?.state === 'disconnected') return;
-		if (await control.start()) preflight = false;
+		if (await control.start(preparedWork)) preflight = false;
+		else if (control.changed) {
+			// Said here, where the next press is, and not in the message that lies over it.
+			preflight = false;
+			changedSince = control.error;
+			control.error = null;
+		}
 	}
 
 	/**
@@ -843,7 +907,7 @@
 		// The name that comes back, not the one that went in: the machine's copy of the
 		// rule is the one that counts, and reporting our own would be a screen agreeing
 		// with itself.
-		const result = await control.upload(uploadName);
+		const result = await control.upload(uploadName, preparedWork);
 		uploaded = result?.name ?? null;
 	}
 </script>
@@ -1012,6 +1076,9 @@
 							</ul>
 						</div>
 					{/if}
+					{#if changedSince && !preflight}
+						<Notice tone="warn" live>{changedSince}</Notice>
+					{/if}
 					<div class="pf-actions">
 					{#if preflight}
 						<!-- Two deliberate taps, in the same place. The first arms, the second
@@ -1020,7 +1087,7 @@
 						<button
 							class="btn primary big"
 							onclick={confirmStart}
-							disabled={!actions?.start || blocked || seriesRunning || device?.connection?.state === 'disconnected'}
+							disabled={!actions?.start || blocked || catchingUp || seriesRunning || device?.connection?.state === 'disconnected'}
 							title={device?.connection?.state === 'disconnected' ? t('job.notResponding') : seriesRunning
 								? t('api.series.runGoing')
 								: connection.online
@@ -1039,7 +1106,7 @@
 								disabled={!actions?.start || blocked || seriesRunning}
 								aria-busy={estimating}
 								title={seriesRunning ? t('api.series.runGoing') : blockedReason}
-								onclick={() => (preflight = true)}
+								onclick={arm}
 							>
 								<!-- The last known time stays while a new one is worked out; the
 								     ellipsis after it only turns visible, so the button does not
@@ -1423,7 +1490,7 @@
 			     say "go there". When it is set the group says so with a badge — a state
 			     you see at the edge of your eye without reading the numbers. -->
 			{#if control.capabilities?.motion?.move}
-				<details class="fold machine-group card inset origin" class:gezet={control.origin !== null} open={control.origin !== null}>
+				<details class="fold machine-group card inset origin" class:gezet={control.origin !== null} bind:open={originOpen}>
 					<summary>{t('job.workOrigin')}{#if control.origin}<span class="group-value"><span class="badge mono">{size(control.origin.x_mm)}, {size(control.origin.y_mm)} mm</span></span>{:else}<span class="group-value">{t('job.state.off')}</span>{/if}</summary>
 					{#if control.origin}
 						<!-- The number is always with it. -->
@@ -1476,7 +1543,7 @@
 			     it: both answer "where does the work go". The marks come from the canvas
 			     selection. -->
 			{#if control.capabilities?.motion?.move}
-				<details class="fold machine-group card inset origin printcut" class:gezet={cut?.aligned === true} open={Boolean(cut?.aligned || cut?.lapsed || cutMarks.length)}>
+				<details class="fold machine-group card inset origin printcut" class:gezet={cut?.aligned === true} bind:open={cutOpen}>
 					<summary>{t('job.printcut')}{#if cut?.aligned}<span class="group-value"><span class="badge mono">{size(cut.offset_mm?.x_mm ?? 0)}, {size(cut.offset_mm?.y_mm ?? 0)} mm · {i18n.number(Math.round((cut.angle_deg ?? 0) * 100) / 100)}°</span></span>{:else}<span class="group-value">{cutMarks.length ? `${cut?.marks.filter((m) => m.measured).length ?? 0} / 2` : t('job.state.off')}</span>{/if}</summary>
 					{#if cut?.aligned}
 						<p class="originPoint">

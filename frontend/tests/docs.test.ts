@@ -495,6 +495,7 @@ const WIDE: Context = {
 	snap: true,
 	layerNumbers: true,
 	empty: false,
+	project: true,
 	splittable: { shapes: 0, pieces: 0 },
 	under: [
 		{ id: 'DATA1', label: 'Rectangle', selected: true },
@@ -726,7 +727,7 @@ function windowBelongsOn(key: string): string {
 	if (key.startsWith('gen') || key === 'text.title' || key === 'clipart.title')
 		return 'docs/shapes-and-generators.md';
 	if (key.startsWith('preview') || key.startsWith('notifications')) return 'docs/job.md';
-	if (key.startsWith('recovery')) return 'docs/getting-started.md';
+	if (key.startsWith('keeping') || key.startsWith('projects')) return 'docs/getting-started.md';
 	return 'docs/reference.md';
 }
 

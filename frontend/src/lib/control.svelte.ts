@@ -9,6 +9,7 @@
 import { apiError, t } from './i18n/core.ts';
 import { machineDisconnected, type Device, type Capabilities } from './api';
 import { connection } from './connection.svelte';
+import { shown } from './shown.svelte';
 
 const TOKEN_KEY = 'openkerf.token';
 
@@ -69,6 +70,8 @@ export class Controller {
 	token = $state('');
 	busy = $state<string | null>(null);
 	error = $state<string | null>(null);
+	/** The last start was refused because the work on the bed is no longer the same. */
+	changed = false;
 	/**
 	 * The server has refused our token.
 	 *
@@ -150,17 +153,19 @@ export class Controller {
 		}
 	}
 
-	async #post(path: string, action: string, body?: FormData) {
+	async #post(path: string, action: string, body?: Record<string, unknown>) {
 		this.busy = action;
 		this.error = null;
+		this.changed = false;
 		try {
 			const response = await fetch(path, {
 				method: 'POST',
-				headers: this.#headers(),
-				body
+				headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...this.#headers() },
+				body: body && JSON.stringify(body)
 			});
 			if (response.status === 401) this.rejected = true;
 			if (!response.ok) {
+				this.changed = shown.refused(response);
 				this.error = await describeFailure(response, this.token !== '');
 				return false;
 			}
@@ -188,10 +193,11 @@ export class Controller {
 			const response = await fetch('/api/machine/frame', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json', ...this.#headers() },
-				body: '{}'
+				body: JSON.stringify({ work: shown.meant })
 			});
 			if (response.status === 401) this.rejected = true;
 			if (!response.ok) {
+				shown.refused(response);
 				this.error = await describeFailure(response, this.token !== '');
 				return false;
 			}
@@ -219,17 +225,18 @@ export class Controller {
 	 * in the reader's language along with all the others; the two that break off
 	 * halfway bring the numbers and the flag their sentence needs.
 	 */
-	async upload(name: string): Promise<{ name: string; bytes: number; chunks: number } | null> {
+	async upload(name: string, work: string): Promise<{ name: string; bytes: number; chunks: number } | null> {
 		this.busy = 'upload';
 		this.error = null;
 		try {
 			const response = await fetch('/api/machine/upload', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json', ...this.#headers() },
-				body: JSON.stringify({ name })
+				body: JSON.stringify({ name, work })
 			});
 			if (response.status === 401) this.rejected = true;
 			if (!response.ok) {
+				shown.refused(response);
 				this.error = await describeFailure(response, this.token !== '');
 				return null;
 			}
@@ -246,12 +253,13 @@ export class Controller {
 	/** Called on a successful start — the wow moment hangs off this. */
 	onStarted: (() => void) | null = null;
 
-	async start() {
+	/** `work` is what the preparation on the screen was read from. */
+	async start(work: string) {
 		if (machineDisconnected(this.device())) {
 			this.error = t('job.notResponding');
 			return false;
 		}
-		const ok = await this.#post('/api/job/start', 'start');
+		const ok = await this.#post('/api/job/start', 'start', { work });
 		// On the press of the button, not on the polling: a short job is over before
 		// the status ever shows it as "running".
 		if (ok !== false) this.onStarted?.();

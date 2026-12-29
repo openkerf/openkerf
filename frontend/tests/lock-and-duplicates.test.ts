@@ -64,9 +64,6 @@ async function measureBed() {
 
 async function freshBed() {
 	await fetch(`${BASE}/api/design/clear`, { method: 'POST' });
-	// And throw the autosave away: an empty bed plus a saved state makes the app offer
-	// to restore it, and that card sits over the whole canvas.
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	// A clean URL: the reload would otherwise restore a selection of a shape that has
 	// just been cleared away.
 	await page.goto(`${BASE}/?tab=design`, { waitUntil: 'domcontentloaded' });
@@ -83,7 +80,6 @@ before(async () => {
 	if (!machines.some((m) => m.configured)) {
 		await post('/api/machines', { info: 'ruida-beta', label: 'Lock test bench' });
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await fetch(`${BASE}/api/design/clear`, { method: 'POST' });
 
 	browser = await chromium.launch();

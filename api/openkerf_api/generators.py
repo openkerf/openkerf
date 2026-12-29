@@ -1539,8 +1539,8 @@ def _mark_generated(node) -> None:
 
     The `mk` prefix is load-bearing, for the reason `Drawing.once` sets out at length:
     MeerK40t's SVG writer emits every scalar attribute and its reader restores only the
-    ones beginning with `mk`. So the mark rides `design.svg`, the recovery file and the
-    project bundle. It is only ever set, never cleared to a falsy string.
+    ones beginning with `mk`. So the mark rides `design.svg` and the project
+    file. It is only ever set, never cleared to a falsy string.
     """
     node.mkgenerated = "1"
 

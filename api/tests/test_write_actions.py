@@ -279,26 +279,20 @@ def test_importing_a_second_drawing_adds_to_the_first(kernel, local_client):
     assert kernel.elements.find_node(body["added"][0]) is not None
 
 
-def test_an_import_onto_work_leaves_the_design_unsaved(kernel, local_client):
+def test_every_import_is_a_change_that_has_to_be_saved(kernel, local_client):
     """
-    An empty bed plus a file *is* that file; a mixture exists nowhere on disk.
-
-    The route marked the design clean after every load, which was right while
-    importing replaced everything. Now that it adds, that would tell the recovery
-    file there is nothing to keep — and the work you imported onto would be the
-    thing that gets lost.
+    Also the first file on an empty bed: it is somewhere on that person's computer, but
+    not in a project yet.
     """
     svg = (
         b'<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="80mm">'
         b'<rect x="1" y="1" width="20" height="10"/></svg>'
     )
-
-    local_client.post("/api/job/load", files={"file": ("one.svg", svg, "image/svg+xml")})
-    assert local_client.get("/api/design").json()["dirty"] is False
-
-    local_client.post("/api/job/load", files={"file": ("two.svg", svg, "image/svg+xml")})
-
-    assert local_client.get("/api/design").json()["dirty"] is True
+    for name in ("one.svg", "two.svg"):
+        local_client.post("/api/job/load", files={"file": (name, svg, "image/svg+xml")})
+        assert local_client.get("/api/design").json()["dirty"] is True
+        assert local_client.post("/api/project/save").json()["name"] == "one"
+        assert local_client.get("/api/design").json()["dirty"] is False
 
 
 def test_load_refuses_a_file_that_is_not_a_drawing(kernel, local_client):

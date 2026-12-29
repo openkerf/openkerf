@@ -55,7 +55,6 @@ before(async () => {
 	if (!machines.some((m) => m.configured)) {
 		await post('/api/machines', { info: 'ruida-beta', label: 'Checklist test bench' });
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	// Enough work that the preparation is longer than the panel is high; that is the
 	// state in which the footer starts covering what lies above it. Four layers and a
@@ -87,7 +86,6 @@ before(async () => {
 		}
 		await post('/api/design/assign', { ids: [elements[i].id], operation_id: ops[i].id });
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	browser = await chromium.launch();
 	page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
 	await page.goto(`${BASE}/?tab=job`, { waitUntil: 'domcontentloaded' });

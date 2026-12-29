@@ -354,8 +354,9 @@ The app is a fixed frame around a stage:
 
 - the **top bar** (56px) for document- and machine-wide things, left to right: brand,
   machine chip (state dot, name, state word), material chip (quiet; dashed and muted
-  while empty), a spacer, the project menu (a ghost button holding Import… and Export as
-  SVG), a divider, Frame, Stop, Pause or Resume, and the language picker;
+  while empty), a spacer, the project (its name, which becomes a field when pressed, with
+  Saving…, Saved or Not saved beside it, and an arrow that opens the menu), a divider,
+  Frame, Stop, Pause or Resume, and the language picker;
 - the **action bar** (38px) with frequent verbs as ghost icon buttons in groups split by
   20px dividers;
 - the **tool rail** on the left (56px; 84px with a word under each icon below 1200px):
@@ -382,7 +383,8 @@ brand mark goes, the action bar wraps onto a second row instead of scrolling, th
 gets its words and 12px between targets, and the pointer readout leaves the status bar.
 Between 1200 and 1499px the wordmark hides and the material name truncates at 10ch. Below
 900px the status bar wraps rather than hiding a fact; below 880px the project menu moves
-into the rail's menu with its word; below 850px Frame loses its word. Below 720px the
+into the rail's menu with its word and Saved becomes a mark (the name stays while it has
+room); below 850px Frame loses its word. Below 720px the
 panel folds under the canvas. The top bar never scrolls a button out of reach.
 
 Every question answered with buttons uses one row order (`.ask-actions`): the way out

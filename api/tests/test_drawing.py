@@ -330,7 +330,8 @@ def test_drawing_makes_the_document_dirty(client):
     assert client.get("/api/design").json()["dirty"] is True
 
 
-def test_saving_marks_it_clean_again(client):
+def test_an_export_does_not_mark_it_clean(client):
+    """Only the project file counts as saved; a copy in a download folder does not."""
     client.post(
         "/api/design/elements",
         json={"type": "rect", "x_mm": 10, "y_mm": 10, "width_mm": 10, "height_mm": 10},
@@ -338,7 +339,7 @@ def test_saving_marks_it_clean_again(client):
 
     client.get("/api/design/export.svg")
 
-    assert client.get("/api/design").json()["dirty"] is False
+    assert client.get("/api/design").json()["dirty"] is True
 
 
 def test_clearing_empties_the_design(kernel, client):
@@ -351,7 +352,8 @@ def test_clearing_empties_the_design(kernel, client):
 
     assert response.status_code == 200
     assert list(kernel.elements.elems()) == []
-    assert client.get("/api/design").json()["dirty"] is False
+    # An emptied sheet is a change like any other, and has to be saved.
+    assert client.get("/api/design").json()["dirty"] is True
 
 
 def test_loading_replaces_rather_than_merges(kernel, client):
@@ -372,7 +374,6 @@ def test_loading_replaces_rather_than_merges(kernel, client):
     client.post("/api/job/load", files={"file": ("d.svg", svg, "image/svg+xml")})
 
     assert len(list(kernel.elements.elems())) == 1
-    assert client.get("/api/design").json()["dirty"] is False
 
 
 # --------------------------------------------------------- tekstopties

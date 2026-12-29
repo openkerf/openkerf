@@ -132,6 +132,13 @@ let browser: Browser | null = null;
 
 /** What the Job tab holds, as it opens, at 1440 x 900. */
 async function jobTab() {
+	// Work of its own: what an earlier test left on the bed is not to be counted on.
+	await fetch(`${BASE}/api/project/new`, { method: 'POST' });
+	await fetch(`${BASE}/api/design/elements`, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ type: 'rect', x_mm: 20, y_mm: 20, width_mm: 30, height_mm: 30 })
+	});
 	browser = await chromium.launch();
 	const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 	await page.goto(BASE, { waitUntil: 'networkidle' });

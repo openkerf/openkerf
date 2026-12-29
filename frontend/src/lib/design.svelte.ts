@@ -258,8 +258,9 @@ export type Design = {
 	units_per_mm: number;
 	/** Are there changes since the last save or open? */
 	dirty: boolean;
-	/** The project this design would save as — `null` for one that has never been
-	 *  saved on this server. See `ProjectsStore.follow` in `$lib/projects.svelte`,
+	/** Which work this is; see `$lib/shown.svelte`. */
+	work?: string;
+	/** The project this design belongs to. See `ProjectsStore.follow` in `$lib/projects.svelte`,
 	 *  which every surface naming the open project reads from. */
 	project?: CurrentProject | null;
 	elements: DesignElement[];

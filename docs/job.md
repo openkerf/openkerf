@@ -318,7 +318,7 @@ halfway by a pulled cable. Until then, the sentences under
 
 On an empty bed there is no clock, no checklist and no start button — only
 **There is nothing to burn** with: "The bed is empty, or everything on it sits in
-a layer that does not burn. Draw or import something, give it a layer, and come
+a layer that does not burn. Draw or add something, give it a layer, and come
 back here."
 
 ## The cut path
@@ -467,6 +467,13 @@ No single click burns anything.
 2. The button pair changes to **Cancel** and **Start now**. **Start now** sends
    the job. While it goes it reads *Working…*.
 
+**Start now** is about the work you prepared, and about nothing else. When something
+changes on the bed between the two taps — a shape you move, or another project that
+somebody opens in a second browser — the pair goes back to **Prepare job** with "The work
+on the bed has changed since you pressed Prepare job. Look at it and prepare it again."
+The panel shows what is there now. Saving, and giving the project another name, change
+nothing about the work and leave it armed.
+
 **Show frame** is in the top bar, armed or not: it sends the head round the
 outline of your work with the laser off. That is the last check that the work is on
 the board and the clamp is not in the way. With a rotary fitted it means something
@@ -483,6 +490,11 @@ bed."
 - A known disconnected machine blocks **Start now**, including a connection lost after preparation. The pre-flight says: "Machine disconnected. Switch it on and reconnect before starting."
   An unknown connection state remains available for drivers that connect on start.
   Failed sends are not promised to restart automatically after reconnection.
+- When other work came on the bed a moment before you pressed, and this screen did not
+  show it yet: "The work on the bed is no longer the work you were looking at, so nothing
+  has been sent to the machine. Look at what is there now and try again." The same goes for
+  **Show frame**, a tile, a plate of a series, and sending the job to the memory of the
+  machine.
 - With no connection to OpenKerf, the start button is off and its tooltip reads
   "No connection to OpenKerf — the command will not arrive".
 - Show frame is off when there is nothing to frame; the top bar's tooltip then
@@ -544,6 +556,10 @@ Under the phase: a bar, the percentage in large figures, the step count
 ("410 / 577 steps"), the pass ("pass 2 of 3") when there is more than one, and
 two times — "1:04 elapsed" on the left and "0:15 left" on the right. The same
 remaining time is in the status bar on every tab, next to the total.
+
+**Stop** also counts while a job is still being prepared. A large design takes a few
+seconds between your press on start and the first movement; press Stop in that time and
+nothing burns: "You pressed Stop before the job had started, so it was not started."
 
 Directly under the figures, two buttons: **Stop** on the left and, well away from
 it on the other side of the row, **Pause**. The distance is on purpose; a bad tap
@@ -912,6 +928,6 @@ while it homes, do not count. See
 - On the far right of the status bar, **Server connected** or **Server offline** — the
   line between this page and the server, which can break on its own.
 - If the server restarts while the page is open: "The server has restarted" and
-  "This page still shows the design from before the restart; the engine started
-  empty. Reload to see what is really there.", with a **Reload** button. The page
-  will not reload by itself, because that would throw work away.
+  "This page still shows the design from before the restart. Reload to see
+  what is open now.", with a **Reload** button. OpenKerf has opened your project again, up
+  to the last time it was saved.

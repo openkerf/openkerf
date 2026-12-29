@@ -131,7 +131,6 @@ const post = (path: string, body?: unknown) =>
 	});
 
 async function aDesign() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	for (const layer of [
 		{ type: 'cut', label: 'Outline', speed: 12, power_percent: 65 },

@@ -68,7 +68,6 @@ before(async () => {
 	if (!machines.some((m) => m.configured)) {
 		await post('/api/machines', { info: 'ruida-beta', label: 'Bridge test bench' });
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await fetch(`${BASE}/api/design/clear`, { method: 'POST' });
 	// A rectangle of 60 × 40 mm — a 200 mm perimeter, so a percentage is a round number of
 	// millimetres — a circle beside it, and a line, which carries no bridges at all.

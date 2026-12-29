@@ -10,15 +10,15 @@
  *
  * Why it exists. `.btn.danger` had a hover state and a disabled state in `tokens.css`
  * and no rest state, so a button that erases looked exactly like the button beside it
- * that changes nothing. Measured at 1440 on the untouched build, in the Unsaved changes
- * window: *Discard* `color rgb(27,31,36)`, `background rgb(255,255,255)`,
+ * that changes nothing. Measured at 1440 on the build of that time, in the question
+ * about unsaved changes: *Discard* `color rgb(27,31,36)`, `background rgb(255,255,255)`,
  * `border rgb(214,218,222)` — the same three values as the *Cancel* beside it; the
  * Projects delete question the same. Meanwhile the top bar's Stop, the same
  * class, was solid red and the library's Remove was red ink on a red tint: three
  * drawings for one class, and the invisible one stood in the two questions a user meets
  * most.
  *
- * What is measured: in all three windows, the destroying answer differs from the way
+ * What is measured: in both windows where projects ask something, the destroying answer differs from the way
  * out beside it in letter and in border, its letter is the app's danger colour, and that
  * letter is at least 4.5:1 against everything painted
  * behind it — because colour is the whole of the difference, it has to be readable.
@@ -40,17 +40,10 @@ const post = (path: string, body?: unknown) =>
 		body: JSON.stringify(body ?? {})
 	});
 
-/** A project on disk to ask the delete question about, and a shape to be unsaved about. */
+/** A project on disk to ask the delete question about. */
 const PROJECT = 'Danger rest';
-/**
- * A second project, saved last, so it is the current one. `ProjectsStore.taken` calls a
- * name taken only when it is not the project you are already in, so Save as… only asks
- * the overwrite question about a name that is not the open document's.
- */
-const OTHER = 'Danger rest current';
 
 async function aDesign() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	await post('/api/design/elements', {
 		type: 'rect',
@@ -60,15 +53,6 @@ async function aDesign() {
 		height_mm: 30
 	});
 	await post(`/api/projects/${encodeURIComponent(PROJECT)}`);
-	await post(`/api/projects/${encodeURIComponent(OTHER)}`);
-	// One more shape, so the document is dirty again and the unsaved question is asked.
-	await post('/api/design/elements', {
-		type: 'rect',
-		x_mm: 70,
-		y_mm: 20,
-		width_mm: 30,
-		height_mm: 30
-	});
 }
 
 type Paint = {
@@ -140,7 +124,7 @@ const dangerInk = (): string => {
 /** Held against one question: the two answers are not the same drawing. */
 function apart(paints: Paint[], danger: string, where: string) {
 	const wayOut = paints.find((p) => /^Cancel/.test(p.label));
-	const destroys = paints.find((p) => /^(Discard|Delete|Replace)/.test(p.label));
+	const destroys = paints.find((p) => /^(Go on without them|Delete)/.test(p.label));
 	assert.ok(wayOut, `${where}: no way out in the row (${paints.map((p) => p.label).join(' | ')})`);
 	assert.ok(destroys, `${where}: no destroying answer in the row`);
 	assert.notEqual(destroys.color, wayOut.color, `${where}: the letter is the way out's letter`);
@@ -181,26 +165,29 @@ before(async () => {
 after(async () => {
 	await browser?.close();
 	if (reachable)
-		for (const name of [PROJECT, OTHER])
-			await fetch(`${BASE}/api/projects/${encodeURIComponent(name)}`, { method: 'DELETE' }).catch(
+		await fetch(`${BASE}/api/projects/${encodeURIComponent(PROJECT)}`, { method: 'DELETE' }).catch(
 				() => {}
 			);
 });
 
-test('Discard is not Cancel in the unsaved-changes window', async (t) => {
+test('Going on without the changes is not Cancel, when saving fails', async (t) => {
 	if (!reachable || !browser) return noServer(t, BASE);
 	const page = await fresh();
 	try {
+		// The answer the API gives when the disk is full (`test_keeper.py` has the real one).
+		await page.route('**/api/project/new', (route) =>
+			route.fulfill({
+				status: 409,
+				headers: { 'X-OpenKerf-Error': 'project.notSaved' },
+				json: { detail: 'The latest changes cannot be saved.' }
+			})
+		);
 		await loaded(page);
-		await page.locator('.project-button').first().click({ timeout: 10000 });
-		await page.waitForTimeout(300);
-		await page.getByRole('menuitem', { name: /New/i }).first().click({ timeout: 10000, force: true });
-		await page.waitForSelector('[role=dialog] .ask-actions, [role=dialog] .answers', {
-			timeout: 10000
-		});
-		const paints = await page.evaluate(paintRow, '[role=dialog] .ask-actions, [role=dialog] .answers');
-		const danger = await page.evaluate(dangerInk);
-		apart(paints, danger, 'the unsaved-changes window');
+		await page.locator('.project-button').click({ timeout: 10000 });
+		await page.getByRole('menuitem', { name: 'New', exact: true }).click({ timeout: 10000 });
+		await page.waitForSelector('[role=dialog] .ask-actions', { timeout: 10000 });
+		const paints = await page.evaluate(paintRow, '[role=dialog] .ask-actions');
+		apart(paints, await page.evaluate(dangerInk), 'the question when saving fails');
 		// Nothing is thrown away: the question is left the way it was found.
 		await page.keyboard.press('Escape');
 	} finally {
@@ -208,58 +195,19 @@ test('Discard is not Cancel in the unsaved-changes window', async (t) => {
 	}
 });
 
-test('Delete is not Cancel in the Projects window', async (t) => {
+test('Delete is not Cancel in the Open window', async (t) => {
 	if (!reachable || !browser) return noServer(t, BASE);
 	const page = await fresh();
 	try {
 		await loaded(page);
-		await page.locator('.project-button').first().click({ timeout: 10000 });
-		await page.waitForTimeout(300);
-		await page.getByRole('menuitem', { name: /Open…/ }).first().click({ timeout: 10000, force: true });
-		await page.waitForSelector('[role=dialog] .row', { timeout: 10000 });
-		const row = page.locator('[role=dialog] .row').filter({ hasText: PROJECT }).first();
-		await row.locator('button').last().click({ timeout: 10000, force: true });
-		await page.waitForTimeout(300);
-		await page.getByRole('menuitem', { name: /Delete/i }).first().click({ timeout: 10000, force: true });
-		await page.waitForSelector('[role=dialog] .ask .ask-actions', { timeout: 10000 });
-		const paints = await page.evaluate(paintRow, '[role=dialog] .ask .ask-actions');
-		const danger = await page.evaluate(dangerInk);
-		apart(paints, danger, 'the Projects window');
+		await page.keyboard.press('ControlOrMeta+o');
+		await page.locator(`[role=dialog] .project:has-text("${PROJECT}") .more`).first().click({ timeout: 10000 });
+		await page.getByRole('menuitem', { name: 'Delete' }).click({ timeout: 10000 });
+		await page.waitForSelector('[role=dialog] .ask-actions', { timeout: 10000 });
+		const paints = await page.evaluate(paintRow, '[role=dialog] .ask-actions');
+		apart(paints, await page.evaluate(dangerInk), 'the Open window');
 		// The project stays: the question is answered with the way out.
-		await page.getByRole('button', { name: /^Cancel$/ }).first().click({ force: true });
-	} finally {
-		await page.context().close();
-	}
-});
-
-test('Replace is not Cancel in the overwrite question', async (t) => {
-	if (!reachable || !browser) return noServer(t, BASE);
-	const page = await fresh();
-	try {
-		await loaded(page);
-		await page.locator('.project-button').first().click({ timeout: 10000 });
-		await page.waitForTimeout(300);
-		// Dispatched rather than clicked: with no machine connected the alarm card lies
-		// over this row of the menu, and even a forced click lands on the card (N1).
-		await page
-			.getByRole('menuitem', { name: /Save as…/ })
-			.first()
-			.dispatchEvent('click');
-		await page.waitForSelector('[role=dialog] input.project-name', { timeout: 10000 });
-		// The window fills its list after it opens, and `taken` reads that list.
-		await page.waitForSelector(`[role=dialog] .row:has-text("${PROJECT}")`, { timeout: 10000 });
-		// The name of another project on the server, so Save asks before it replaces.
-		await page.locator('[role=dialog] input.project-name').fill(PROJECT);
-		await page.waitForTimeout(300);
-		await page.locator('[role=dialog] button.save').dispatchEvent('click');
-		// The whole question, not its `.ask-actions`: the untouched build words this
-		// one row without that class, and this test has to be able to fail on it.
-		await page.waitForSelector('[role=dialog] .ask button.danger', { timeout: 10000 });
-		const paints = await page.evaluate(paintRow, '[role=dialog] .ask');
-		const danger = await page.evaluate(dangerInk);
-		apart(paints, danger, 'the overwrite question');
-		// Nothing is overwritten: the question is answered with the way out.
-		await page.getByRole('button', { name: /^Cancel$/ }).first().click({ force: true });
+		await page.getByRole('button', { name: /^Cancel$/ }).first().click();
 	} finally {
 		await page.context().close();
 	}

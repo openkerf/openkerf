@@ -5,12 +5,10 @@ work area to scale, the sheet of material lying in it, and everything you have d
 imported. This page covers the tools on the left, how you pick things up and change them,
 how the view moves, and how sheets work.
 
-![An empty bed with rulers in millimetres along the top and left, the tool rail on the left, and the words "Empty bed" in the middle](images/05-canvas-empty.png)
+![An empty bed with rulers in millimetres along the top and left, the tool rail on the left, and the words "Empty bed" in the middle with the buttons Open… and Add a design…](images/05-canvas-empty.png)
 
-A fresh bed says **Empty bed**, with "Use Import… in the project menu for an existing
-design, or pick a shape on the left and click the bed." On a tablet-width window, where
-**Import…** is also in the tool rail's **More** menu, the same block reads "Use
-More on the left for an existing design, or pick a shape above it and click the bed."
+A fresh bed says **Empty bed**, with "Open a project, add a design, or pick a shape on the
+left and click the bed." and the buttons **Open…** and **Add a design…**.
 That block disappears as soon as there is work on the bed, and also while a job is
 running.
 
@@ -61,8 +59,8 @@ mode as it was.
 On a tablet the rail keeps **Select** and **Rectangle** at the top and **Material** and
 **Test grid** at the foot, each with its word under it. Everything else is under
 **More**: the other tools (with a tick on the one in hand), **Place image**,
-**Generators**, **Search clipart** and **Series**, and a **File** group with **Import…**
-and **Export as SVG** — below 880 px wide the whole project menu. It is the same menu as
+**Generators**, **Search clipart** and **Series**, and a **File** group with **Add a
+design…** and **Export** — below 880 px wide the whole project menu. It is the same menu as
 everywhere else in the app: the arrow keys walk it, Escape or a tap beside it closes it.
 
 Placing a shape snaps just as dragging does, so a new rectangle lands on the grid line you

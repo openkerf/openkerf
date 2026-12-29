@@ -24,6 +24,9 @@
 	import { bandMode, bandSelection, boxOf, pickAt, type Selectable } from '$lib/selecting';
 
 	let {
+		startOff,
+		onOpenProject,
+		onAddDesign,
 		onPointerMm,
 		device,
 		design,
@@ -48,6 +51,10 @@
 		onDeeper,
 		control = $bindable(null)
 	}: {
+		/** Why the two buttons on an empty bed are off, or nothing. */
+		startOff?: string;
+		onOpenProject?: () => void;
+		onAddDesign?: () => void;
 		/** Where the pointer is, in mm on the bed. `null` when it is gone. */
 		onPointerMm?: (point: { x: number; y: number } | null) => void;
 		device: Device | null;
@@ -1920,12 +1927,13 @@
 				     Catches no pointer, because you have to be able to draw through it. -->
 				<div class="blank">
 					<h2>{t('canvas.empty.title')}</h2>
-					<!-- The sentence names the door that is on *this* screen. Below 1200px the
-					     bar drops its file buttons (`.topbar.narrow .docs`) and Import is a row
-					     in the rail's More menu, so the desk sentence sent a tablet user to a
-					     button that was not there. Same `screen.tablet` the bar itself reads.
-					     `tests/empty-bed-sentence.test.ts` holds this. -->
-					<p>{t(screen.tablet ? 'canvas.empty.body.tablet' : 'canvas.empty.body')}</p>
+					<p>{t('canvas.empty.body')}</p>
+					<!-- The two ways in without drawing. Buttons and not a sentence about a menu:
+					     which menu holds them differs per screen width. -->
+					<div class="ways" class:drawing={!selectTool}>
+						<button class="btn open-project" disabled={Boolean(startOff)} title={startOff} onclick={onOpenProject}>{t('topbar.project.open')}</button>
+						<button class="btn add-design" disabled={Boolean(startOff)} title={startOff ?? t('topbar.add.title')} onclick={onAddDesign}>{t('topbar.add')}</button>
+					</div>
 				</div>
 			{/if}
 
@@ -3217,6 +3225,20 @@
 		letter-spacing: -0.01em;
 		color: var(--text-1);
 	}
+	.blank .ways {
+		/* Above the drawing of the laser head, which covers the whole bed. */
+		position: relative;
+		z-index: 1;
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		justify-content: center;
+		margin-top: var(--space-2);
+		pointer-events: auto;
+	}
+	/* With a drawing tool in hand the bed is there to draw on, also here. Out of sight and
+	   not only out of reach: a button that does not answer is worse than none. */
+	.blank .ways.drawing { visibility: hidden; }
 	.blank p {
 		max-width: 34ch;
 		font-size: var(--text-sm);

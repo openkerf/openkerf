@@ -95,6 +95,11 @@ def test_write_routes_are_limited_to_the_known_set(client):
         "/api/projects/{name}",
         "/api/projects/{name}/open",
         "/api/projects/{name}/rename",
+        "/api/projects/{name}/duplicate",
+        "/api/projects/{name}/versions/{version}/restore",
+        "/api/projects/{name}/versions/{version}/copy",
+        "/api/project/save",
+        "/api/project/removed/{token}",
         "/api/design/elements",
         "/api/design/elements/delete",
         "/api/design/elements/duplicate",
@@ -222,7 +227,6 @@ def test_write_routes_are_limited_to_the_known_set(client):
         "/api/camera/calibrate",
         "/api/camera/corrected",
         "/api/design/path",
-        "/api/design/autosave/restore",
         "/api/design/nest",
         # Only computes: hands the shape back as path data, and leaves the drawing alone. See
         # test_generator_preview.py.

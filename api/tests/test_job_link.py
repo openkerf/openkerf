@@ -570,3 +570,43 @@ def test_a_ruida_job_carries_its_estimate_and_its_burning_time(monkeypatch):
     snap = job.snapshot()
     assert snap["phase"] == "done"
     assert snap["running_seconds"] == pytest.approx(77)
+
+
+def test_stop_while_the_file_is_built_keeps_a_ruida_job_off_the_line(
+    client, server, kernel, monkeypatch
+):
+    """Before: the stop reached a machine with nothing to stop, and then the job was sent."""
+    link = a_connected_ruida(client, kernel)
+    a_rectangle(kernel)
+    real = server.commands.build_job_bytes
+
+    def build(mutators=()):
+        data = real(mutators)
+        assert client.post("/api/job/stop").status_code == 200
+        return data
+
+    monkeypatch.setattr(server.commands, "build_job_bytes", build)
+    answer = client.post("/api/job/start")
+    assert answer.status_code == 409
+    assert answer.headers["X-OpenKerf-Error"] == "job.stoppedBeforeStart"
+    assert link.started == []
+
+    monkeypatch.setattr(server.commands, "build_job_bytes", real)
+    assert client.post("/api/job/start").status_code == 200
+    assert len(link.started) == 1
+
+
+def test_stop_at_the_very_moment_of_sending_is_sent_again_after_the_job(
+    client, server, kernel, monkeypatch
+):
+    link = a_connected_ruida(client, kernel)
+    a_rectangle(kernel)
+    real = link.start_job
+
+    def start(rd, name=None, estimate_seconds=None):
+        client.post("/api/job/stop")
+        real(rd, name, estimate_seconds)
+
+    monkeypatch.setattr(link, "start_job", start)
+    assert client.post("/api/job/start").status_code == 409
+    assert link.calls.count("stop") == 2

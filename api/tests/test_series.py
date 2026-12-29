@@ -2048,7 +2048,7 @@ def reload_design(kernel, drawing) -> None:
 
     `clear_all()` empties the element tree, so nothing survives in memory: what comes
     back has been through MeerK40t's own SVG writer and reader, which is exactly the
-    journey a sheet, the recovery file and a project bundle make.
+    journey a sheet and a project file make.
     """
     written = drawing.export_svg("once.svg")
     kernel.elements.clear_all()

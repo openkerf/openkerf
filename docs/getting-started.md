@@ -1,7 +1,5 @@
 # Getting started
 
-In Save as, the name field and Save action remain visible below the project list. Use name copies an existing project name into the field; Rename is available in the row menu.
-
 This page walks the road from a fresh installation to the first burn: telling
 OpenKerf which laser stands in your workshop, saying what is lying on the bed,
 getting a drawing onto it, giving that drawing a speed and a power, and checking
@@ -185,10 +183,11 @@ Out of the wizard: **Another machine** or **To the work area**.
 
 The work area opens with an empty bed, drawn to scale, with rulers in millimetres
 along the top and the left, and its size printed in the corner ("bed 500 × 300
-mm"). In the middle it says "Empty bed" and, under that, "Use Import… in the
-project menu for an existing design, or pick a shape on the left and click the bed."
+mm"). In the middle it says "Empty bed" and, under that, "Open a project, add a design, or
+pick a shape on the left and click the bed.", with the two buttons **Open…** and
+**Add a design…**.
 
-![The empty work area: the tool rail on the left, the action bar and the sheet bar above the canvas, the bed drawn with millimetre rulers, and the words "Empty bed" in the middle.](images/05-canvas-empty.png)
+![The empty work area: the tool rail on the left, the action bar and the sheet bar above the canvas, the bed drawn with millimetre rulers, and the words "Empty bed" in the middle with the buttons Open… and Add a design….](images/05-canvas-empty.png)
 
 A **sheet** is the plate you put in the machine, and a project can hold several. The
 bar above the canvas has one tab per sheet with its name and its size; the **+**
@@ -233,12 +232,12 @@ to rotate; the arrow keys move 0.1 mm, and 1 mm with shift held.
 > the Job tab of the right-hand panel, under "Token for write actions"; the engine
 > prints it in its own window when the API starts.
 
-**Import it.** **Project → Import…** reads a file into the sheet you are
-working on: SVG, DXF, RD, EGV, G-code, LBRN, EZD, XCS and the common image
+**Add a file.** **Add a design…**, on the empty bed and in the project menu, reads a
+file into the sheet you are working on: SVG, DXF, RD, EGV, G-code, LBRN, EZD, XCS and the common image
 formats. The top bar keeps the machine's verbs; what you do with files lives in
 the project menu.
 
-Importing **adds**. It does not empty the bed, and nothing you already drew is
+That **adds**. It does not empty the bed, and nothing you already drew is
 thrown away — a sheet is a plate, and a plate holds more than one part. What
 arrived is selected straight away so you can drag it into place, and the panel
 says how much came in: "4 shapes imported and selected — drag them into place."
@@ -250,62 +249,76 @@ kept, so each shape can be picked on its own; a group that makes up one part sta
 
 ![The bed just after an import: four black shapes selected inside a dashed selection box marked 150.0 × 90.0 mm, with the right-hand panel showing W 150.0, H 90.0, X 5.0, Y 5.0 and the note "4 shapes imported and selected — drag them into place."](images/22-import.png)
 
-Note the difference from **Project → Open…**, which is the other thing entirely:
-that replaces the whole project — design, sheets and material together — with
-what is saved on the server, and it asks first when there is work that would be
-lost. Import never has to.
+**Open…** is the other thing entirely: it puts away the project you are in and opens
+another — design, sheets and material together.
 
-### Keeping the work
+### Your work is saved by itself
 
-**Project → Save project** writes the lot to the server, under the name in the
-top bar — "Design, sheets, materials and machine profiles in one file." The
-first time, and every time you choose **Save as…**, a window asks for the name;
-after that **Save project** (⌘S) just saves. The top bar reads "Project ·
-{name}", and a dot after the name means there are changes that are not saved.
+The first thing you draw or add makes a project, and from then on it saves itself: two
+seconds after your last change, and at least every ten seconds while you keep working.
+Beside its name in the top bar stands **Saving…** or **Saved**. After a restart, or a
+power cut, OpenKerf opens the same project on the same sheet. What you did in the last
+ten seconds before a power cut can be gone; everything before that is there.
 
-**Project → Open…** (⌘O) shows every project on this server, newest first, the
-open one marked "(current)". On a server where nothing has been saved yet the window says
-so — "Nothing has been saved on this server yet." — and offers **Save as…**, which turns
-the same window into its save mode. Open one with its **Open** button or a double
-click. Behind ⋯ on a row sit **Rename** and **Delete**; deleting asks first:
-"Delete "{name}"? This cannot be undone."
+A large photo makes that slower: with one of 4000 × 3000 pixels the project is a file of
+13 MB, and saving it took 1.8 seconds. You can go on working during that time.
 
-![The Projects window: the title Projects, a Name and Saved column heading, and
-two rows below it — Kastje, marked (current), and Box panels, saved in the same
-minute — each with an Open button and a ⋯ button.](images/47-projects.png)
+A project that starts with a file gets the name of that file; otherwise it is called
+**Untitled**. Press the name in the top bar to change it. **Save** (⌘S) saves at once and
+keeps this moment as a previous version; the word **Saved** lights up for two seconds, so
+you see that it worked. On a project without a name it asks for one first: "Give this project a name. After that it saves by itself."
 
-If the work has changes that are not saved, **New project**, **Open…** and
-**Upload…** ask first, in a window titled "Unsaved changes": "The changes in
-"{name}" are not saved. What do you want to do with them?", with **Cancel**,
-**Discard** and **Save** — the way out first, the answer that throws the changes
-away in the middle, and the button that keeps them last, as in every other window.
-**Discard** is the only red one of the three: in a question like this one, the
-answer that cannot be undone is lettered and bordered in red — the same drawing
-as **Remove layer…** in the layers panel. (The two emergency **Stop** buttons
-wear red too, and they turn fully red while a job is running.)
-Closing the browser tab asks too.
+![The top bar with the name Kastje, the word Saved and an arrow, and its menu open underneath: New, Open…, Save, Save a copy…, Previous versions…, a line, Add a design… and Export.](images/48-topbar-project.png)
 
-Projects live in a folder on the server; in Docker that is `/data/projects` on
-the data volume, so they survive a restart and an update and go with the
-volume's backup.
+> **When it says "Not saved".** The project could not be written, for example because the
+> disk is full. A notice under the top bar gives the reason, with **Try again**. OpenKerf
+> keeps trying by itself. Only then does it ask before **New**, before opening another project
+> and before you close the browser tab, because only then something can be lost. **Try
+> again** in that question saves and then goes on with what you asked for; when it does not
+> work it says "Saving still fails." and you choose again.
 
-**Download** and **Upload…**, below the line in the same menu, are the way to
-another device: the download is the same file the server keeps, and an
-uploaded file becomes a project here under its own name.
+On a window narrower than 880 px a small mark stands for the word: a check when it is saved,
+three dots while it saves, a red exclamation mark when it is not. The name stands beside it
+when there is room.
 
-![The top bar with the project button reading Project · Kastje, then a dot and
-a downward arrow, and its menu open underneath, over the sheet tab and canvas:
-New project, Open…, Save project, Save as…, a line, Download and Upload…, a
-second line, Import… and Export as SVG.](images/48-topbar-project.png)
+**Open…** (⌘O) shows every project with a picture, the last one you worked on first.
+Press one to open it. Behind ⋯ are **Rename**, **Duplicate**, **Download** and
+**Delete**. After deleting: "“{name}” is deleted. You can undo that until you close this window."
+**From this computer…** opens a project file you downloaded earlier, or makes a new
+project from an SVG, DXF or image. From twelve projects on there is a search field; Escape
+empties it first, and then closes the window.
 
-**Export as SVG**, the last row, does something narrower: "Save this sheet as
-SVG" — one sheet, as a drawing, for another program. It does not carry the
-layers, the material or the machine.
+![The Open window with a card per project: a picture of the drawing, the name and when it was saved. One card carries the badge Open now.](images/47-projects.png)
 
-If you leave a design behind, OpenKerf offers it at the next start under **Work
-from an earlier session**: "There is an automatically saved design from {when}.
-Restore it?", with **Not now**, **Discard** and **Restore**. It is a safety net,
-not a substitute for saving.
+**Save a copy…** (⇧⌘S) asks a name and goes on in the copy: "You go on in the copy.
+“{name}” stays as it is now."
+
+With OpenKerf open in two browsers you work on one bed. A change that was on its way while
+the other browser opened something else is not made, and you read that: "Other work came on
+the bed while this change was on its way, so it was not made. Do it again if you still want
+it."
+
+### Going back to a previous version
+
+**Previous versions…** lists earlier moments of the project, each with a picture.
+**Go back to this version** puts it on the bed; what you had is kept as a version too, so
+you can undo it in the same window. A notice above the bed says which version it is, until
+you close it or open something else. **Open as a copy** leaves the project alone and makes
+a new one.
+
+A version is kept before your first change after opening, at most every ten minutes while
+you work, each time you press **Save**, before the project becomes empty and before you go
+back. The twenty newest stay, and the last one of each day for two weeks. Together the
+versions of all projects take 500 MB at most; then the oldest go first.
+
+![The Previous versions window: a row per version with a small picture, the date and time, and the buttons Open as a copy and Go back to this version.](images/55-versions.png)
+
+### Taking work to another place
+
+**Export → OpenKerf project** downloads the whole project as one file, for another
+computer or as a copy of your own: "Design, sheets, materials and machine profiles in one
+file." There, open it with **Open… → From this computer…**. **Export → This sheet as SVG**
+is one sheet as a drawing for another program, without layers, material or machine.
 
 ## Giving the shapes a layer
 
@@ -381,7 +394,7 @@ Each part of the panel, and what it does while a job is running, is in
 
 > **When there is nothing to burn.** Instead of the checklist you get "There is
 > nothing to burn" and "The bed is empty, or everything on it sits in a layer that
-> does not burn. Draw or import something, give it a layer, and come back here."
+> does not burn. Draw or add something, give it a layer, and come back here."
 > There is no start button on that screen, because there is nothing to run
 > through.
 

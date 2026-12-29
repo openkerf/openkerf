@@ -862,7 +862,7 @@ input[type='radio']:focus-visible::before {
  * One row, after five. A question was drawn five ways, measured at 1440 on the
  * untouched build:
  *
- *   Unsaved changes      Save | Discard | Cancel   right-aligned, primary at x 680.9
+ *   Changes not saved    Save | Discard | Cancel   right-aligned, primary at x 680.9
  *   Layer, remove        Cancel | Remove           left-aligned, 101.8 px of panel left over
  *   Sheet, remove        Cancel | Remove the sheet right-aligned, 12 px
  *   Status bar, unplug   Disconnect | Leave it     the confirming verb on the left

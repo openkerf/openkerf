@@ -113,7 +113,6 @@ function aPng(): Uint8Array<ArrayBuffer> {
  * its own value, and one decimal is the most the field ever shows.
  */
 async function aBed() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	await post('/api/design/operations', {
 		type: 'cut',
@@ -152,7 +151,6 @@ async function aBed() {
 	const loaded = await (await fetch(`${BASE}/api/job/load`, { method: 'POST', body: form })).json();
 	imageId = loaded.added?.[0] ?? '';
 	assert.ok(imageId, 'the PNG was not imported');
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 }
 
 before(async () => {

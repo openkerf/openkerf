@@ -18,12 +18,9 @@ export async function browser() {
 /**
  * A clean slate for a critic.
  *
- * Without this the recovery dialog from a previous measurement lies over the
- * screen and you measure through a modal — that cost me a round before I
- * noticed.
+ * What an earlier measurement drew is otherwise still there: a project saves itself.
  */
 export async function reset() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' });
 	await fetch(`${BASE}/api/design/clear`, { method: 'POST' });
 }
 

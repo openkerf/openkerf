@@ -65,7 +65,7 @@ COPY --from=frontend /src/build /app/frontend
 COPY deploy/entrypoint.sh /app/entrypoint.sh
 
 # Non-root, in `video` so the camera device (root:video on every common distribution) can
-# be read. HOME=/data puts ~/.config/MeerK40t — settings, layer list, library, autosave —
+# be read. HOME=/data puts ~/.config/MeerK40t — settings, layer list, library —
 # inside the one volume.
 RUN groupadd --system --gid 44 video 2>/dev/null || true \
  && useradd --uid 1000 --gid video --home-dir /data --create-home --shell /usr/sbin/nologin openkerf \

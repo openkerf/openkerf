@@ -10,7 +10,8 @@
  * row built beside the page — never on a running job.
  *
  * Why it exists. `one-ask.test.ts` reads the source; this reads the screen, because the
- * fault was a place and a distance. Measured at 1440 on the untouched build:
+ * fault was a place and a distance. Measured at 1440 on the build before it
+ * (the first window has since gone: a project saves itself):
  *
  *   Unsaved changes    Save | Discard | Cancel — the primary at x 680.9, Cancel at 838.6
  *   Layer, remove      Cancel | Remove at the *start* of the line, 101.8 px of panel to
@@ -44,7 +45,6 @@ const post = (path: string, body?: unknown) =>
 
 /** Two layers, two shapes and a second sheet: enough for all three questions. */
 async function aDesign() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	for (const layer of [
 		{ type: 'cut', label: 'Outline', speed: 12, power_percent: 65 },
@@ -60,7 +60,6 @@ async function aDesign() {
 			height_mm: 30
 		});
 	await post('/api/sheets', { name: 'Second sheet' });
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 }
 
 type Row = {
@@ -141,20 +140,21 @@ after(async () => {
 	await browser?.close();
 });
 
-test('the unsaved-changes question is answered at the end of its footer', async (t) => {
+test('the question about a project that is deleted is answered at the end of its footer', async (t) => {
 	if (!reachable || !browser) return noServer(t, BASE);
+	await post('/api/projects/Ask%20rows');
 	const page = await fresh();
 	try {
 		await page.goto(`${BASE}/?tab=layers`, { waitUntil: 'domcontentloaded' });
 		await page.waitForSelector('.panel', { timeout: 20000 });
 		await page.waitForFunction(() => document.fonts?.status === 'loaded', null, { timeout: 20000 });
 		await page.waitForTimeout(3000);
-		await page.locator('.project-button').first().click({ timeout: 10000 });
-		await page.waitForTimeout(300);
-		await page.getByRole('menuitem', { name: /New/i }).first().click({ timeout: 10000, force: true });
-		await page.waitForSelector('[role=dialog] .ask-actions, [role=dialog] .answers', { timeout: 10000 });
+		await page.keyboard.press('ControlOrMeta+o');
+		await page.locator('[role=dialog] .project:has-text("Ask rows") .more').click({ timeout: 10000 });
+		await page.getByRole('menuitem', { name: 'Delete' }).click({ timeout: 10000 });
+		await page.waitForSelector('[role=dialog] .ask-actions', { timeout: 10000 });
 		const row = await page.evaluate(measureRow, ['[role=dialog] .ask-actions', '[role=dialog] .answers']);
-		holds(row, 'the unsaved-changes window');
+		holds(row, 'the Open window');
 		// Nothing is thrown away: the question is left the way it was found.
 		await page.keyboard.press('Escape');
 	} finally {

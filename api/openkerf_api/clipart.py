@@ -271,14 +271,14 @@ class Clipart:
     # ------------------------------------------------------------ invoegen
 
     def insert(self, url: str, width_mm=60.0, x_mm=10.0, y_mm=10.0) -> dict:
-        """
-        Putting a drawing that was found into the design, at its real size.
+        """Putting a drawing that was found into the design, at its real size."""
+        return self.place(self.download(url, width_mm), width_mm, x_mm, y_mm)
 
-        The check is here and not at the search: only when you really want to use it is it
-        worth knowing what is left of it on a laser.
+    def download(self, url: str, width_mm=60.0) -> bytes:
         """
-        from meerk40t.core.units import UNITS_PER_MM
-
+        The drawing itself, before anything on the bed changes. Apart from `place`, because
+        a source may take ten seconds and nobody has to wait for that at the gate.
+        """
         address = str(url or "").strip()
         if not address.lower().startswith("https://"):
             # Only https, and only from the sources we offer ourselves: having the server
@@ -310,7 +310,16 @@ class Clipart:
             raise DesignError(f"Fetching failed: {self._reason(error)}") from error
         if len(body) > MAX_BYTES:
             raise DesignError("This drawing is too large to process.")
+        return body
 
+    def place(self, body: bytes, width_mm=60.0, x_mm=10.0, y_mm=10.0) -> dict:
+        """
+        The check is here and not at the search: only when you really want to use it is it
+        worth knowing what is left of it on a laser.
+        """
+        from meerk40t.core.units import UNITS_PER_MM
+
+        width = float(width_mm)
         notes = self._inspect(body)
 
         import tempfile
@@ -322,6 +331,7 @@ class Clipart:
         before = {id(node) for node in self.elements.elems()}
         with self.elements.undoscope("Insert clipart"):
             self.drawing.runner.run(f'load "{target}"')
+            self.drawing.out_of_the_file_node()
             added = [n for n in self.elements.elems() if id(n) not in before]
             # Clip art carries `<text>` as often as any SVG; without this it would sit in
             # a layer with no shape (see `svgtext`).

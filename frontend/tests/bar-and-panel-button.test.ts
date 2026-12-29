@@ -38,7 +38,6 @@ const post = (path: string, body?: unknown) =>
 
 /** Two layers: an empty panel shows *Add layer* in another drawing. */
 async function aDesign() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	for (const layer of [
 		{ type: 'cut', label: 'Outline', speed: 12, power_percent: 65 },
@@ -46,7 +45,6 @@ async function aDesign() {
 	])
 		await post('/api/design/operations', layer);
 	await post('/api/design/elements', { type: 'rect', x_mm: 20, y_mm: 20, width_mm: 30, height_mm: 30 });
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 }
 
 before(async () => {

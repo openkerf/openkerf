@@ -1892,9 +1892,9 @@ class Series:
     #: about its materials, and a list of names is what this project burns.
     BUNDLE_NAME = "series.json"
 
-    def export_into(self, bundle) -> None:
+    def export_into(self, parts: dict) -> None:
         """
-        Put the list into a project file — the list, and emphatically not the run.
+        Put the list into the parts of a project file — the list, and emphatically not the run.
 
         A project mailed to somebody has to carry the names, or it carries a design that
         cannot be burned: measured on a bundle written before this method existed, the
@@ -1914,18 +1914,40 @@ class Series:
         lists, while `null` says "this project has no list". `import_from` needs to tell
         those two apart, because they call for opposite answers.
         """
+        parts[self.BUNDLE_NAME] = json.dumps(
+            self._payload(), indent=1, ensure_ascii=False
+        ).encode()
+
+    def _payload(self) -> dict | None:
+        """The attached list as a project file holds it, or `None`."""
         data = self._read()
-        payload = None
-        if data is not None:
-            payload = {
-                "source": data.get("source"),
-                "columns": data.get("columns") or [],
-                "rows": data.get("rows") or [],
-                "skip_blank": bool(data.get("skip_blank", True)),
-            }
-        bundle.writestr(
-            self.BUNDLE_NAME, json.dumps(payload, indent=1, ensure_ascii=False)
-        )
+        if data is None:
+            return None
+        return {
+            "source": data.get("source"),
+            "columns": data.get("columns") or [],
+            "rows": data.get("rows") or [],
+            "skip_blank": bool(data.get("skip_blank", True)),
+        }
+
+    def holds(self, bundle) -> bool:
+        """
+        Whether the list beside the library is still the one to go on with.
+
+        Asked when the project from before a restart comes back. Taking the list out of
+        the file again would put the pointer on the first row and drop a run that was half
+        done, so that only happens when it is another list and nothing is going.
+        """
+        mine = self._read()
+        if (mine or {}).get("run"):
+            return True
+        try:
+            theirs = json.loads(bundle.read(self.BUNDLE_NAME))
+        except (KeyError, ValueError):
+            return True
+        if mine is None or theirs is None:
+            return mine is None and theirs is None
+        return all(mine.get(key) == theirs.get(key) for key in ("columns", "rows"))
 
     def import_from(self, bundle) -> None:
         """

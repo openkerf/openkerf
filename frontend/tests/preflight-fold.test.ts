@@ -60,7 +60,6 @@ const post = (path: string, body?: unknown) =>
 /** Four layers with a shape in each: the table plus the "not measured" warning is what
  *  makes the column longer than the panel, not the number of shapes. */
 async function aDesign() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	const layers = [
 		{ type: 'cut', label: 'Outline', speed: 12, power_percent: 65 },
@@ -87,7 +86,6 @@ async function aDesign() {
 		}
 		await post('/api/design/assign', { ids: [elements[i].id], operation_id: ops[i].id });
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 }
 
 before(async () => {

@@ -45,7 +45,6 @@ before(async () => {
 		.then((r) => r.ok)
 		.catch(() => false);
 	if (!reachable) return;
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	for (const [cx, cy] of [
 		[30, 30],
@@ -56,7 +55,6 @@ before(async () => {
 		).json();
 		marks.push(made.ids[0]);
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	browser = await chromium.launch();
 });
 

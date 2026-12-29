@@ -50,7 +50,7 @@ For text that follows a curve, see **Arc text** under the generators.
 
 ## Images
 
-**Place image** in the tool rail opens a file picker for `.png`, `.jpg`, `.jpeg`, `.gif`, `.bmp` and `.webp`, and drops the picture on the bed. **Import…** in the project menu does the same for the wider list of design files.
+**Place image** in the tool rail opens a file picker for `.png`, `.jpg`, `.jpeg`, `.gif`, `.bmp` and `.webp`, and drops the picture on the bed. **Add a design…** in the project menu does the same for the wider list of design files.
 
 An image only burns in an area layer. What decides how it comes out of the machine is the fold **Image** in the panel on the right, which appears when an image is selected. It holds eight switches; the summary shows `{n} on` when any of them are, and **Clear everything** puts the image back as it came in.
 
@@ -90,7 +90,7 @@ Right-click the image and choose **Vectorise** — `Turns the image into paths`.
 
 **Search clipart** in the tool rail opens a search across three collections: Iconify, Wikimedia Commons and Openclipart. Icons are the most usable material on a laser — closed outlines, no gradients — which is why Iconify comes first.
 
-![The Search for clipart window: a search field holding "star", a Width (mm) field set to 60 and a Search button, three ticked source boxes for Iconify (iconen), Wikimedia Commons and Openclipart, a warning line saying Openclipart gave an unexpected answer, with "The rest is there.", and a grid of star thumbnails. Each carries its title and licence — several "Apache 2.0 · source", one "CC BY-SA 4.0 · source", one "Public domain · source".](images/19-clipart.png)
+![The Search for clipart window: a search field holding "star", a Width (mm) field set to 60 and a Search button, three ticked source boxes for Iconify (iconen), Wikimedia Commons and Openclipart, a warning line saying Openclipart gave an unexpected answer, with "The rest is there.", and a grid of star thumbnails. Each carries its title and licence — here "Apache 2.0 · source".](images/19-clipart.png)
 
 Type at least two letters and press Enter or **Search**. **Width (mm)** is the size the drawing gets when you insert it; the tooltip on a result reads `Insert at {width} mm wide`. Clicking a thumbnail fetches it, scales it to that width and puts it on the bed.
 

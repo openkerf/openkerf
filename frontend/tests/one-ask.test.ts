@@ -53,7 +53,7 @@ const markup = (text: string) => text.replace(/<style>[\s\S]*<\/style>/, '');
  * `common.close` is not one of them. A window whose only button is Close is answered by
  * that button, and it is the primary there.
  */
-const WAY_OUT = ['common.cancel', 'recovery.later', 'status.disconnect.keep'];
+const WAY_OUT = ['common.cancel', 'status.disconnect.keep'];
 
 /**
  * The windows and confirmations this pattern covers.
@@ -64,7 +64,7 @@ const WAY_OUT = ['common.cancel', 'recovery.later', 'status.disconnect.keep'];
  * measurements; bringing one in is adding a line here.
  */
 const COVERED = [
-	'components/UnsavedChanges.svelte',
+	'components/NameProject.svelte',
 	'components/CornersDialog.svelte',
 	'components/Offset.svelte',
 	'components/StencilDialog.svelte',

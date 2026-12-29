@@ -31,30 +31,34 @@ OpenKerf writes the one that matches the keyboard you are on.
 
 | Keys | What it does | |
 |---|---|---|
-| ⌘O / Ctrl+O | Open a project from the server | `open` |
-| ⌘S / Ctrl+S | Save the open project | `save` |
-| ⌘⇧S / Ctrl+Shift+S | Save the project under another name | `saveAs` |
+| ⌘O / Ctrl+O | Open a project | `open` |
+| ⌘S / Ctrl+S | Save now, and keep this moment as a previous version | `save` |
+| ⌘⇧S / Ctrl+Shift+S | Save a copy under another name, and go on in it | `saveAs` |
 
-The project button in the top bar opens these rows, in this order, with a line
-after the first four and another after the next two. Below 880 px wide the button
-is not in the bar, and the same rows are under **More** on the tool rail.
+The arrow beside the project name in the top bar opens these rows. Below 880 px wide the
+same rows are under **More** on the tool rail; the bar keeps a mark that says whether the
+project is saved, and the name when it fits.
 
 | Row | What it does | |
 |---|---|---|
-| New project | Empties the bed and forgets the current project — sheets and design start over; the library stays | `project.new` |
-| Open… | Opens the **Projects** window, listing every project on this server, newest first (⌘O) | `project.open` |
-| Save project | Saves under the current name, or opens **Save as…** the first time (⌘S) | `project.save` |
-| Save as… | Opens the **Projects** window in its save mode, to save under a chosen name (⌘⇧S) | `project.saveAs` |
+| New | Puts away the open project and starts with an empty bed; the library stays | `project.new` |
+| Open… | Opens the **Open** window with every project, newest first (⌘O) | `project.open` |
+| Save | Saves now and keeps this moment as a previous version; asks a name when there is none (⌘S) | `project.save` |
+| Save a copy… | Asks a name and goes on in the copy (⇧⌘S) | `project.saveAs` |
+| Previous versions… | Opens the window **Previous versions of “{name}”** | `project.versions` |
 | — line — | | |
-| Download | Downloads the current project as a file | `project.download` |
-| Upload… | Reads a project file back in, under its own name | `project.upload` |
-| — line — | | |
-| Import… | Reads a file into the sheet you are on — SVG, DXF, RD, G-code or an image — and adds it to what is there | `sheet.import` |
-| Export as SVG | Downloads this sheet as SVG, for another program; no layers, material or machine | `sheet.export` |
+| Add a design… | Reads a file into the sheet you are on — SVG, DXF, RD, G-code or an image — and adds it to what is there | `sheet.add` |
+| Export → OpenKerf project | Downloads the whole project as one file | `project.download` |
+| Export → This sheet as SVG | Downloads this sheet as SVG, for another program; no layers, material or machine | `sheet.export` |
 
-**New project**, **Open…** and **Upload…** all replace the whole project, so each
-one asks first when there are changes that are not saved: a window titled
-"Unsaved changes", with **Cancel**, **Discard** and **Save**.
+Behind ⋯ on a card in the **Open** window are **Rename** (`project.rename`),
+**Duplicate** (`project.duplicate`), **Download** (`project.fetch`) and **Delete**
+(`project.delete`).
+
+Nothing is asked first, because the open project is saved before another one opens. Only
+when it cannot be saved does a window come, "The latest changes are not saved", with
+**Cancel**, **Go on without them** and **Try again**, which saves and then goes on with what
+you asked for.
 
 ### Selecting
 

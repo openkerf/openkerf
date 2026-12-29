@@ -445,7 +445,7 @@
 	 * back in one tap to exactly the pose from before the arranging — not to the
 	 * previous click, but to the original. Deliberately *not* a shadow copy of the
 	 * document: every tap stays an ordinary, undoable edit in the engine, and nothing
-	 * downstream (job, pre-flight, autosave) looks at geometry that is not really
+	 * downstream (job, pre-flight, the project file) looks at geometry that is not really
 	 * there.
 	 */
 	let anchor = $state<{
@@ -642,7 +642,7 @@
 		<!-- Below 1200px the bar has no Import (`.topbar.narrow .docs`); it is a row in the
 		     rail's More menu. Same choice, and same reason, as the bed's own empty text in
 		     `Canvas.svelte`. Gauntlet P33. -->
-		<EmptyState title={t('panel.empty.title')} text={t(screen.tablet ? 'panel.empty.tablet' : 'panel.empty')} />
+		<EmptyState title={t('panel.empty.title')} text={t('panel.empty')} />
 	</div>
 {/if}
 

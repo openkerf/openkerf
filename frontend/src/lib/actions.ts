@@ -231,6 +231,8 @@ export type Context = {
 	layerNumbers: boolean;
 	/** Is the bed empty? */
 	empty: boolean;
+	/** Is there a project, with a file and versions of it? */
+	project: boolean;
 	/** What splitting would yield: how many shapes out of how many loose pieces.
 	 *  The number goes on the menu row, because a promise without a number
 	 *  ("split") does not say whether there is anything to split. */
@@ -331,11 +333,11 @@ export type Handlers = {
 	openProjects: () => void;
 	saveProject: () => void;
 	saveProjectAs: () => void;
+	openVersions: () => void;
 	downloadProject: () => void;
-	uploadProject: () => void;
-	/** Bring a file into the current sheet (SVG, DXF, RD, G-code, an image): it adds to
-	 *  the work, unlike Upload…, which replaces it. */
-	importFile: () => void;
+	/** Put a file on the current sheet (SVG, DXF, RD, G-code, an image): it adds to the
+	 *  work, unlike *From this computer…* in the window behind Open…. */
+	addDesign: () => void;
 	/** Download the current sheet as SVG. */
 	exportSheet: () => void;
 };
@@ -421,29 +423,40 @@ export function bridgesRefusal(
 }
 
 /**
- * The project menu: what you do with the whole of the work.
+ * The project menu: what you do with the whole of the work, and then with this sheet.
  *
- * Saving and opening happen on the server since the round of 4 September 2026: the box
- * beside the laser has the data volume, the tablet in front of it has no file system
- * worth the name. Download and Upload are the way to another device, and stand below
- * a separator for that reason. Downloading only reads, so it is never off for a token.
- * Import… and Export close the list: they work on the sheet in hand, not on the whole
- * project, and the page puts a separator before them as well.
+ * One list for the top bar, the tool rail's menu on a narrow screen and the keyboard.
+ * Exporting only reads, so it is never off for a token.
  */
-export function projectActions(ctx: Context, h: Handlers): Action[] {
+export function projectMenu(ctx: Context, h: Handlers): Menu {
 	const off = mayWrite(ctx);
 	return [
-		{ id: 'project.new', label: t('topbar.project.new'), icon: 'new', off, run: h.newProject },
-		{ id: 'project.open', label: t('topbar.project.open'), icon: 'folder', key: K('open'), off, run: h.openProjects },
-		{ id: 'project.save', label: t('topbar.project.save'), icon: 'save', key: K('save'), off, run: h.saveProject },
-		{ id: 'project.saveAs', label: t('topbar.project.saveAs'), icon: 'save', key: K('saveAs'), off, run: h.saveProjectAs },
-		{ id: 'project.download', label: t('topbar.project.download'), icon: 'download', explain: t('topbar.project.hint'), run: h.downloadProject },
-		{ id: 'project.upload', label: t('topbar.project.upload'), icon: 'upload', off, run: h.uploadProject },
-		// What you do with the sheet in hand rather than with the whole project. They
-		// were two buttons of their own in the top bar; the bar is for the machine now,
-		// and these stand below the project rows, after a separator of their own.
-		{ id: 'sheet.import', label: t('topbar.import'), icon: 'upload', explain: t('topbar.import.title'), off, run: h.importFile },
-		{ id: 'sheet.export', label: t('topbar.export'), icon: 'download', explain: t('topbar.export.title'), run: h.exportSheet }
+		{
+			items: [
+				{ id: 'project.new', label: t('topbar.project.new'), icon: 'new', off, run: h.newProject },
+				{ id: 'project.open', label: t('topbar.project.open'), icon: 'folder', key: K('open'), off, run: h.openProjects },
+				{ id: 'project.save', label: t('topbar.project.save'), icon: 'save', key: K('save'), off, run: h.saveProject },
+				{ id: 'project.saveAs', label: t('topbar.project.saveAs'), icon: 'save', key: K('saveAs'), off, run: h.saveProjectAs },
+				{
+					id: 'project.versions',
+					label: t('topbar.project.versions'),
+					icon: 'restore',
+					off: off ?? (ctx.project ? undefined : t('reason.noProjectYet')),
+					run: h.openVersions
+				},
+				'separator',
+				{ id: 'sheet.add', label: t('topbar.add'), icon: 'upload', explain: t('topbar.add.title'), off, run: h.addDesign },
+				{
+					id: 'project.export',
+					label: t('topbar.export'),
+					icon: 'download',
+					items: [
+						{ id: 'project.download', label: t('topbar.export.project'), explain: t('topbar.project.hint'), run: h.downloadProject },
+						{ id: 'sheet.export', label: t('topbar.export.sheet'), run: h.exportSheet }
+					]
+				}
+			]
+		}
 	];
 }
 

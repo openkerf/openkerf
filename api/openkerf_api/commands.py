@@ -43,13 +43,13 @@ ERROR_MARKERS = (
 # 5027 s for the same design. That is the source of "150:40:23 for the same work" from gap
 # B1: not one wrong formula but eleven copies of the same job in one plan. Worse than the
 # number is what would have been burned: the machine cuts over every shape just as often.
-PLAN_AND_SPOOL = "plan clear copy preprocess validate blob preopt optimize spool"
+# `spool` is a line of its own: just before it we look whether Stop was pressed.
+PLAN_ALL = "plan clear copy preprocess validate blob preopt optimize"
 
 # The same pipeline, but cut in two so that something can be put in the plan between
 # `copy` and the rest. Only used when a layer carries a Z step; without that the line above
 # stays literally what it was.
 PLAN_COPY = "plan clear copy"
-PLAN_REST = "plan preprocess validate blob preopt optimize spool"
 # The same route in two pieces, for mutators that need the cutcode.
 PLAN_BLOB = "plan preprocess validate blob preopt optimize"
 PLAN_SPOOL = "plan spool"
@@ -274,15 +274,42 @@ class CommandRunner:
         # (`series.py:2278`) — the other two callers of this method — are covered by
         # the same line.
         refuse_while_a_file_is_being_sent(self.kernel)
+        stops = getattr(self.document, "burn_asked_at", None)
+        if stops is None:
+            stops = self._stops()
         link = self.link()
         if getattr(link, "carries_jobs", False):
-            return self._start_on_the_line(link, name, mutators)
-        burnable = self._require_something_to_burn()
-        output = self._plan_and_spool(mutators)
-        self._name_job(name, burnable)
+            output = self._start_on_the_line(link, name, mutators, stops)
+        else:
+            burnable = self._require_something_to_burn()
+            output = self._plan_and_spool(mutators, stops)
+            self._name_job(name, burnable)
+        if self._stops() != stops:
+            # Pressed between the last look and the sending: that stop may have reached
+            # the machine before the job did, so once more.
+            self.stop()
+            self._refuse_after_a_stop(stops)
         return output
 
-    def _start_on_the_line(self, link, name, mutators) -> list[str]:
+    def _stops(self) -> int:
+        return getattr(self.document, "stops", 0)
+
+    def _refuse_after_a_stop(self, stops: int) -> None:
+        """
+        The last thing before a job leaves: was Stop pressed since it was asked for?
+
+        Building the plan of a large design takes seconds, and a Stop in that time had
+        nothing to stop yet; the job then started after it.
+        """
+        from .edits import DesignError
+
+        if self._stops() != stops:
+            raise DesignError(
+                "You pressed Stop before the job had started, so it was not started.",
+                code="job.stoppedBeforeStart",
+            )
+
+    def _start_on_the_line(self, link, name, mutators, stops) -> list[str]:
         """
         `start_job` for a link that carries jobs: the RD file, then `link.start_job`.
 
@@ -315,6 +342,7 @@ class CommandRunner:
         # The plan's own estimate travels with the job: the link keeps it, and the
         # status counts the burn against it (`StatusReader.line_job_snapshot`).
         estimate = getattr(rd, "seconds", None)
+        self._refuse_after_a_stop(stops)
         try:
             link.start_job(rd, title, estimate_seconds=estimate)
         except (ConnectionError, TimeoutError) as error:
@@ -690,7 +718,7 @@ class CommandRunner:
         if self._plan_claims != claims:
             raise PlanYielded()
 
-    def _plan_and_spool(self, mutators=()) -> list[str]:
+    def _plan_and_spool(self, mutators=(), stops=None) -> list[str]:
         """
         Building the plan. With mutators in two steps, otherwise in one.
 
@@ -698,16 +726,16 @@ class CommandRunner:
         counts: tiles first (clipping and moving), Z steps afterwards (unfolding the passes) —
         the other way round you clip the same work six times.
 
-        The ordinary route stays literally one line: that path is walked on every job and
+        The ordinary route stays one line up to `spool`: that path is walked on every job and
         deserves no extra bends.
         """
         with self.claim_plan():
             # The rotary scales Y on its way to the machine (rotary.py), in the same place
             # and for the same reason as the zero point: the design on screen is untouched.
             with self.rotary_applied():
-                return self._plan_and_spool_locked(mutators)
+                return self._plan_and_spool_locked(mutators, stops)
 
-    def _plan_and_spool_locked(self, mutators=()) -> list[str]:
+    def _plan_and_spool_locked(self, mutators=(), stops=None) -> list[str]:
         """The same, with the plan already claimed. See `claim_plan`."""
         all_mutators = list(mutators)
         after = []
@@ -725,8 +753,12 @@ class CommandRunner:
             # After the blobbing: one layer's passes belong in one RD layer.
             after.append(self._share_pass_settings)
         if not all_mutators and not after:
-            return self.run(PLAN_AND_SPOOL)
-        return self._plan_with_mutators(all_mutators, after)
+            output = self.run(PLAN_ALL)
+        else:
+            output = self._plan_with_mutators(all_mutators, after)
+        if stops is not None:
+            self._refuse_after_a_stop(stops)
+        return output + self.run(PLAN_SPOOL)
 
     def _plan_with_mutators(self, mutators, post=()) -> list[str]:
         """
@@ -751,14 +783,10 @@ class CommandRunner:
         try:
             output = self.run(PLAN_COPY)
             self._apply_mutators(mutators)
-            if not post:
-                output += self.run(PLAN_REST)
-                return output
-            # In two bites, because a mutator that touches the cutcode can only see
-            # anything *after* `blob`. `spool` stays the last step.
             output += self.run(PLAN_BLOB)
+            # Only now, because a mutator that touches the cutcode can only see anything
+            # *after* `blob`. Spooling is the caller's, as the last step.
             self._apply_mutators(post)
-            output += self.run(PLAN_SPOOL)
             return output
         finally:
             root.opt_merge_ops, root.opt_merge_passes = eerder
@@ -1080,6 +1108,8 @@ class CommandRunner:
         while a job burns. It must stay reachable in one call, always — and on a Ruida
         it goes ahead of anything still queued on our line.
         """
+        if self.document is not None:
+            self.document.stops += 1
         return stop_on_the_line(self.link().stop)
 
     def clear_queue(self) -> list[str]:

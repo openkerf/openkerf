@@ -175,3 +175,26 @@ test('the sentence about the keys is rendered, not only glued to three tooltips'
 		'the rendered line is not tied to `screen.noHover`'
 	);
 });
+
+test('a group somebody opened stays open when the next status comes in', async (t) => {
+	if (!reachable || !browser) return noServer(t, BASE);
+	const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+	const page = await context.newPage();
+	try {
+		await page.goto(`${BASE}/?tab=job`, { waitUntil: 'domcontentloaded' });
+		await page.locator('.machinevouw > summary').click();
+		const groups = page.locator('.machinevouw details.origin');
+		await groups.first().waitFor();
+		for (const summary of await groups.locator('> summary').all()) await summary.click();
+		// Two answers of the machine, which come every two seconds; it closed at the first.
+		for (let i = 0; i < 2; i++)
+			await page.waitForResponse((r) => r.url().endsWith('/api/machine/origin'));
+		await page.waitForTimeout(300);
+		assert.deepEqual(
+			await groups.evaluateAll((all) => all.map((one) => (one as HTMLDetailsElement).open)),
+			[true, true]
+		);
+	} finally {
+		await context.close();
+	}
+});

@@ -20,6 +20,7 @@
 	import { ProjectsStore } from '$lib/projects.svelte';
 	import { StatusConnection } from '$lib/status.svelte';
 	import { connection } from '$lib/connection.svelte';
+	import { shown } from '$lib/shown.svelte';
 	import Canvas from '$components/Canvas.svelte';
 	import DesignPanel from '$components/DesignPanel.svelte';
 	import LayersPanel from '$components/LayersPanel.svelte';
@@ -29,7 +30,9 @@
 	import ToolRail from '$components/ToolRail.svelte';
 	import Dialog from '$components/Dialog.svelte';
 	import Projects from '$components/Projects.svelte';
-	import UnsavedChanges from '$components/UnsavedChanges.svelte';
+	import NameProject from '$components/NameProject.svelte';
+	import Versions from '$components/Versions.svelte';
+	import Notice from '$components/Notice.svelte';
 	import MaterialLibrary from '$components/MaterialLibrary.svelte';
 	import ControllerFiles from '$components/ControllerFiles.svelte';
 	import Generators from '$components/Generators.svelte';
@@ -65,7 +68,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		historyActions,
 		arrangeActions,
 		alignActions,
-		projectActions,
+		projectMenu as projectRows,
 		type Action,
 		type Context as ActionContext,
 		type Handlers,
@@ -95,14 +98,21 @@ import { SeriesStore } from '$lib/series.svelte';
 		typeof localStorage === 'undefined' ? '' : (localStorage.getItem('openkerf.token') ?? '');
 	const library = new LibraryStore(token);
 	const projects = new ProjectsStore();
-	// `DesignStore` does not know about `ProjectsStore` — the two are built
-	// independently here, as `library` and `edits` are — so this is done here rather
-	// than inside `design.load()`. Every snapshot from `/api/design` already carries
-	// `project` and `dirty`; this is the one place that reads them into the store the
-	// top bar, the keyboard and the Projects window all follow.
+	/** What the engine reads as a drawing. */
+	const DESIGN_FILES =
+		'.svg,.dxf,.rd,.egv,.gcode,.nc,.lbrn,.lbrn2,.ezd,.xcs,.png,.jpg,.jpeg,.gif,.bmp';
+	// Two roads bring the open project and whether it is saved: every design snapshot, and
+	// the live connection, which says it the moment that changes.
+	$effect(() => projects.follow(design.design));
+	$effect(() => projects.follow(status.snapshot));
+	$effect(() => shown.see(design.design?.work));
+	// What the server has on the bed goes along too. Not every change gives a signal, and
+	// this page may only say "ready to burn" about what it shows.
+	let onTheBed = $derived(status.snapshot?.work);
 	$effect(() => {
-		projects.follow(design.design);
+		if (onTheBed && onTheBed !== untrack(() => shown.work)) void design.load();
 	});
+	shown.onChanged = () => void design.load();
 	const edits = new EditController(() =>
 		typeof localStorage === 'undefined' ? '' : (localStorage.getItem('openkerf.token') ?? '')
 	);
@@ -212,42 +222,20 @@ import { SeriesStore } from '$lib/series.svelte';
 	// read it — this window, the context panel and the run block in the Job panel —
 	// and one of them gets it from the status payload rather than from its own load.
 	const series = new SeriesStore(token, () => status.device);
-	/** An action that replaces the current work, awaiting a yes. */
-	type Replacement =
-		| { kind: 'project'; file: File }
-		| { kind: 'fresh' }
-		| { kind: 'server'; name: string };
-	let pending = $state<Replacement | null>(null);
-	/** The Projects window: open, and in which mode. */
+	/** The window behind Open…, the one that asks a name, and the previous versions. */
 	let projectsOpen = $state(false);
-	let projectsMode = $state<'open' | 'saveAs'>('open');
-	/** The unsaved-changes question, in front of `pending`. */
-	let unsavedOpen = $state(false);
-	/** What to do once a save started from the question has landed. */
-	let afterSave: (() => Promise<void>) | null = null;
-	/**
-	 * `pending` and `afterSave` live and die together — set only when the
-	 * unsaved-changes question's "Save" is chosen, cleared only here.
-	 *
-	 * Two, and only two, callers: a save that actually landed (`Projects`'s
-	 * `onSaved`), and the Save-as window it opened closing *without* one
-	 * (`Projects`'s `onDismissed` — Escape, the cross, the backdrop). Without the
-	 * second caller, a dismissed Save-as left both set, and the next unrelated,
-	 * successful save ran the stale `pending` — measured: New → the question →
-	 * Save → Escape out of the Save-as window → a later Save as… under another
-	 * name wiped the just-saved work.
-	 */
-	function clearContinuation() {
-		pending = null;
-		afterSave = null;
-	}
-	/** The hidden file field behind Upload…, clicked from the project menu. */
+	let nameOpen = $state(false);
+	let nameCopy = $state(false);
+	let versionsOpen = $state(false);
+	/** The hidden file field behind *From this computer…*. */
 	let fileInput = $state<HTMLInputElement | null>(null);
-	/** And the one behind Import…, which adds to the sheet instead of replacing the work. */
-	let importInput = $state<HTMLInputElement | null>(null);
-	// Work from a previous session. Never restore it silently: anybody who wants to
-	// start with an empty canvas must be able to.
-	let recovery = $state<{ exists: boolean; when: string | null } | null>(null);
+	/** And the one behind *Add a design…*, which adds to the sheet instead. */
+	let addInput = $state<HTMLInputElement | null>(null);
+	// Other work on the bed: everything that is about the work is read again.
+	projects.onReplaced = async () => {
+		design.select(null);
+		await Promise.all([design.load(), library.load(), sheets.load(), series.load()]);
+	};
 	let textOpen = $state(false);
 	let textAt = $state<{ x: number; y: number } | null>(null);
 	let editingText = $state<string | null>(null);
@@ -294,21 +282,6 @@ import { SeriesStore } from '$lib/series.svelte';
 		await design.load();
 	}
 
-	/**
-	 * Opening replaces, it does not add.
-	 *
-	 * The engine loads a file on top of what is already there. That is sometimes handy
-	 * but it is not what "opening" means, so we empty it first — and we ask first when
-	 * work would disappear because of it.
-	 *
-	 * The question hung off `dirty`, and that is one step too strict. A freshly
-	 * imported drawing sits at `dirty === false` (`/api/job/load` calls
-	 * `document.clean()` — rightly, it is identical to the file), and at that moment
-	 * there is no autosave either. Measured: import a drawing, import another, and the
-	 * first is gone — without a question, without a message, without anything to fall
-	 * back on. What is on the bed is work, whether it was typed or opened; so we ask as
-	 * soon as there is something there.
-	 */
 	async function openFile(file: File) {
 		if (!canEdit) return;
 		await importInto(file);
@@ -349,112 +322,37 @@ import { SeriesStore } from '$lib/series.svelte';
 		layoutNotice = t('notice.import.added', { n: added.length });
 	}
 
-	/**
-	 * New, Open… and Upload… all replace the whole of the work, so they ask first
-	 * when there is something to lose.
-	 *
-	 * The question used to fire on any work at all, saved or not — reasonable before
-	 * there was a server to save to, since nothing on the bed had a second copy
-	 * anywhere. Now that a project can be saved and reopened, a design that matches
-	 * what is saved (`design.dirty` is false) loses nothing by being replaced — *if*
-	 * it is a named project: it is still there, under its name, in the Projects
-	 * window. Untitled work on the bed is never known to be saved, even when
-	 * `dirty` is false — importing into an empty bed is exactly that (`server.py`
-	 * marks it clean because it equals the file on disk, not because it has a
-	 * second copy anywhere reachable from this screen) — so the question is asked
-	 * whenever there is work *and* either it is dirty or it belongs to no project.
-	 * The question itself is the ordinary Save / Discard / Cancel triptych every
-	 * desktop app uses (`UnsavedChanges.svelte`).
-	 *
-	 * `beforeunload` asks the same question, through this same function, rather
-	 * than reading `design.dirty` alone: untitled work that is not `dirty` still
-	 * has no second copy anywhere, and closing the tab on it loses it exactly as
-	 * silently as New or Open would.
-	 */
-	function hasUnsavedWork(): boolean {
-		const thereIsWork = !design.isEmpty || sheets.sheets.length > 1;
-		const untitled = (projects.current?.name ?? null) === null;
-		return thereIsWork && (design.dirty || untitled);
-	}
-	async function maybeAskFirst(action: Replacement) {
-		if (!hasUnsavedWork()) {
-			await runIt(action);
-			return;
-		}
-		pending = action;
-		unsavedOpen = true;
-	}
-
-	/** Starting over. See `/api/project/new`: the library stays. */
+	/** Starting over; the library stays. The work on the bed is in its own project. */
 	async function newProject() {
-		if (!canEdit) return;
-		await maybeAskFirst({ kind: 'fresh' });
+		if (canEdit) await projects.fresh();
 	}
 
-	async function runIt(action: Replacement) {
-		if (action.kind === 'project') {
-			await laadProject(action.file);
-		} else if (action.kind === 'server') {
-			// Same reloads as `laadProject`: a server project carries library and sheets
-			// along too. Only on success: `projects.open` sets `projects.error` on a
-			// refusal (the project is gone, say), and the Projects window — which the
-			// caller keeps open until this returns true — is what shows it.
-			if (await projects.open(action.name)) {
-				design.select(null);
-				await Promise.all([design.load(), library.load(), sheets.load()]);
-				projectsOpen = false;
-			}
-		} else {
-			const response = await fetch('/api/project/new', {
-				method: 'POST',
-				headers: authHeaders()
-			});
-			if (!response.ok) return;
-			design.select(null);
-			await Promise.all([design.load(), sheets.load()]);
-		}
+	/** *Try again* in the question about unsaved changes was tried, and saving still fails. */
+	let stillNotSaved = $state(false);
+	$effect(() => {
+		if (!projects.blocked) stillNotSaved = false;
+	});
+
+	/** New, Open or whatever else was asked for before the question came. */
+	async function goOn(how: 'again' | 'anyway') {
+		if (projects.busy) return;
+		const order = projects.blocked?.[how];
+		projects.blocked = null;
+		if (await order?.()) projectsOpen = versionsOpen = false;
 	}
 
-	/**
-	 * Save under the name already in use; an untitled project has none, so that
-	 * goes through Save as… instead.
-	 *
-	 * `afterSave` is how the unsaved-changes question chains into the action it was
-	 * guarding: "Save" there sets it to run `pending` once the save has actually
-	 * landed, so a failed save never throws away what it was meant to protect.
-	 */
+	/** ⌘S: in the file now, and a version of it. Work without a name gets one first. */
 	async function saveProject() {
-		if (projects.current?.name) {
-			const entry = await projects.save(projects.current.name);
-			// `design.dirty`, which the top bar's dot, `maybeAskFirst` and
-			// `beforeunload` all read, only changes on a fresh snapshot — the same
-			// reload `downloadProject` already does after its own landed save.
-			if (entry) {
-				await design.load();
-				await afterSave?.();
-			}
-			afterSave = null;
-			return;
+		if (projects.current?.name && !projects.current.untitled) await projects.save();
+		else {
+			nameCopy = false;
+			nameOpen = true;
 		}
-		saveProjectAs();
 	}
 	function saveProjectAs() {
-		projectsMode = 'saveAs';
-		projectsOpen = true;
-	}
-	function openProjects() {
-		projectsMode = 'open';
-		projectsOpen = true;
-	}
-	/**
-	 * Through `saveFile`, not a bare `<a download>`: the server calls
-	 * `document.clean()` on this route (`saving.ts` carries the measurement), and a
-	 * download that does not also refresh `design` leaves the top bar's dot lit and
-	 * the New/Open/Upload question firing over nothing.
-	 */
-	async function downloadProject() {
-		const name = `${projects.current?.name ?? 'project'}.openkerf`;
-		if (await saveFile('/api/project/export.openkerf', name)) await design.load();
+		// Nothing to copy from yet: then this is the first name.
+		nameCopy = Boolean(projects.current?.name && !projects.current.untitled);
+		nameOpen = true;
 	}
 
 	function authHeaders(): Record<string, string> {
@@ -475,25 +373,9 @@ import { SeriesStore } from '$lib/series.svelte';
 		});
 	}
 
+	/** *From this computer…*: a project of its own, whatever kind of file it is. */
 	async function openProject(file: File) {
-		if (!canEdit) return;
-		await maybeAskFirst({ kind: 'project', file });
-	}
-
-	/** A project also carries the library context, so it has a route of its own. */
-	async function laadProject(file: File) {
-		const form = new FormData();
-		form.append('file', file);
-		const token = localStorage.getItem('openkerf.token') ?? '';
-		const response = await fetch('/api/project/open', {
-			method: 'POST',
-			headers: token ? { Authorization: `Bearer ${token}` } : {},
-			body: form
-		});
-		if (response.ok) {
-			design.select(null);
-			await Promise.all([design.load(), library.load(), sheets.load()]);
-		}
+		if (canEdit && (await projects.bring(file))) projectsOpen = false;
 	}
 
 	/** Placing adds too, and here that was always the case. */
@@ -880,15 +762,6 @@ import { SeriesStore } from '$lib/series.svelte';
 		const wantedTab = $page.url.searchParams.get('tab');
 		if (wantedTab === 'design' || wantedTab === 'layers') tab = wantedTab;
 		design.load().then(async () => {
-			// Only offer it when there is nothing there: restoring on top of existing
-			// work gives a mishmash, and the API refuses that too.
-			if (design.isEmpty) {
-				const response = await fetch('/api/design/autosave');
-				if (response.ok) {
-					const state = await response.json();
-					if (state.exists) recovery = state;
-				}
-			}
 			const wanted = $page.url.searchParams.get('select');
 			if (wanted) {
 				// Only what is still there. A bookmark or a reload can name a shape that
@@ -1215,22 +1088,17 @@ import { SeriesStore } from '$lib/series.svelte';
 		selectOne: (id) => design.select(id),
 		setLocked: (locked) => lockSelection(locked),
 		duplicates: () => lookForDuplicates(),
-		// The project verbs: the button in the top bar, its menu and the two dialogs
-		// behind it. `newProject` already existed for the tool rail's own menu; the
-		// other five are defined above, beside it.
+		// The project verbs; the rows and their order are `projectMenu` in `actions.ts`.
 		newProject,
-		openProjects,
+		openProjects: () => (projectsOpen = true),
 		saveProject,
 		saveProjectAs,
-		downloadProject,
-		uploadProject: () => fileInput?.click(),
-		importFile: () => importInput?.click(),
+		openVersions: () => (versionsOpen = true),
+		downloadProject: () =>
+			saveFile('/api/project/export.openkerf', `${projects.current?.name ?? 'project'}.openkerf`),
+		addDesign: () => addInput?.click(),
 		// The sheet as SVG — MeerK40t's own writer, so the layers come back on reload.
-		// Through `saveFile`, and a reload after it: the server declares the design
-		// clean on this route, and the dot beside the project name has to hear that.
-		exportSheet: async () => {
-			if (await saveFile('/api/design/export.svg', 'design.svg')) await design.load();
-		}
+		exportSheet: () => saveFile('/api/design/export.svg', 'design.svg')
 	};
 
 	/**
@@ -1301,6 +1169,7 @@ import { SeriesStore } from '$lib/series.svelte';
 			snap: state?.snap ?? true,
 			layerNumbers: state?.layerNumbers ?? true,
 			empty: design.isEmpty,
+			project: Boolean(projects.current?.saved_at),
 			// By name, in the order they lie: the top one first. With the measure behind
 			// it, because a pile is usually two shapes of the same kind — a list that
 			// says "Rectangle" twice is no choice at all.
@@ -1326,20 +1195,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		};
 	});
 
-	/**
-	 * The project menu: New, Open…, Save and Save as… stand above the first separator,
-	 * Download and Upload… below it, and Import… and Export — the sheet in hand rather
-	 * than the whole project — close the list. Built from `projectActions` instead of
-	 * being written out by hand in `TopBar.svelte`.
-	 */
-	let projectMenu = $derived.by<MenuList>(() => {
-		const rows = projectActions(actionContext, handlers);
-		return [
-			{
-				items: [...rows.slice(0, 4), 'separator', ...rows.slice(4, 6), 'separator', ...rows.slice(6)]
-			}
-		];
-	});
+	let projectMenu = $derived.by<MenuList>(() => projectRows(actionContext, handlers));
 
 	/**
 	 * The menu row for this key combination, if there is one and it is refused.
@@ -1510,11 +1366,9 @@ import { SeriesStore } from '$lib/series.svelte';
 			[KEYS.cutPath]: handlers.cutPath,
 			[KEYS.zoomIn]: () => canvasControl?.step(1.25),
 			[KEYS.zoomOut]: () => canvasControl?.step(1 / 1.25),
-			// The project menu's own shortcut for Open…; `refusedRow` below only
-			// searches the object and canvas menus, so this carries its own refusal —
-			// the same one `projectActions` computes for the row itself. Save and Save
-			// as… are handled above, before the field bail-out, and are not repeated
-			// here.
+			// `refusedRow` below only searches the object and canvas menus, so this carries
+			// its own refusal, the one the row itself has. Save and Save a copy… are
+			// handled above, before the field bail-out.
 			[KEYS.open]: () => {
 				if (!writeRefusal(actionContext)) handlers.openProjects();
 			}
@@ -1550,15 +1404,12 @@ import { SeriesStore } from '$lib/series.svelte';
 		}
 	}
 
-	/** Closing the tab with unsaved work asks too — the browser's own wording, not
-	 *  ours, but the same question `hasUnsavedWork` asks in front of New, Open and
-	 *  Upload: untitled work that is not `dirty` still has nowhere else it lives. */
+	// Closing the tab loses nothing, except when writing fails. The words are the browser's.
 	$effect(() => {
+		if (!projects.failed) return;
 		const warn = (e: BeforeUnloadEvent) => {
-			if (hasUnsavedWork()) {
-				e.preventDefault();
-				e.returnValue = t('unsaved.leave');
-			}
+			e.preventDefault();
+			e.returnValue = t('keeping.leave');
 		};
 		window.addEventListener('beforeunload', warn);
 		return () => window.removeEventListener('beforeunload', warn);
@@ -1594,19 +1445,17 @@ import { SeriesStore } from '$lib/series.svelte';
 		// controller, so that a complaining machine gets on screen.
 		control.frame();
 	}}
-	projectName={projects.current?.name ?? null}
-	dirty={design.dirty}
+	{projects}
+	mayName={canEdit}
 	{projectMenu}
 />
-<!-- Upload…: a local .openkerf/.zip file replaces the work, same as opening one always
-     did — `project.upload`'s handler clicks this. Not visible, and not in TopBar: one
-     hidden field for the one route that needs it. -->
+<!-- *From this computer…*: a project file, or a drawing that becomes a project. -->
 <input
 	bind:this={fileInput}
 	type="file"
 	style="position: absolute; width: 0; height: 0; opacity: 0;"
-	aria-label={t('topbar.project.pick')}
-	accept=".openkerf,.zip"
+	aria-label={t('projects.fromComputer.title')}
+	accept=".openkerf,.zip,{DESIGN_FILES}"
 	onchange={(e) => {
 		const input = e.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
@@ -1615,14 +1464,13 @@ import { SeriesStore } from '$lib/series.svelte';
 	}}
 />
 
-<!-- Import…: the project menu's row clicks this. Adds to the sheet; the file types are
-     the ones the engine reads. -->
+<!-- *Add a design…*: a file on this sheet, beside what is there. -->
 <input
-	bind:this={importInput}
+	bind:this={addInput}
 	type="file"
 	style="position: absolute; width: 0; height: 0; opacity: 0;"
-	aria-label={t('topbar.import.aria')}
-	accept=".svg,.dxf,.rd,.egv,.gcode,.nc,.lbrn,.lbrn2,.ezd,.xcs,.png,.jpg,.jpeg,.gif,.bmp"
+	aria-label={t('topbar.add.aria')}
+	accept={DESIGN_FILES}
 	onchange={(e) => {
 		const input = e.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
@@ -1661,6 +1509,23 @@ import { SeriesStore } from '$lib/series.svelte';
 		     through it. The same approach as `--palette-height` below the canvas: measure,
 		     do not calculate. -->
 		<div class="bovenrand" bind:clientHeight={topEdgeHeight}>
+		{#if projects.wentBack}
+			<Notice tone="ok" live class="went-back">
+				<span>{t('versions.restored', { when: i18n.dateTime(projects.wentBack) })}</span>
+				<button class="link" onclick={() => (projects.wentBack = null)}>{t('common.close')}</button>
+			</Notice>
+		{/if}
+		{#if projects.failed}
+			<Notice tone="danger" live class="not-saved">
+				<span>{t('keeping.failed.notice', { reason: projects.trouble ?? '' })}</span>
+				<button
+					class="link"
+					disabled={!canEdit}
+					title={!canEdit ? t('reason.needsToken') : undefined}
+					onclick={() => projects.busy || projects.save()}
+				>{t('keeping.retry')}</button>
+			</Notice>
+		{/if}
 		<!-- Align, group, mirror and the history: verbs on the selection, so against the
 		     bed and not in the properties panel. See DESIGN-SYSTEM v4, "Where does an
 		     action belong". -->
@@ -1698,6 +1563,9 @@ import { SeriesStore } from '$lib/series.svelte';
 		/>
 		</div>
 		<Canvas
+			startOff={writeRefusal(actionContext)}
+			onOpenProject={() => handlers.openProjects()}
+			onAddDesign={() => handlers.addDesign()}
             quietPalette={tab === 'job'}
 			onPointerMm={(point) => (pointerMm = point)}
 			onContextObject={openObjectMenu}
@@ -1980,85 +1848,40 @@ import { SeriesStore } from '$lib/series.svelte';
 	}}
 />
 
-<!-- Work from a previous session: offer it, do not push it. -->
+<Projects {projects} bind:open={projectsOpen} onFromComputer={() => fileInput?.click()} />
+<NameProject {projects} bind:open={nameOpen} copy={nameCopy} />
+<Versions {projects} bind:open={versionsOpen} />
+
+<!-- Only when writing fails: going on would lose the latest change, so that is asked. -->
 <Dialog
-	title={t('recovery.title')}
-	open={recovery?.exists === true}
-	size="s"
+	title={t('keeping.ask.title')}
+	bind:open={() => projects.blocked !== null, (open) => !open && (projects.blocked = null)}
+	size="m"
 >
-	<p class="ask">
-		{t('recovery.body', { when: i18n.dateTime(recovery?.when) })}
+	{#if stillNotSaved}<Notice tone="danger" live>{t('keeping.ask.failed')}</Notice>{/if}
+	<p>
+		{t('keeping.ask.body', {
+			reason: projects.trouble ?? t('api.project.notWritten'),
+			name: projects.shown
+		})}
 	</p>
-	<!-- The window's footer: the way out first, the answer that throws the recovered
-	     work away in the middle with 24 px on either side, the primary last. -->
 	{#snippet footer()}
-		<button class="btn" onclick={() => (recovery = null)}>{t('recovery.later')}</button>
+		<button class="btn" onclick={() => (projects.blocked = null)}>{t('common.cancel')}</button>
 		<button
-			class="btn gone"
-			onclick={async () => {
-				await fetch('/api/design/autosave', { method: 'DELETE', headers: authHeaders() });
-				recovery = null;
-			}}
-		>{t('recovery.discard')}</button>
+			class="btn danger"
+			onclick={() => goOn('anyway')}
+		>{t('keeping.ask.discard')}</button>
 		<button
 			class="btn primary"
 			onclick={async () => {
-				recovery = null;
-				await post('/api/design/autosave/restore', {});
-				await design.load();
+				if (projects.busy) return;
+				stillNotSaved = false;
+				if (await projects.save()) await goOn('again');
+				else stillNotSaved = true;
 			}}
-		>{t('recovery.restore')}</button>
+		>{t('keeping.retry')}</button>
 	{/snippet}
 </Dialog>
-
-<!-- The Projects window: Open… lists what is on the server, Save as… puts the work
-     there under a name. One component, `mode` says which. `onDismissed` is the
-     window closing *without* a save (Escape, the cross, the backdrop) — see
-     `clearContinuation` above for why that has to clear `pending`/`afterSave` too.
-
-     `onOpen` does not close the window itself: `runIt`'s `kind: 'server'` branch does,
-     and only once `projects.open` has actually landed. A project can be gone by the
-     time its row is clicked — deleted from elsewhere, or a running series refusing the
-     replace — and closing here first meant that refusal rendered into a window that had
-     already vanished, so nobody saw it (`projects.error` is read by this window alone). -->
-<Projects
-	{projects}
-	bind:open={projectsOpen}
-	mode={projectsMode}
-	onOpen={(name) => {
-		maybeAskFirst({ kind: 'server', name });
-	}}
-	onSaved={async () => {
-		// Same reload `saveProject` does after its own landed save: `design.dirty`
-		// only changes on a fresh snapshot, and this window's Save as… is the other
-		// way a save lands.
-		await design.load();
-		await afterSave?.();
-		clearContinuation();
-	}}
-	onDismissed={clearContinuation}
-/>
-
-<!-- New, Open… and Upload… all replace the whole of the work: this is the question
-     in front of them when it is not saved. Save chains into Save as… by itself when
-     the project is untitled (`saveProject`), and only runs `pending` once that save
-     has actually landed. -->
-<UnsavedChanges
-	bind:open={unsavedOpen}
-	name={projects.current?.name ?? null}
-	onSave={() => {
-		afterSave = async () => {
-			if (pending) await runIt(pending);
-			pending = null;
-		};
-		saveProject();
-	}}
-	onDiscard={() => {
-		const action = pending;
-		clearContinuation();
-		if (action) runIt(action);
-	}}
-/>
 
 <!-- What lies on top of what: the count, why it matters, and one button that does
      it. A confirm and not a straight action, because the drawing looks identical

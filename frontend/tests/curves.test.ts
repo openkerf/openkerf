@@ -73,7 +73,6 @@ before(async () => {
 			body: JSON.stringify({ info: 'ruida-beta', label: 'Curves test bench' })
 		});
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await fetch(`${BASE}/api/design/clear`, { method: 'POST' });
 
 	browser = await chromium.launch();

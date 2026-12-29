@@ -74,14 +74,13 @@ after(async () => {
 });
 
 async function startClean() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
-	await fetch(`${BASE}/api/design/clear`, { method: 'POST' });
+	await fetch(`${BASE}/api/project/new`, { method: 'POST' });
 	await page.goto(`${BASE}/?tab=design`, { waitUntil: 'domcontentloaded' });
 	await page.waitForTimeout(2500);
 }
 
 async function importFile(name: string) {
-	await page.setInputFiles('input[aria-label="Import file into this sheet"]', join(folder, name));
+	await page.setInputFiles('input[aria-label="Choose a design to add to this sheet"]', join(folder, name));
 	await page.waitForTimeout(3000);
 }
 
@@ -128,11 +127,12 @@ test('what came in is selected, so it can be dragged into place', async (t) => {
 	assert.ok(chosen <= 1 || chosen === 1, `selection covers ${chosen} shapes`);
 });
 
-test('an import onto work counts as unsaved', async (t) => {
+test('an import is saved by itself', async (t) => {
 	if (!reachable) return noServer(t, BASE);
-	// An empty bed plus a file is that file; a mixture exists nowhere on disk, and
-	// then the recovery file has something to keep.
-	assert.equal((await design()).dirty, true);
+	for (let i = 0; i < 60 && (await design()).dirty; i++) await page.waitForTimeout(250);
+	const state = await design();
+	assert.equal(state.dirty, false);
+	assert.equal(state.project.keeping.state, 'saved');
 });
 
 test('on an empty bed an import is simply the drawing', async (t) => {
@@ -141,6 +141,7 @@ test('on an empty bed an import is simply the drawing', async (t) => {
 	await importFile('five.svg');
 	const state = await design();
 	assert.equal(state.elements.length, 5);
-	assert.equal(state.dirty, false, 'identical to the file, so not dirty');
+	// The first file on an empty bed gives the project its name.
+	assert.match(state.project.name, /^five( \d+)?$/);
 	assert.deepEqual(await dialogues(), []);
 });

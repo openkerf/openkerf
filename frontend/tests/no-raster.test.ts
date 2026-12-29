@@ -67,7 +67,6 @@ const post = (path: string, body?: unknown) =>
 
 /** A design with a cut layer and a raster layer, each holding one shape. */
 async function aDesign() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	const layers = [
 		{ type: 'cut', label: 'Outline', speed: 12, power_percent: 65 },
@@ -92,7 +91,6 @@ async function aDesign() {
 		}
 		await post('/api/design/assign', { ids: [elements[i].id], operation_id: ops[i].id });
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 }
 
 before(async () => {

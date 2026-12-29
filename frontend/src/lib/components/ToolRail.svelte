@@ -39,7 +39,7 @@
 		writeOff?: string;
 		/** Tablet: the rail carries the tablet tasks, the rest lives in the menu. */
 		compact?: boolean;
-		/** Tablet: Import… and Export get a File group in the More menu as well, because
+		/** Tablet: Add a design… and Export get a File group in the More menu as well, because
 		 *  the empty bed's tablet sentence sends you to More for them. */
 		files?: boolean;
 		/** Below 880px the project button no longer fits in the top bar beside the
@@ -47,10 +47,8 @@
 		 *  that it is in the bar and does not belong here — two places for the same
 		 *  action only raises the question which one is the real one. */
 		projectInRail?: boolean;
-		/** The rows the top bar's project menu shows — New, Open…, Save, Save as…,
-		 *  Download, Upload…, Import…, Export — read from `$lib/actions`'
-		 *  `projectActions` so a narrow screen reaches the server the same way the bar
-		 *  does, and not through a second, hand-built copy of the same verbs. */
+		/** The rows of the top bar's project menu: `projectMenu` in `$lib/actions`, so a
+		 *  narrow screen has the same orders and not a second, hand-built copy. */
 		projectMenu?: MenuList;
 		onOpenGrid?: () => void;
 		onOpenLibrary?: () => void;
@@ -66,12 +64,6 @@
 		controllerOff?: string;
 		onOpenController?: () => void;
 	} = $props();
-
-	let projectRows = $derived(
-		projectMenu
-			.flatMap((group) => group.items)
-			.filter((item): item is Action => item !== 'separator' && !('items' in item))
-	);
 
 	// Every tool draws on a click on the bed; selecting is the resting state.
 	// The label comes from the catalogue at read time, not at module load, so it
@@ -201,7 +193,9 @@
 		// that work on the sheet, because the project button in the bar has the rest.
 		const fileRows = projectInRail
 			? projectMenu.flatMap((group) => group.items)
-			: projectRows.filter((row) => row.id === 'sheet.import' || row.id === 'sheet.export');
+			: projectMenu
+					.flatMap((group) => group.items)
+					.filter((row) => row !== 'separator' && ['sheet.add', 'project.export'].includes(row.id));
 		if (files && fileRows.length) groups.push({ title: t('rail.group.file'), items: fileRows });
 		return groups;
 	});

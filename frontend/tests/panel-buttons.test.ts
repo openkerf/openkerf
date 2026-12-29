@@ -47,7 +47,6 @@ const post = (path: string, body?: unknown) =>
 /** Three layers, three shapes on the bed and one off it, and one of them locked — so the
     layer list, the pre-flight, the stray card and the locked note are all on screen. */
 async function aDesign() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	const layers = [
 		{ type: 'cut', label: 'Outline', speed: 12, power_percent: 65 },
@@ -76,7 +75,6 @@ async function aDesign() {
 	for (let i = 0; i < Math.min(ops.length, elements.length); i++)
 		await post('/api/design/assign', { ids: [elements[i].id], operation_id: ops[i].id });
 	await post('/api/design/lock', { ids: [elements[1].id], locked: true });
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	return elements.map((element) => element.id);
 }
 

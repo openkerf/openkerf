@@ -51,7 +51,6 @@ const post = (path: string, body?: unknown) =>
 
 /** Two layers, the first with passes, so all three fields carry a value. */
 async function aDesign() {
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 	await post('/api/project/new');
 	const layers: [Record<string, unknown>, Record<string, unknown>][] = [
 		[{ type: 'cut', label: 'Outline', speed: 12, power_percent: 65 }, { passes: 3 }],
@@ -67,7 +66,6 @@ async function aDesign() {
 				body: JSON.stringify(rest)
 			});
 	}
-	await fetch(`${BASE}/api/design/autosave`, { method: 'DELETE' }).catch(() => {});
 }
 
 before(async () => {

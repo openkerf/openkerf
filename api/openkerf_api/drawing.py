@@ -11,7 +11,7 @@ red shape should land in the cut layer by itself.
 """
 
 import re
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 from .commands import CommandRunner, plan_seconds
 from .design import _xy, operation_label
@@ -26,6 +26,7 @@ from .edits import (
     interval_to_dpi,
 )
 from .palette import normalise
+from .picture import Photos
 from .series import require_known_columns
 # `LABEL_LAYER` is re-exported through this module rather than merely imported:
 # `api/tests/test_import_hygiene.py` reads it from here.
@@ -250,6 +251,7 @@ class Drawing:
         self.runner = runner or CommandRunner(kernel)
         # Layers made by hand, so that they stay visible while they are empty.
         self.user_operations: set[str] = set()
+        self.photos = Photos()
         # A callable that hands back the operations of test grids; those are locked
         # because their values *are* the sweep.
         self.grid_operations = lambda: {}
@@ -1652,7 +1654,7 @@ class Drawing:
         beginning with `mk` (`check_for_mk_path_attributes`, `core/svg_io.py:872-899`).
         Verified both ways in a fresh kernel: `mkonce` came back as `'1'` and a
         `burnonce` beside it was written to the file and silently dropped on reload. So
-        this rides `design.svg`, every sheet, the recovery file and the project bundle
+        this rides `design.svg`, every sheet and the project file
         without one line of export code.
 
         Switching it off **deletes** the attribute and never writes a falsy value, and
@@ -2908,11 +2910,19 @@ class Drawing:
             yield False
             return
         units = self._units_per_mm()
-        verzet = self._verzet(dx * units, dy * units)
-        try:
-            yield True
-        finally:
-            self._verzet(-dx * units, -dy * units, verzet)
+        # Nobody may write the project file while the drawing stands aside; see
+        # `Document.aside`.
+        with self.set_aside():
+            verzet = self._verzet(dx * units, dy * units)
+            try:
+                yield True
+            finally:
+                self._verzet(-dx * units, -dy * units, verzet)
+
+    def set_aside(self):
+        """`Document.aside`, or nothing for a runner that keeps no document."""
+        document = getattr(self.runner, "document", None)
+        return document.aside() if document is not None else nullcontext()
 
     def _verzet(self, dx: float, dy: float, nodes=None) -> list:
         """Move every shape along by a fixed amount, in engine units."""
@@ -3451,7 +3461,15 @@ class Drawing:
         if not safe.lower().endswith(".svg"):
             safe += ".svg"
         target = Path(tempfile.mkdtemp(prefix="openkerf-export-")) / safe
-        self.runner.run(f'save "{target}"')
+        # The engine's `save` puts the name of the file on the document, and that name comes
+        # back as the job name in the spooler: every job was called after our own file, and
+        # two jobs with one name cannot be told apart at a laser. So it is put back.
+        # `basename` is a property without a setter; `_filename` is what `save` sets.
+        name_before = getattr(self.elements, "_filename", None)
+        try:
+            self.runner.run(f'save "{target}"')
+        finally:
+            self.elements._filename = name_before
         if not target.is_file():
             raise DesignError("The engine wrote no file.")
         return target
@@ -3470,17 +3488,33 @@ class Drawing:
         one way too many. Nothing is written when no series is wired at all, which leaves
         exactly the bundle this method wrote before.
         """
-        import json
         import tempfile
-        import zipfile
         from pathlib import Path
 
         safe = Path(filename).name or "project.openkerf"
         if not safe.lower().endswith(".openkerf"):
             safe += ".openkerf"
         target = Path(tempfile.mkdtemp(prefix="openkerf-project-")) / safe
+        self.write_bundle(self.gather_project(library, sheets), target)
+        return target
 
-        design = self.export_svg("design.svg")
+    def gather_project(self, library, sheets=None, untitled: bool = False) -> dict:
+        """
+        What goes into a project file, by its name in the bundle.
+
+        Separate from the writing, because this half reads the element tree and the other
+        half compresses: with a photo that is most of the time, and it needs nothing of the
+        engine.
+        """
+        import json
+        import shutil
+
+        with self.photos.ready(self.photo_nodes()):
+            written = self.export_svg("design.svg")
+        try:
+            design = written.read_bytes()
+        finally:
+            shutil.rmtree(written.parent, ignore_errors=True)
         context = {
             "version": 1,
             "materials": library.materials(),
@@ -3488,26 +3522,60 @@ class Drawing:
             "machines": library.machines(),
             "test_grids": library.test_grids(),
         }
-        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as bundle:
-            # design.svg stays the active sheet, so that an older OpenKerf can still open
-            # the project: then you miss the other sheets, but not your work.
-            bundle.write(design, "design.svg")
-            bundle.writestr("library.json", json.dumps(context, indent=1, default=str))
-            if self.series is not None:
-                self.series.export_into(bundle)
-            if sheets is not None:
-                index = sheets.export_into(bundle)
-                bundle.writestr(
-                    "sheets.json",
-                    json.dumps(
-                        {"active": sheets.state()["active"], "sheets": index},
-                        indent=1,
-                        ensure_ascii=False,
-                    ),
-                )
-        return target
+        parts = {
+            # design.svg is the active sheet, so that an older OpenKerf can still open the
+            # project: then you miss the other sheets, but not your work.
+            "design.svg": design,
+            "library.json": json.dumps(context, indent=1, default=str).encode(),
+            # Beside what was there, so an older OpenKerf passes it over. `layers`: which
+            # empty layers are the user's own; without it a layer that holds no shape yet
+            # is gone from the list after opening.
+            "project.json": json.dumps(
+                {
+                    "version": 1,
+                    "untitled": untitled,
+                    "layers": [
+                        op.id
+                        for op in self.elements.ops()
+                        if op.id and op.id in self.user_operations
+                    ],
+                }
+            ).encode(),
+        }
+        if self.series is not None:
+            self.series.export_into(parts)
+        if sheets is not None:
+            index = sheets.export_into(parts, design)
+            parts["sheets.json"] = json.dumps(
+                {"active": sheets.active_id, "sheets": index}, indent=1, ensure_ascii=False
+            ).encode()
+        return parts
 
-    def import_project(self, path, library, sheets=None) -> dict:
+    def photo_nodes(self) -> list:
+        return [n for n in self.elements.elems() if n.type == "elem image"]
+
+    @staticmethod
+    def write_bundle(parts: dict, target) -> None:
+        import zipfile
+
+        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as bundle:
+            for name, data in parts.items():
+                bundle.writestr(name, data)
+
+    def out_of_the_file_node(self) -> None:
+        """
+        What was just loaded, directly on the drawing instead of in the engine's file node.
+
+        `load` hangs everything under a node of type `file`, and saving writes that node as
+        a group. So each round of opening and saving put one more group around the whole
+        drawing; measured on a project opened four times: shapes four groups deep.
+        """
+        branch = self.elements.elem_branch
+        for node in [n for n in branch.children if n.type == "file"]:
+            branch.append_children(list(node.children))
+            node.remove_node()
+
+    def import_project(self, path, library, sheets=None, reopening: bool = False) -> dict:
         """
         Opening a project: replacing the design and filling in missing library data.
 
@@ -3520,8 +3588,13 @@ class Drawing:
         all — so the list has to arrive while the new texts are already in the tree. See
         `Series.import_from` for what an absent `series.json` means and why it is not the
         same as an empty one.
+
+        `reopening` is for the project that was open when OpenKerf stopped: a series that
+        was going is then still about this drawing, so it neither refuses nor is replaced
+        by the list in the file.
         """
         import json
+        import shutil
         import tempfile
         import zipfile
         from pathlib import Path
@@ -3533,7 +3606,7 @@ class Drawing:
         # and this method replaces the drawing. Asked here rather than beside the list
         # below, because a refusal that arrives after the sheets are in leaves a project
         # half opened.
-        if self.series is not None:
+        if self.series is not None and not reopening:
             self.series.vet_new_design()
         with zipfile.ZipFile(source) as bundle:
             names = set(bundle.namelist())
@@ -3554,20 +3627,49 @@ class Drawing:
                     bundle, index.get("sheets") or [], index.get("active")
                 )
 
+            about = json.loads(bundle.read("project.json")) if "project.json" in names else {}
             scratch = Path(tempfile.mkdtemp(prefix="openkerf-open-")) / "design.svg"
-            scratch.write_bytes(svg)
-            self.elements.clear_all()
-            self.user_operations.clear()
-            self.runner.run(f'load "{scratch}"')
+            try:
+                scratch.write_bytes(svg)
+                self.elements.clear_all()
+                self.user_operations.clear()
+                self.runner.run(f'load "{scratch}"')
+            finally:
+                shutil.rmtree(scratch.parent, ignore_errors=True)
+            # Our storage, not a document the user named; see `Sheets._load`.
+            self.elements._filename = None
+            self.out_of_the_file_node()
             self.elements.validate_ids()
+            mine = set((about or {}).get("layers") or ())
+            for operation in self.elements.ops():
+                if operation.id in mine:
+                    self.user_operations.add(operation.id)
             self._refresh()
+            added = self._merge_library(context, library)
 
-            # Inside the bundle and after the design, for the reason in the docstring.
-            if self.series is not None:
+            # Inside the bundle and last, for the reason in the docstring: what this one
+            # refuses is only the list, and then everything else is in.
+            if self.series is not None and not (reopening and self.series.holds(bundle)):
                 self.series.import_from(bundle)
 
-        added = self._merge_library(context, library)
         return {"imported": True, "library": added}
+
+    def fresh_history(self) -> None:
+        """
+        Forget the undo steps: other work is on the bed now.
+
+        The engine keeps them across a load, so without this one undo after opening put
+        the shapes of the previous project back — and by now that is saved under the name
+        of the new one.
+        """
+        undo = getattr(self.elements, "undo", None)
+        try:
+            with undo._lock:
+                undo._undo_stack.clear()
+                undo._undo_index = -1
+            undo.mark("init")
+        except AttributeError:  # pragma: no cover - an engine with another stack
+            pass
 
     @staticmethod
     def _merge_library(context: dict, library) -> dict:

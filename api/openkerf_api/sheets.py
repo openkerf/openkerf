@@ -49,6 +49,9 @@ class Sheets:
         # Whether the active sheet has actually been put on the table this run.
         # Zie `_materialiseer`.
         self._loaded = False
+        #: Called after another sheet came on the bed: which one that is survives a
+        #: restart, without being a change to the project (`Projects.remember`).
+        self.on_switch = None
 
     # ------------------------------------------------------------- opslag
 
@@ -207,8 +210,8 @@ class Sheets:
         that as "the user emptied this sheet", and throws `sheet-1.svg` away. One
         click, everything gone.
 
-        Only when the tree is empty: if there is work in it already (recovery after
-        a crash, or something drawn before the first question), that wins.
+        Only when the tree is empty: if there is work in it already (something
+        drawn before the first question), that wins.
         """
         if self._loaded:
             return
@@ -216,7 +219,8 @@ class Sheets:
         if any(True for _ in self.kernel.elements.elems()):
             return
         if self._active and self._file(self._active).is_file():
-            self._load(self._active)
+            with self.document.quiet():
+                self._load(self._active)
 
     def _bed(self) -> tuple[float, float]:
         from meerk40t.core.units import Length
@@ -252,6 +256,10 @@ class Sheets:
         material_id=None,
         thickness_mm=None,
     ) -> dict:
+        with self.document.lock:
+            return self._add(name, width_mm, height_mm, material_id, thickness_mm)
+
+    def _add(self, name, width_mm, height_mm, material_id, thickness_mm) -> dict:
         sheets = self._ensure()
         if len(sheets) >= MAX_SHEETS:
             raise DesignError(
@@ -291,6 +299,7 @@ class Sheets:
         sheets.append(sheet)
         self._write(sheets)
         self._keep_layers(sheet["id"])
+        self.document.touch()
         return self.state()
 
     def _thickness(self, value):
@@ -352,6 +361,10 @@ class Sheets:
         return block
 
     def update(self, sheet_id: str, **fields) -> dict:
+        with self.document.lock:
+            return self._update(sheet_id, **fields)
+
+    def _update(self, sheet_id: str, **fields) -> dict:
         sheets = self._ensure()
         sheet = self._find(sheets, sheet_id)
         if fields.get("name") is not None:
@@ -369,9 +382,14 @@ class Sheets:
         if fields.get("tiling") is not None:
             sheet["tiling"] = self._tiling(sheet.get("tiling"), fields["tiling"])
         self._write(sheets)
+        self.document.touch()
         return self.state()
 
     def remove(self, sheet_id: str) -> dict:
+        with self.document.lock:
+            return self._remove(sheet_id)
+
+    def _remove(self, sheet_id: str) -> dict:
         sheets = self._ensure()
         if len(sheets) == 1:
             raise DesignError(
@@ -387,6 +405,7 @@ class Sheets:
         self._file(sheet_id).unlink(missing_ok=True)
         self._layers_file(sheet_id).unlink(missing_ok=True)
         self._write([s for s in sheets if s["id"] != sheet_id])
+        self.document.touch()
         return self.state()
 
     def reset(self) -> dict:
@@ -412,18 +431,38 @@ class Sheets:
     # ------------------------------------------------------------ wisselen
 
     def activate(self, sheet_id: str) -> dict:
-        sheets = self._ensure()
-        sheet = self._find(sheets, sheet_id)
-        if sheet["id"] == self._active:
+        # Under the lock: a project file written halfway through would hold the shapes of
+        # the new sheet under the id of the old one. Quiet: looking at another sheet is
+        # not a change.
+        with self.document.lock, self.document.quiet():
+            sheets = self._ensure()
+            sheet = self._find(sheets, sheet_id)
+            if sheet["id"] == self._active:
+                return self.state()
+
+            self.save_active()
+            self._load(sheet["id"])
+            self._active = sheet["id"]
+            # Undo works per sheet, as the head of this file says. The engine keeps its
+            # steps across a load, so one undo here put the shapes of the other sheet on
+            # this one.
+            self.drawing.fresh_history()
+            if self.on_switch is not None:
+                self.on_switch()
             return self.state()
 
-        self.save_active()
-        self._load(sheet["id"])
-        self._active = sheet["id"]
-        return self.state()
+    def filled(self) -> bool:
+        """Whether there is a shape on any sheet."""
+        if any(True for _ in self.kernel.elements.elems()):
+            return True
+        return any(
+            self._file(sheet["id"]).is_file()
+            for sheet in self._read()
+            if sheet["id"] != self._active
+        )
 
     def save_active(self) -> None:
-        """Write out the current sheet. Happens on every switch and on save."""
+        """Write out the current sheet. Happens on every switch."""
         if self._active is None:
             return
         target = self._file(self._active)
@@ -432,9 +471,15 @@ class Sheets:
             # An empty sheet: no file, otherwise coming back looks as if something
             # broke.
             target.unlink(missing_ok=True)
+            # Its layers do stay: they come back the way a new sheet gets them.
+            self._layers_file(self._active).unlink(missing_ok=True)
+            self._keep_layers(self._active)
             return
         written = self.drawing.export_svg("sheet.svg")
-        shutil.copyfile(written, target)
+        try:
+            shutil.copyfile(written, target)
+        finally:
+            shutil.rmtree(written.parent, ignore_errors=True)
 
     def _load(self, sheet_id: str) -> None:
         self.kernel.elements.clear_all()
@@ -442,6 +487,7 @@ class Sheets:
         source = self._file(sheet_id)
         if source.is_file():
             self.drawing.runner.run(f'load "{source}"')
+            self.drawing.out_of_the_file_node()
             self.kernel.elements.validate_ids()
             # Mark the layers of this sheet as "the user's" again. A fresh tree has well
             # over two hundred empty default operations; without this marking the layers you
@@ -452,8 +498,8 @@ class Sheets:
                     self.drawing.user_operations.add(operation.id)
             # `load` puts the file name on the document, and that name comes back as
             # the job name in the spooler: every job was called `sheet-2.svg` while the
-            # user sees "Test piece" on their tab — the same mistake as `herstel.svg`
-            # in autosave.py. This file is our storage, not a document the user gave a
+            # user sees "Test piece" on their tab — the same mistake as
+            # in `Drawing.export_svg`. This file is our storage, not a document the user gave a
             # name, so the document stays nameless and the sheet bar decides the name.
             try:
                 self.kernel.elements._filename = None
@@ -491,28 +537,42 @@ class Sheets:
                 "Choose what should come along first.", code="sheet.nothingSelected"
             )
 
-        self.kernel.elements.set_emphasis(nodes)
-        self.drawing.runner.run("clipboard cut")
-        self.activate(sheet_id)
-        self.drawing.runner.run("clipboard paste")
-        self.kernel.elements.validate_ids()
-        self.kernel.elements.signal("rebuild_tree", "all")
-        self.document.touch()
+        # One piece: between the cut and the paste the shapes are on neither sheet.
+        with self.document.lock:
+            self.kernel.elements.set_emphasis(nodes)
+            self.drawing.runner.run("clipboard cut")
+            self.activate(sheet_id)
+            self.drawing.runner.run("clipboard paste")
+            self.kernel.elements.validate_ids()
+            self.kernel.elements.signal("rebuild_tree", "all")
+            self.document.touch()
         return {**self.state(), "moved": len(nodes)}
 
     # -------------------------------------------------------- projectbestand
 
-    def export_into(self, bundle) -> list[dict]:
-        """Put the sheets into a project file; returns the index."""
-        self.save_active()
+    def export_into(self, parts: dict, active_svg: bytes) -> list[dict]:
+        """
+        Put the sheets into the parts of a project file; returns the index.
+
+        The active sheet is `design.svg` in there and is not put in twice: with a photo
+        on it that was half the file and half the time. An older OpenKerf reads the active
+        sheet from `design.svg` as well (measured with the version of 28 December 2026).
+        """
         sheets = self._ensure()
         for sheet in sheets:
             source = self._file(sheet["id"])
-            if source.is_file():
-                bundle.write(source, f"sheets/{sheet['id']}.svg")
+            if sheet["id"] != self._active and source.is_file():
+                parts[f"sheets/{sheet['id']}.svg"] = source.read_bytes()
             layers = self._layers_file(sheet["id"])
             if layers.is_file():
-                bundle.write(layers, f"sheets/{sheet['id']}.layers.json")
+                parts[f"sheets/{sheet['id']}.layers.json"] = layers.read_bytes()
+        # Our own working copy goes along, so the folder is never older than the file. An
+        # empty sheet has none, as in `save_active`.
+        if self._active and any(True for _ in self.kernel.elements.elems()):
+            self.directory.mkdir(parents=True, exist_ok=True)
+            self._file(self._active).write_bytes(active_svg)
+        elif self._active:
+            self._file(self._active).unlink(missing_ok=True)
         return sheets
 
     def import_from(self, bundle, sheets: list[dict], active: str | None = None) -> None:
@@ -538,3 +598,5 @@ class Sheets:
                     break
         self._write(sheets)
         self._active = active if any(s["id"] == active for s in sheets) else sheets[0]["id"]
+        # The design itself follows from the same file; nothing left to fetch.
+        self._loaded = True

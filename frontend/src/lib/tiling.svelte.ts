@@ -8,6 +8,7 @@
 
 import { machineDisconnected, type Device } from './api';
 import { apiError, t } from './i18n/core.ts';
+import { shown } from './shown.svelte';
 
 export type TileRect = { x0_mm: number; y0_mm: number; x1_mm: number; y1_mm: number };
 export type Tile = {
@@ -113,6 +114,7 @@ export class TilingStore {
 				body: body === undefined ? undefined : JSON.stringify(body)
 			});
 			if (!response.ok) {
+				shown.refused(response);
 				this.error = apiError(response, (await response.json().catch(() => null))?.detail);
 				return false;
 			}
@@ -147,7 +149,7 @@ export class TilingStore {
 
 	start = () => this.#send('/api/tiling/start');
 	/** `confirm: true` confirms that an already burned tile may go again. */
-	burn = (confirm = false) => this.#send('/api/tiling/burn', confirm ? { confirm: true } : undefined);
+	burn = (confirm = false) => this.#send('/api/tiling/burn', { confirm, work: shown.meant });
 	advance = () => this.#send('/api/tiling/advance');
 	cancel = () => this.#send('/api/tiling/cancel');
 
