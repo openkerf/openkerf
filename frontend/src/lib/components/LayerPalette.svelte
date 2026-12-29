@@ -170,12 +170,11 @@
 		{/if}
 	</div>
 
+	<!-- Without a selection the words before the colours say what a click does. -->
 	<span class="help closing">
-		{selection
-			? selection === 1
-				? t('palette.clickHintOne')
-				: t('palette.clickHintMany', { n: selection })
-			: t('palette.clickHintNew')}
+		{#if selection}
+			{selection === 1 ? t('palette.clickHintOne') : t('palette.clickHintMany', { n: selection })}
+		{/if}
 	</span>
 </div>
 

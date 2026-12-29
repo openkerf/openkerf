@@ -460,7 +460,8 @@ Nothing burns until you press **Start now** there, the same as for any other job
 
 A job is everything on the bed, so the check also counts what is not the grid: "There are 5
 other shapes on the bed, and they burn too." **Leave the others out** switches the layers of
-those shapes off. They stay on the bed, and **Switch them on** in the same check brings them back.
+those shapes off. They stay on the bed, and **Switch them on** in the same check brings them back;
+so does one undo.
 A shape that shares its layer with a grid is counted and cannot be left out this way.
 
 When it has burned, that tab offers **Read the test grid**, which brings you back here at step 3 with this

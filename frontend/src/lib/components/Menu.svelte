@@ -81,6 +81,11 @@
 				: y
 	});
 
+	/** A column for the ticks only in a menu that has any: in the project menu every name stood
+	 *  24 px in for nothing. */
+	let ticks = $derived(
+		menu.some((group) => group.items.some((item) => item !== 'separator' && item.on !== undefined))
+	);
 	/** Only the rows you can land on. */
 	let choosable = $derived(
 		menu.flatMap((groep) =>
@@ -270,9 +275,11 @@
 						}}
 						onclick={() => choose(item)}
 					>
-						<span class="check" aria-hidden="true">
-							{#if item.on}<Icon name="check" />{/if}
-						</span>
+						{#if ticks}
+							<span class="check" aria-hidden="true">
+								{#if item.on}<Icon name="check" />{/if}
+							</span>
+						{/if}
 						<span class="text">{item.label}</span>
 						{#if 'items' in item}
 							<span class="arrow" aria-hidden="true"><Icon name="chevron-right" /></span>
@@ -308,7 +315,9 @@
 									{#if item.grid && child.icon}
 										<ArrangeIcon name={child.icon} size={19} />
 									{:else}
-										<span class="check" aria-hidden="true">{#if child.on}<Icon name="check" />{/if}</span>
+										{#if item.items.some((one) => one.on !== undefined)}
+											<span class="check" aria-hidden="true">{#if child.on}<Icon name="check" />{/if}</span>
+										{/if}
 										<span class="text">{child.label}</span>
 										{#if child.key}<span class="key mono">{child.key}</span>{/if}
 									{/if}

@@ -77,7 +77,7 @@ tells you whether a design fits round the object.
 The reason the first one is the default waits behind **Why?** under the heading: "The scale
 corrects a rotary that turns too far or not far enough. Leave it at 1 if the controller
 already converts Y to rotation, or it is corrected twice." A controller that already
-converts *and* a factor of 1.036 here is a job that is 3.6 % out and looks fine on screen.
+converts *and* a factor of 1.036 here is a job that is 3.6% out and looks fine on screen.
 
 Whatever the source, the page says what it means in two ways — as the factor, "Y
 is sent to the machine multiplied by 1.036.", and in the terms of the thing you
@@ -189,7 +189,7 @@ not a product.
    low power, and read the check. *Expected:* "The rotary is on: a chuck of
    80 mm, Y scaled by 1." above the start button.
 6. **Burn it.** Then measure with a flexible tape how far the burned line runs
-   *around* the object. *Expected:* something near 100 mm. More than 10 % out and
+   *around* the object. *Expected:* something near 100 mm. More than 10% out and
    you stop here: the controller's own setting is wrong, and calibrating on top of
    a wrong conversion only hides it.
 7. **Calibrate:** 100 asked for, what you measured. *Expected:* a factor of 100

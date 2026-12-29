@@ -150,7 +150,7 @@
 		padding: 0 var(--space-3);
 		min-height: var(--actionbar-height);
 		background: var(--surface-1);
-		border-bottom: 1px solid var(--line);
+		box-shadow: inset 0 -1px 0 var(--line);
 	}
 	.group {
 		display: flex;

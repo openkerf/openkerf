@@ -326,7 +326,7 @@ A second hatch goes into the layer of the first, with the speed and power that h
 
 Removing the layer removes the effect. A hatched shape is then as it was before. A wobbled one is in no layer after that, so put it back in one.
 
-The bed shows only the shape. To see the lines, open **Show cut path**.
+The bed shows the lines as they burn, in the colour of their layer, and so does the drawing on the **Burn** tab. With a wobble the plain outline is not drawn, because it does not burn. A click on the lines selects the shape. Above 40,000 pieces of line for one shape, such as a wobble round more than about 4 metres of outline, the bed shows only the outline and the **Edit** tab says: `These are too many lines to draw on the bed. They do burn.` In a shape too small or too narrow for a line, and in one without an inside, the hatch burns nothing: the **Edit** tab then says `There is no room for a line in this shape, so this effect burns nothing.`
 
 ### Nest
 

@@ -269,14 +269,12 @@
 	// While dragging, `box` reads the preview, so the fields follow along. They cannot
 	// be edited then: you are already dragging.
 
-	// "3mm" run together: in the bar every pixel counts, and it reads as one measure.
-	// "3 mm", not "3.0 mm" — and in the reader's notation: 3,5 in Dutch, 3.5 in
-	// English. Glued to the unit, because every pixel counts in the bar and it
-	// reads as one measurement.
+	// "3 mm", not "3.0 mm", in the reader's notation: 3,5 in Dutch, 3.5 in English. With a
+	// space that does not break, as everywhere else.
 	let thickness = $derived(
 		thicknessMm === null || thicknessMm === undefined
 			? null
-			: `${i18n.number(thicknessMm)}mm`
+			: `${i18n.number(thicknessMm)}\u00a0mm`
 	);
 	let materialTitle = $derived(
 		material
@@ -341,8 +339,10 @@
 		<!-- On a narrow tablet "Choose material" is 49px that push the stop button off
 		     the screen. One word beside a dashed border and a little plank invites just
 		     as well, and the whole sentence is in the tooltip. -->
-		<span class="name">{material ?? (narrow ? t('topbar.material.short') : t('topbar.material.choose'))}</span>
-		{#if thickness}<span class="thickness mono">{thickness}</span>{/if}
+		<span class="what">
+			<span class="name">{material ?? (narrow ? t('topbar.material.short') : t('topbar.material.choose'))}</span>
+			{#if thickness}<span class="thickness">{thickness}</span>{/if}
+		</span>
 	</button>
 
 	<div class="spacer"></div>
@@ -494,7 +494,9 @@
 		gap: var(--space-2);
 		padding: 0 var(--space-3);
 		background: var(--surface-1);
-		border-bottom: 1px solid var(--line);
+		/* Drawn inside: a border takes a pixel of the height, and then nothing in the bar can
+		   stand in the middle of it. The bars below do the same. */
+		box-shadow: inset 0 -1px 0 var(--line);
 		/* Without these two the row of buttons pushes the *whole* page wider than the
 		   screen — on a tablet you then scroll horizontally past your own app. */
 		min-width: 0;
@@ -580,6 +582,17 @@
 
 	   Whether the work is saved stays here, as a mark: this part takes the room nobody else
 	   uses, never less than the mark, and shows the name when there is enough of it. */
+	/* Just above that width the word beside the project pushed the material out: at 880 px
+	   the bar was 44 px too wide and the material showed no letter of its name. */
+	@media (min-width: 880px) and (max-width: 999px) {
+		.topbar .keeping { display: none; }
+		.topbar .state-mark { display: grid; }
+	}
+	/* And the frame its word, as below 850: those 66px are the difference between "P…" and
+	   the name of what you burn into. */
+	@media (min-width: 880px) and (max-width: 939px) {
+		.topbar .frame .btn-label { display: none; }
+	}
 	@media (max-width: 879px) {
 		.topbar .spacer,
 		.topbar .scheiding,
@@ -603,7 +616,7 @@
 	   plywood or plywood with a film on it. At 768 the `flex: 0 1 auto` below catches
 	   the difference — the chip shrinks and the name truncates, and the bar does not
 	   overflow. */
-	.topbar.narrow .material .name { max-width: 10ch; }
+	.topbar.narrow .material .name { max-width: 12ch; }
 	/* Safety net for whatever else ends up in this bar: the machine controls are fixed
 	   (`flex: none` above), but as a last resort the material may shrink instead of
 	   pushing the stop button off the screen. */
@@ -736,24 +749,23 @@
 	.material.empty:hover:not(:disabled) { color: var(--text-1); }
 	.material:disabled { cursor: not-allowed; }
 	.material svg { color: var(--text-2); }
+	/* Name and thickness on one line of writing: centred, the smaller one stood 2 px high. */
+	.what { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
 	.material .name {
-		max-width: 14ch;
+		max-width: 24ch;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	/* The thickness is half the answer and must not drop away, but it does not have to
 	   weigh as much as the name. */
-	.thickness { color: var(--text-2); font-size: var(--text-xs); }
+	.thickness { flex: none; color: var(--text-2); font-size: var(--text-xs); }
 	.toestand { display: block; font-size: var(--text-xs); color: var(--text-2); white-space: nowrap; }
 	.identity { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-2); row-gap: 0; }
 	.identity .dot { grid-row: span 2; }
 	/* 28ch on a wide bar: at 1440 the name stood cut at 18ch with 385 px free beside it. */
 	.identity .name { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 	@media (min-width: 1200px) and (max-width: 1499px) {
-		.topbar .material .name { max-width: 10ch; }
-		/* The invitation stays whole here too: at 1440 it read "Materiaal k…". */
-		.topbar .material.empty .name { max-width: none; }
 		.topbar .brand .woord { display: none; }
 	}
 	/* Size only. The colour of a state is one rule for the whole app, in

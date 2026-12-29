@@ -43,6 +43,7 @@
 	import CameraCalibration from '$components/CameraCalibration.svelte';
 	import Clipart from '$components/Clipart.svelte';
 import Series from '$components/Series.svelte';
+	import SheetPage from '$components/SheetPage.svelte';
 	import SheetTabs from '$components/SheetTabs.svelte';
 	import SheetMaterial from '$components/SheetMaterial.svelte';
 	import JobStart from '$components/JobStart.svelte';
@@ -292,8 +293,8 @@ import { SeriesStore } from '$lib/series.svelte';
 	gridRun.onRead = readGrid;
 	/** Layers on or off for the burn of a grid; gives back which ones are that way now. */
 	gridRun.onSwitch = async (layers, on) => {
-		for (const id of layers)
-			await edits.send(`/api/design/operations/${encodeURIComponent(id)}`, { output: on }, 'PATCH');
+		// In one go, so that one undo brings them all back.
+		await edits.send('/api/design/operations/output', { ids: layers, output: on });
 		await design.load();
 		return layers.filter((id) => design.operations.find((op) => op.id === id)?.output !== !on);
 	};
@@ -846,11 +847,23 @@ import { SeriesStore } from '$lib/series.svelte';
 		if (pages.open === null) quietPalette = tab === 'job';
 	});
 
+	/** Pages about the sheet or the app: about no selection, so they stay in the tab you are in. */
+	const ABOUT_NO_SHAPE: PageId[] = ['material', 'sheet', 'notifications'];
+	/** The material was opened from the settings of the sheet, and goes back there. */
+	let backToSheet = false;
+
+	/** Open and in sight: with the panel folded in, a press on its button brings it back. */
+	const inSight = (id: PageId) => pages.open === id && (panelOpen || !tablet);
+
 	function openPage(id: PageId) {
+		if (pages.open === id && ABOUT_NO_SHAPE.includes(id)) {
+			panelOpen = true;
+			return;
+		}
+		backToSheet = id === 'material' && pages.open === 'sheet';
 		if (pages.open === null)
 			pageFrom = { tab, panelOpen, focus: document.activeElement as HTMLElement | null };
-		// Material and notifications are about no selection, so they stay in the tab you are in.
-		if (id !== 'material' && id !== 'notifications') tab = 'design';
+		if (!ABOUT_NO_SHAPE.includes(id)) tab = 'design';
 		if (id !== 'text') textAt = null;
 		panelOpen = true;
 		pages.show(id);
@@ -1761,8 +1774,8 @@ import { SeriesStore } from '$lib/series.svelte';
 			{sheets}
 			{library}
 			{canEdit}
-			elements={design.elements?.length ?? 0}
-			onEditMaterial={() => openPage('material')}
+			settingsOpen={inSight('sheet')}
+			onSettings={() => (inSight('sheet') ? closePage() : openPage('sheet'))}
 			onSwitched={async () => {
 				design.select(null);
 				await design.load();
@@ -1896,10 +1909,10 @@ import { SeriesStore } from '$lib/series.svelte';
 			<button
 				class="btn ghost icon bell"
 				class:quiet={!notifications.active}
-				aria-expanded={pages.open === 'notifications'}
+				aria-expanded={inSight('notifications')}
 				title={notifications.active ? t('tabs.notifications.on') : t('tabs.notifications.off')}
 				aria-label={notifications.active ? t('tabs.notifications.on') : t('tabs.notifications.off')}
-				onclick={() => (pages.open === 'notifications' ? closePage() : openPage('notifications'))}
+				onclick={() => (inSight('notifications') ? closePage() : openPage('notifications'))}
 			>
 				<svg class="icon-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
 					<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
@@ -1935,11 +1948,30 @@ import { SeriesStore } from '$lib/series.svelte';
 				{:else if pages.open === 'text'}
 					<TextPage {...tools} at={textAt} onApply={placeText} />
 				{:else if pages.open === 'material'}
-					<PanelPage title={t('sheetMaterial.title')} onBack={closePage}>
+					<PanelPage
+						title={t('sheetMaterial.title')}
+						onBack={() => (backToSheet ? openPage('sheet') : closePage())}
+					>
 						{#if sheets.active}
 							<SheetMaterial {sheets} {library} sheet={sheets.active} />
 						{/if}
 					</PanelPage>
+				{:else if pages.open === 'sheet'}
+					{#if sheets.active}
+						<SheetPage
+							{sheets}
+							{library}
+							sheet={sheets.active}
+							elements={design.elements?.length ?? 0}
+							onBack={closePage}
+							onMaterial={() => openPage('material')}
+							onRemoved={async () => {
+								closePage();
+								design.select(null);
+								await design.load();
+							}}
+						/>
+					{/if}
 				{:else}
 					<PanelPage title={t('notifications.title')} onBack={closePage}>
 						<NotificationCard {notifications} />
@@ -2425,7 +2457,7 @@ import { SeriesStore } from '$lib/series.svelte';
 	.tabsrij {
 		display: flex;
 		flex: none;
-		border-bottom: 1px solid var(--line);
+		box-shadow: inset 0 -1px 0 var(--line);
 	}
 	.tabs {
 		display: flex;
@@ -2433,9 +2465,11 @@ import { SeriesStore } from '$lib/series.svelte';
 	}
 	.tab {
 		flex: 1;
-		min-height: max(36px, var(--target-min));
+		/* As high as the action bar beside it, so that their lines are one line. */
+		min-height: max(var(--actionbar-height), var(--target-min));
 		padding: var(--space-2) 0;
 		font-weight: 500;
+		line-height: var(--line-control);
 		color: var(--text-2);
 		position: relative;
 		transition: color var(--transition);
@@ -2452,7 +2486,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		position: absolute;
 		left: var(--space-4);
 		right: var(--space-4);
-		bottom: -1px;
+		bottom: 0;
 		height: 2px;
 		border-radius: var(--radius-sharp);
 		background: var(--accent);

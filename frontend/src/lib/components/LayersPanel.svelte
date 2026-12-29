@@ -1213,7 +1213,8 @@
 		height: 26px;
 		border-radius: var(--radius-field);
 		font-size: var(--text-xs);
-		font-weight: 600;
+		font-weight: 500;
+		line-height: 1;
 	}
 	.nothing {
 		padding: var(--space-4);

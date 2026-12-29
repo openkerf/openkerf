@@ -412,17 +412,17 @@ test('the known setting says where it comes from, and Use puts it on this layer'
 		await sheetMaterial(material.id, null);
 		assert.equal(await line(), null, 'a sheet without a thickness is offered a setting');
 		await sheetMaterial(material.id, 3);
-		assert.equal(await line(), 'Starting value, not tested here: 10 mm/s, 55 %, 2× Use');
+		assert.equal(await line(), 'Starting value, not tested here: 10 mm/s, 55%, 2× Use');
 		await preset('handmatig', 3, 11);
-		assert.equal(await line(), 'Your setting for this material: 11 mm/s, 55 %, 2× Use');
+		assert.equal(await line(), 'Your setting for this material: 11 mm/s, 55%, 2× Use');
 		// One pass goes without saying, until the layer makes more: then it is what *Use* changes.
 		// Two settings and not one that is edited: that would no longer be a tested one.
 		const once = await preset('testraster', 3, 12.5, 1);
 		await send('PATCH', `/api/design/operations/${ids[2]}`, { passes: 3 });
-		assert.equal(await line(), 'Tested on this material: 12.5 mm/s, 55 %, 1× Use');
+		assert.equal(await line(), 'Tested on this material: 12.5 mm/s, 55%, 1× Use');
 		await fetch(`${BASE}/api/library/presets/${once}`, { method: 'DELETE' });
 		const tested = await preset('testraster', 3, 12.5);
-		assert.equal(await line(), 'Tested on this material: 12.5 mm/s, 55 %, 2× Use');
+		assert.equal(await line(), 'Tested on this material: 12.5 mm/s, 55%, 2× Use');
 
 		const { page, close } = await open(browser, DESK, 'en');
 		const posted: { url: string; body: string | null }[] = [];

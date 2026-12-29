@@ -4,7 +4,7 @@
 	import type { Device } from '$lib/api';
 	import { headTrail } from '$lib/status.svelte';
 	import { origin } from '$lib/control.svelte';
-	import { elementName, type DesignStore } from '$lib/design.svelte';
+	import { burnedParts, elementName, type DesignStore } from '$lib/design.svelte';
 	import { i18n, t } from '$lib/i18n/index.svelte';
 	import { screen } from '$lib/screen.svelte';
 	import type { EditController } from '$lib/edits.svelte';
@@ -24,6 +24,7 @@
 		type SnapGuide
 	} from '$lib/snapping';
 	import { penPath, penPreview, HANDLE_THRESHOLD_PX, type PenPoint } from '$lib/pen';
+	import { placeNumbers } from '$lib/layer-numbers';
 	import { bandMode, bandSelection, boxOf, pickAt, type Selectable } from '$lib/selecting';
 
 	let {
@@ -1194,12 +1195,34 @@
 		return ids;
 	}
 
+	/**
+	 * How a shape is drawn: its outline and the lines of its hatch or wobble, each in the
+	 * colour of the layer that burns it, and the path data to click on.
+	 */
+	function drawnAs(element: (typeof design.elements)[number]) {
+		const parts = burnedParts(element);
+		const outline = design.strokeFor({
+			fill: element.fill,
+			operation_ids: parts.outline ?? parts.lines
+		});
+		const lines = parts.path ? design.strokeFor({ operation_ids: parts.lines }) : null;
+		const seen = lines?.visible ? lines : null;
+		return {
+			outline,
+			/** A wobble burns *instead of* the outline, and then that is not drawn. */
+			contour: parts.outline !== null && outline.visible,
+			lines: seen,
+			path: seen ? parts.path : '',
+			hit: seen ? `${element.path} ${parts.path}` : element.path
+		};
+	}
+
 	/** An element as the selection rules in `selecting.ts` see it, in the design's units. */
 	function selectable(element: (typeof design.elements)[number]): Selectable {
 		return {
 			id: element.id,
 			bounds: element.bounds ?? null,
-			path: element.image ? null : element.path,
+			path: element.image ? null : drawnAs(element).hit,
 			face: Boolean(element.image) || design.strokeFor(element).filled,
 			hidden: element.hidden || !design.strokeFor(element).visible,
 			group_id: element.group_id ?? null
@@ -1453,8 +1476,10 @@
 			// time — outlining that in red is a false alarm, and false alarms teach a user
 			// to ignore them. That it does not burn is already there: grey dotted on the
 			// canvas.
-			const streek = design.strokeFor(element);
-			if (streek.dashed || streek.dimmed || !streek.visible) continue;
+			const { outline, contour, lines } = drawnAs(element);
+			const burns =
+				(contour && !outline.dashed && !outline.dimmed) || Boolean(lines && !lines.dimmed);
+			if (!burns) continue;
 			const [x0, y0, x1, y1] = element.bounds.map((v) => v / perMm);
 			const box = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 			if (outsideFrame(box, bed)) off.set(element.id, 'bed');
@@ -1537,12 +1562,20 @@
 				id: element.id,
 				number,
 				colour: streek.color,
-				x: x0,
-				y: y0,
+				box: [x0, y0, x1, y1] as [number, number, number, number],
 				dim: streek.dimmed
 			});
 		}
-		return labels;
+		return placeNumbers(labels, {
+			px: mmPerPx,
+			size: labelSize,
+			bed,
+			// The arrows, the X and the Y of the zero point, and the ring of a head that is there.
+			taken: [
+				[-10, -10, 27, 10],
+				[-10, 10, 11, 24]
+			].map((box) => box.map((v) => v * mmPerPx) as [number, number, number, number])
+		});
 	});
 
 	// ── Vastklikken ────────────────────────────────────────────────────────────
@@ -1720,7 +1753,7 @@
 		{
 			items: [25, 50, 100, 200, 400].map((value) => ({
 				id: `z-${value}`,
-				label: `${value} %`,
+				label: `${value}%`,
 				on: procent === value,
 				run: () => naarProcent(value)
 			}))
@@ -1968,8 +2001,10 @@
 				<!-- An empty bed is a blank page: without text nobody knows where to start.
 				     Catches no pointer, because you have to be able to draw through it. -->
 				<div class="blank">
-					<h2>{t('canvas.empty.title')}</h2>
-					<p>{t('canvas.empty.body')}</p>
+					<div class="words">
+						<h2>{t('canvas.empty.title')}</h2>
+						<p>{t('canvas.empty.body')}</p>
+					</div>
 					<!-- The two ways in without drawing. Buttons and not a sentence about a menu:
 					     which menu holds them differs per screen width. -->
 					<div class="ways" class:drawing={!selectTool}>
@@ -2184,6 +2219,25 @@
 				     stays untouched as the engine gave it. -->
 				{#if design.design}
 					<g transform="scale({1 / design.design.units_per_mm})">
+						<!-- The lines of a hatch or wobble, as they burn and in the colour of their own
+						     layer. Under every outline: a hatch covers its whole shape, so it hid
+						     what was drawn inside it. -->
+						{#each design.elements as element (element.id)}
+							{@const { lines, path, contour } = drawnAs(element)}
+							{#if lines && !element.hidden}
+								<path
+									class="effect-lines"
+									class:faded={!preview && replaced.has(element.id)}
+									transform={offset(element.id)}
+									d={path}
+									fill="none"
+									stroke={lines.color}
+									stroke-opacity={lines.dimmed ? 0.4 : 1}
+									stroke-width={design.isSelected(element.id) && !contour ? 1.4 : 0.9}
+									vector-effect="non-scaling-stroke"
+								/>
+							{/if}
+						{/each}
 						{#each design.elements as element (element.id)}
 							<!-- While moving, the shape follows the frame; without that the guide
 							     lines point at an edge that is not there yet. -->
@@ -2261,7 +2315,7 @@
 								     own — thinner and half transparent — so that you do see it lying
 								     there but never mistake it for work that is going into the
 								     machine. -->
-								{@const streek = design.strokeFor(element)}
+								{@const { outline: streek, contour, hit } = drawnAs(element)}
 								{@const outside = outsiders.get(element.id)}
 								{#if outside}
 									<!-- Gap C2: a glow in the colour of the objection, running under
@@ -2296,29 +2350,31 @@
 								     is not what happens. So the fill comes off the ideal contour and
 								     only the stroke off the carved one. -->
 								{@const gapped = element.bridges?.path ?? ''}
-								<path
-									class:area={streek.filled}
-									class:gedempt={streek.dimmed}
-									d={element.path}
-									fill={streek.filled ? streek.color : 'none'}
-									fill-rule="nonzero"
-									stroke={gapped ? 'none' : streek.color}
-									stroke-dasharray={streek.dashed ? '6 4' : undefined}
-									stroke-opacity={streek.dimmed ? 0.4 : 1}
-									stroke-width={design.isSelected(element.id) ? 2 : streek.dimmed ? 0.9 : 1.2}
-									vector-effect="non-scaling-stroke"
-								/>
-								{#if gapped}
+								{#if contour}
 									<path
+										class:area={streek.filled}
 										class:gedempt={streek.dimmed}
-										d={gapped}
-										fill="none"
-										stroke={streek.color}
+										d={element.path}
+										fill={streek.filled ? streek.color : 'none'}
+										fill-rule="nonzero"
+										stroke={gapped ? 'none' : streek.color}
 										stroke-dasharray={streek.dashed ? '6 4' : undefined}
 										stroke-opacity={streek.dimmed ? 0.4 : 1}
 										stroke-width={design.isSelected(element.id) ? 2 : streek.dimmed ? 0.9 : 1.2}
 										vector-effect="non-scaling-stroke"
 									/>
+									{#if gapped}
+										<path
+											class:gedempt={streek.dimmed}
+											d={gapped}
+											fill="none"
+											stroke={streek.color}
+											stroke-dasharray={streek.dashed ? '6 4' : undefined}
+											stroke-opacity={streek.dimmed ? 0.4 : 1}
+											stroke-width={design.isSelected(element.id) ? 2 : streek.dimmed ? 0.9 : 1.2}
+											vector-effect="non-scaling-stroke"
+										/>
+									{/if}
 								{/if}
 								<!-- An invisible hit zone: a 1 px contour cannot be clicked, certainly
 								     not on a touch screen. -->
@@ -2339,7 +2395,7 @@
 									class="hit"
 									class:passive={!selectTool}
 									data-el={element.id}
-									d={element.path}
+									d={hit}
 									fill={streek.filled ? 'transparent' : 'none'}
 									fill-rule="nonzero"
 									stroke="transparent"
@@ -2404,8 +2460,8 @@
 						<text
 							style="font-size: {labelSize}px; fill: {label.colour}; fill-opacity: {label.dim ? 0.5 : 1}"
 							class="layer-number mono"
-							x={label.x + 2 * mmPerPx}
-							y={label.y - 3 * mmPerPx}
+							x={label.x}
+							y={label.y}
 						>{label.number}</text>
 					{/each}
 
@@ -3118,6 +3174,8 @@
 </div>
 
 <style>
+	/* As high as the strip it stands for, or the bed moves with every change of tab. */
+	.drawing-colours > summary { min-height: max(26px, var(--target-min)); }
 	.drawing-colours { background: var(--surface-1); border-top: 1px solid var(--line); padding: var(--space-2) var(--space-3); }
 	/* As long as space is held the cursor says what a click does now. Without that
 	   difference the canvas looks broken: you click and no frame appears. */
@@ -3282,7 +3340,18 @@
 		pointer-events: none;
 		user-select: none;
 	}
+	/* The grid is not a ground to read on: the words have a piece of bed without it. */
+	.blank .words {
+		display: grid;
+		justify-items: center;
+		gap: var(--space-2);
+		padding: var(--space-3) var(--space-4);
+		border-radius: var(--radius-card);
+		background: var(--bed);
+		box-shadow: 0 0 16px 8px var(--bed);
+	}
 	.blank h2 {
+		margin: 0;
 		font-size: var(--text-lg);
 		font-weight: 600;
 		letter-spacing: -0.01em;
@@ -3303,6 +3372,7 @@
 	   not only out of reach: a button that does not answer is worse than none. */
 	.blank .ways.drawing { visibility: hidden; }
 	.blank p {
+		margin: 0;
 		max-width: 34ch;
 		font-size: var(--text-sm);
 		line-height: 1.45;

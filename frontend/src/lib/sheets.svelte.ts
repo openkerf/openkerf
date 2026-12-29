@@ -23,7 +23,7 @@ export type Sheet = {
 	 *
 	 * The engine layer has validated these three all along (`sheets.py`), and refused
 	 * with sentences like "Make the overlap at least 12 mm" — while no screen had a
-	 * field for any of them. They are in the sheet editor now, beside the size they
+	 * field for any of them. They are in the settings of the sheet now, beside the size they
 	 * belong to.
 	 */
 	tiling?: {
@@ -58,9 +58,31 @@ export class SheetStore {
 		}
 	}
 
-	async #send(path: string, method = 'POST', body?: unknown) {
+	/** How many are under way, and the last of them. */
+	#waiting = 0;
+	#last: Promise<unknown> = Promise.resolve();
+
+	/**
+	 * One after another. A field saves when it is left, so a press on another sheet comes
+	 * while that is still on its way: it used to be lost on a tab that was off, and now it
+	 * waits its turn.
+	 */
+	#send(path: string, method = 'POST', body?: unknown): Promise<boolean> {
+		// What waited behind another leaves the refusal of that one to be read.
+		if (this.#waiting === 0) this.error = null;
+		this.#waiting += 1;
 		this.busy = true;
-		this.error = null;
+		const mine = this.#last.then(() => this.#ask(path, method, body));
+		this.#last = mine;
+		return mine;
+	}
+
+	/** When everything asked so far has been answered. */
+	async settled() {
+		while (this.#waiting > 0) await this.#last;
+	}
+
+	async #ask(path: string, method: string, body?: unknown) {
 		try {
 			const token = this.#token();
 			const response = await fetch(path, {
@@ -81,7 +103,8 @@ export class SheetStore {
 			this.error = noAnswer(e);
 			return false;
 		} finally {
-			this.busy = false;
+			this.#waiting -= 1;
+			this.busy = this.#waiting > 0;
 		}
 	}
 

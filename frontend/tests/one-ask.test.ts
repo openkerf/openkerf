@@ -73,7 +73,7 @@ const COVERED = [
 	'components/TextPage.svelte',
 	'components/CameraCalibration.svelte',
 	'components/SheetMaterial.svelte',
-	'components/SheetTabs.svelte',
+	'components/SheetPage.svelte',
 	'components/Projects.svelte',
 	'components/LayersPanel.svelte',
 	'components/StatusBar.svelte',

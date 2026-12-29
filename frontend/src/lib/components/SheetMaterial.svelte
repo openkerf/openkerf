@@ -221,7 +221,7 @@
 		font-variant-numeric: tabular-nums;
 	}
 	.thicknesses .chip[aria-pressed='true'] {
-		font-weight: 600;
+		font-weight: 500;
 	}
 	.refusal { margin: 0; }
 </style>

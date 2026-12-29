@@ -123,7 +123,7 @@ bed.
 
 | Keys | What it does | |
 |---|---|---|
-| 1 | 100 % (actual size) | `zoomHundred` |
+| 1 | 100% (actual size) | `zoomHundred` |
 | 2 | Show the selection | `zoomSelection` |
 | 3 | Show everything | `zoomAll` |
 | 0 | Show the whole bed | `zoomBed` |
@@ -308,7 +308,7 @@ This menu is about the view and the whole design, not about one shape.
 | Show everything | Under the heading "View" | `zoom-all` |
 | Show the selection | Zoom to what is selected | `zoom-selection` |
 | Show the whole bed | Zoom to the bed, whether there is work on it or not | `zoom-bed` |
-| 100 % (actual size) | A millimetre on screen is a millimetre on the bed | `zoom-hundred` |
+| 100% (actual size) | A millimetre on screen is a millimetre on the bed | `zoom-hundred` |
 | Snap | On or off; the explanation reads "To the grid and other shapes. Hold Alt to skip it once" | `snap` |
 | Show layer numbers | On or off; the small numbers beside each shape | `layerNumbers` |
 | Move design to bed | Pulls the whole design back inside the bed, "Also what lies off screen, where you cannot click it" | `rescue` |

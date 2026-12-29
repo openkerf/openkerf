@@ -577,7 +577,7 @@ exactly as available as it was: whether it can be pressed does not depend on thi
 - With OpenKerf unreachable, the stop button loses its red, and its label
   becomes **Stop on the machine**. Its tooltip: "Use the emergency stop on the machine; this
   button cannot stop it".
-- A job that is finished but not signed off by MeerK40t sits at 99.8 %. The
+- A job that is finished but not signed off by MeerK40t sits at 99.8%. The
   panel shows it as full and as **Done**, and the job stays in the queue until you
   clear it.
 
@@ -599,16 +599,16 @@ above.
   far it is." — and the times read "~0:57 left (estimate)" here and "estimate
   1:17" beside it in the status bar. There is no step count, because what the line
   counts is packets.
-- **A burn slower than its estimate waits at 99 %.** It is not called done until
+- **A burn slower than its estimate waits at 99%.** It is not called done until
   the machine says so (next point), and instead of "0:00 left" the time reads
   "taking longer than the estimate of 1:17". On a raster that is the usual case:
   the plan does not count the machine's turns at the end of each line. For
   scale: a filled 20 × 10 mm at 150 mm/s and 1000 dpi estimates 57 s, and the
   KH-5030 took 77 s over a raster of that size (its dpi was not noted), so the bar
-  may wait at 99 % for a while.
+  may wait at 99% for a while.
 - **No alarm for a bar that stands still.** The alarm for a job that stops making
   progress watches counts the machine reports; this bar is a clock, and a clock
-  waiting at 99 % says nothing about the head. How a Ruida job ended — done,
+  waiting at 99% says nothing about the head. How a Ruida job ended — done,
   stopped or failed — comes from the line itself.
 - **Pause and Resume work as on any machine**, from the top bar and from the
   block, and the phase reads **Paused** from what the controller reports.
@@ -662,8 +662,8 @@ itself."
 
 Some machines can be turned up or down mid-job. When yours can, **Adjust during
 the job** appears with a row for **Power** and one for **Speed**, each reading
-*same as the layer* until you touch it, then +10 %, −1 % and so on. Buttons: −10
-%, −1 %, +1 %, +10 % and **Reset**.
+*same as the layer* until you touch it, then +10%, −1% and so on. Buttons:
+−10%, −1%, +1%, +10% and **Reset**.
 
 Behind **Why?** under it: "This only changes the running job. The layer keeps its own
 setting."

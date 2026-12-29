@@ -1030,6 +1030,10 @@
 	}
 </script>
 
+{#snippet value(amount: number, unit: string)}<b class="mono number">{i18n.number(amount)}</b><span class="unit"
+		>{unit === '%' || unit === '×' ? unit : `\u00a0${unit}`}</span
+	>{/snippet}
+
 {#snippet sourceIcon(kind: string)}
 	{#if kind === 'check'}
 		<Icon name="ok" />
@@ -1126,9 +1130,8 @@
 				aria-pressed={picked === preset.id}
 				onclick={() => (picked = preset.id)}
 			>
-			<span class="wat">
-				<span class="size mono">
-					{#if preset.thickness_mm !== null}{i18n.number(preset.thickness_mm)} mm{:else}—{/if}
+				<span class="size">
+					{#if preset.thickness_mm !== null}{@render value(preset.thickness_mm, 'mm')}{:else}—{/if}
 				</span>
 				<span class="kind">
 				<span class="operation">
@@ -1154,18 +1157,18 @@
 					</span>
 				{/if}
 				</span>
-			</span>
 
-			<span class="values mono">
-				<span title={t('library.speed')}>{i18n.number(preset.speed_mm_s)}<small>mm/s</small></span>
-				<span title={t('library.power')}>{i18n.number(preset.power_percent)}<small>%</small></span>
-				{#if preset.passes > 1}<span title={t('library.passes')}
-						>{preset.passes}<small>&times;</small></span
-					>{/if}
-				{#if preset.interval_mm && preset.operation === 'graveren-raster'}
-					<span title={t('library.interval')}>{i18n.number(preset.interval_mm)}<small>mm</small></span>
-				{/if}
-			</span>
+				<span class="speed" title={t('library.speed')}>{@render value(preset.speed_mm_s, 'mm/s')}</span>
+				<span class="power" title={t('library.power')}>{@render value(preset.power_percent, '%')}</span>
+				<!-- Always there: a row without it would put its source in this column. -->
+				<span class="more">
+					{#if preset.passes > 1}
+						<span title={t('library.passes')}>{@render value(preset.passes, '×')}</span>
+					{/if}
+					{#if preset.interval_mm && preset.operation === 'graveren-raster'}
+						<span title={t('library.interval')}>{@render value(preset.interval_mm, 'mm')}</span>
+					{/if}
+				</span>
 
 			<!-- The source as one badge, with the full explanation in the tooltip and in
 			     the provenance. The paragraph that spelled this out on every card was
@@ -2331,16 +2334,20 @@
 			{#if materialId === null}
 				{#if recent.length}
 					<h2 class="label-section head">{t('library.recent')}</h2>
-					{#each recent as preset (preset.id)}
-						{@render card(preset, true)}
-					{/each}
-					<p class="help pick">{t('library.pickMaterial')}</p>
-				{:else}
-					{#each groepen as group (group.materialId)}
-						{#each group.presets as preset (preset.id)}
+					<div class="presets">
+						{#each recent as preset (preset.id)}
 							{@render card(preset, true)}
 						{/each}
-					{/each}
+					</div>
+					<p class="help pick">{t('library.pickMaterial')}</p>
+				{:else}
+					<div class="presets">
+						{#each groepen as group (group.materialId)}
+							{#each group.presets as preset (preset.id)}
+								{@render card(preset, true)}
+							{/each}
+						{/each}
+					</div>
 				{/if}
 			{:else}
 				{@const group = groepen.find((g) => g.materialId === materialId)}
@@ -2495,9 +2502,11 @@
 							{/if}
 						</div>
 					{:else}
-						{#each zichtbarePresets as preset (preset.id)}
-							{@render card(preset, false)}
-						{/each}
+						<div class="presets">
+							{#each zichtbarePresets as preset (preset.id)}
+								{@render card(preset, false)}
+							{/each}
+						</div>
 					{/if}
 				{:else}
 					<!-- A material is chosen and the search hides everything it has. There used
@@ -2723,10 +2732,8 @@
 		border: 1px solid var(--line);
 		border-radius: var(--radius-field);
 		background: var(--surface-1);
-		margin-top: var(--space-1);
 		padding: 0 var(--space-2) 0 var(--space-3);
 	}
-	.preset:first-of-type { margin-top: 0; }
 	.preset.open {
 		border-color: var(--accent-edge);
 		box-shadow: var(--lift-1);
@@ -2737,62 +2744,84 @@
 		background: var(--accent-tint);
 	}
 
-	.row {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-	/* The whole line is the thing you choose: what it is for, how hard, and whether it
-	   was measured. Its columns are the row's, so the numbers stand under each other. */
-	.pickrow {
-		flex: 1;
-		min-width: 0;
+	/*
+	 * One table: thickness, kind, speed, power, passes or line spacing, source, and then the
+	 * photo and the menu. The columns belong to the list and every row takes them over, so
+	 * they stand under each other however long a number or a word is in either language.
+	 */
+	.settings { container-type: inline-size; }
+	.presets {
 		display: grid;
-		grid-template-columns: minmax(9rem, 1fr) auto auto;
-		align-items: center;
-		gap: var(--space-1) var(--space-4);
+		grid-template-columns: auto minmax(0, 1fr) auto auto auto auto 28px auto;
+		gap: var(--space-1) var(--space-3);
+	}
+	.preset,
+	.row,
+	.pickrow {
+		display: grid;
+		grid-template-columns: subgrid;
+		grid-column: 1 / -1;
+	}
+	/* What opens under a row takes its whole width. */
+	.preset > :global(*) { grid-column: 1 / -1; min-width: 0; }
+	.row { align-items: center; }
+	/* The whole line is the thing you choose: what it is for, how hard, and whether it
+	   was measured. */
+	.pickrow {
+		grid-column: 1 / -3;
+		/* On one line of writing, also when the name wraps or has a badge beside it. */
+		align-items: baseline;
+		row-gap: var(--space-1);
+		/* With a line of writing and its badge that is the 44px of a target, and the line
+		   stands in the middle of it: a button does not centre a grid that is too short. */
 		min-height: max(44px, var(--target-min));
-		padding: var(--space-2) 0;
+		padding: 10px 0;
 		border: 0;
 		background: transparent;
 		color: inherit;
 		font: inherit;
+		font-size: var(--text-sm);
 		text-align: left;
 		cursor: pointer;
 	}
-	.wat { min-width: 0; display: grid; grid-template-columns: 4.6em minmax(0, 1fr); align-items: baseline; }
-	.kind { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); }
-	/* The thickness in a column of its own with a fixed width: that is what the eye
-	   runs along when you are looking for "3 mm", and then the numbers have to line
-	   up under each other. */
-	.size {
-		font-weight: 600;
-		font-size: var(--text-sm);
-	}
+	.kind { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); }
+	/* That is what the eye runs along when you are looking for "3 mm". */
+	.size { white-space: nowrap; }
+	.number { font-weight: inherit; }
+	.size .number { font-weight: 500; }
 	/* Whole words: a name takes a second line before it is cut in two. */
-	.operation {
-		min-width: 0;
-		font-size: var(--text-sm);
-	}
+	.operation { min-width: 0; }
 	.operation .mat { font-weight: 500; }
-	.values {
-		display: flex;
-		gap: var(--space-3);
-		font-size: var(--text-sm);
-		white-space: nowrap;
-	}
-	.values span { min-width: 4.2em; text-align: right; }
-	.values small { color: var(--text-2); margin-left: 1px; }
+	.speed,
+	.power,
+	.more { text-align: right; white-space: nowrap; }
+	.more { display: flex; justify-content: flex-end; gap: var(--space-2); }
+	/* A unit reads as a word beside its number: the interface face, smaller and quieter. */
+	.unit { font-size: var(--text-xs); color: var(--text-2); }
+	.badge.source { white-space: nowrap; }
+	/* A badge stands on its word, not on the bottom of its icon. */
+	.pickrow .badge { align-items: baseline; }
+	.pickrow .badge :global(svg) { align-self: center; }
 
-	/* A floor and not a fixed width: the four source badges line up under each other in
-	   every language that fits, and the one that does not fit grows instead of spilling
-	   over its neighbour. Measured in Dutch: "Geverifieerd" needed 3 px more than 7.6em
-	   and "Geëxtrapoleerd" is two letters longer again. */
-	.badge.source { min-width: 7.6em; white-space: nowrap; }
+	/* Too narrow for one line (a tablet beside the list of materials, a phone): the values go
+	   under the name, and stay columns. */
+	@container (max-width: 599px) {
+		.presets { grid-template-columns: auto auto auto auto minmax(0, 1fr) auto auto; }
+		.kind { grid-column: 2 / -1; }
+		.speed { grid-column: 2; }
+		.badge.source { grid-column: 2 / -1; justify-self: start; }
+		.geenfoto { display: none; }
+		.meer { grid-column: -2; }
+	}
+	@container (max-width: 459px) {
+		.presets { column-gap: var(--space-1h); }
+		.more { grid-column: 2 / -1; justify-content: flex-start; }
+		.more:not(:has(*)) { display: none; }
+	}
 	/* A setting for a different kind of operation may be applied, but not without you
 	   knowing. One badge beside the operation, with the whole explanation in the
 	   tooltip. */
-	.mismatch { flex: none; align-self: center; }
+	.mismatch { flex: none; }
 
 	.bewijs,
 	.geenfoto {
@@ -3052,6 +3081,5 @@
 		.edit,
 		.grid { grid-template-columns: 1fr; }
 		.tweeluik { grid-template-columns: 1fr; }
-		.pickrow { grid-template-columns: minmax(0, 1fr); }
 	}
 </style>

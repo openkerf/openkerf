@@ -211,6 +211,12 @@
 	--text-lg: 18px;
 	--text-xl: 24px;
 
+	/* The line of a control, in whole pixels. The body's 1.45 makes 20.3 of a button's
+	   line, and then the middle of the button falls between two pixels: the words of the top
+	   bar stood 0.38 px too high and its icons 0.49. */
+	--line-control: 20px;
+	--line-control-small: 16px;
+
 	--topbar-height: 56px;
 	--statusbar-height: 28px;
 	/* The band under the top bar. Its own height, like the two above it, because it is
@@ -543,6 +549,8 @@ input[type='radio']:focus-visible::before {
 		--text-sm: 15px;
 		--text-md: 18px;
 		--text-lg: 24px;
+		--line-control: 22px;
+		--line-control-small: 18px;
 	}
 }
 
@@ -774,6 +782,7 @@ input[type='radio']:focus-visible::before {
 	color: var(--text-1);
 	font: inherit;
 	font-weight: 500;
+	line-height: var(--line-control);
 	text-decoration: none;
 	cursor: pointer;
 	transition: background var(--transition);
@@ -804,6 +813,7 @@ input[type='radio']:focus-visible::before {
 	min-height: max(32px, var(--target-min));
 	padding: var(--space-1h) var(--space-3);
 	font-size: var(--text-xs);
+	line-height: var(--line-control-small);
 }
 /*
  * The quiet button: a verb that is available but not the point of the screen.
@@ -853,6 +863,7 @@ input[type='radio']:focus-visible::before {
 .btn.big {
 	min-height: 44px;
 	font-size: var(--text-md);
+	line-height: 24px;
 }
 
 /*
@@ -1027,7 +1038,8 @@ details.fold > :not(summary) {
 	outline: 2px solid var(--accent);
 	outline-offset: 1px;
 	border-color: var(--accent);
-	background: var(--surface-1);
+	/* Only the colour: the shorthand took the arrow of a choice list away with it. */
+	background-color: var(--surface-1);
 }
 :where(input, select, textarea):disabled {
 	color: var(--text-2);
@@ -1048,6 +1060,23 @@ details.fold > :not(summary) {
 ::placeholder {
 	color: var(--text-2);
 	opacity: 1;
+}
+/*
+ * The arrow of a choice list, ours and not the browser's: that one is heavier than every
+ * other chevron here, sits against the edge and differs per computer. An `select` and not
+ * `:where(select)`, so that the well above, which sets the whole background, leaves it.
+ */
+select {
+	appearance: none;
+	padding-right: 32px;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231b1f24' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 8px center;
+	background-size: 16px;
+	text-overflow: ellipsis;
+}
+select:disabled {
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b6470' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 /* The label above a field, and the unit beside its name. */
 .field-label {
@@ -1218,6 +1247,7 @@ details.why > .help {
 	color: var(--text-1);
 	font: inherit;
 	font-size: var(--text-xs);
+	line-height: var(--line-control-small);
 	white-space: nowrap;
 	cursor: pointer;
 	transition: background var(--transition), border-color var(--transition);

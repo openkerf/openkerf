@@ -99,6 +99,29 @@ test('the section label is drawn in one place', () => {
 	assert.deepEqual(offenders, [], `local section labels — use .label-section: ${offenders.join(' | ')}`);
 });
 
+/**
+ * Plex Mono is loaded in 400 and 500. Asked for more, the browser makes a bold of its own:
+ * in the pill of the chosen sheet the size stood half a pixel higher than the name, and
+ * smeared.
+ */
+test('numbers in mono are never bolder than their typeface', () => {
+	const offenders: string[] = [];
+	const heavy = /font-weight\s*:\s*([6-9]00|bold)/;
+	for (const path of svelte) {
+		const all = rules(style(path));
+		// By the class that carries the weight: `.chip[aria-pressed]` and `.chip` are one.
+		const last = (selector: string) => [...selector.matchAll(/\.([\w-]+)/g)].pop()?.[1] ?? '';
+		const bold = new Set(all.filter((one) => heavy.test(one.body)).map((one) => last(one.selector)));
+		const mono = new Set(
+			all.filter((one) => /--font-mono/.test(one.body)).map((one) => last(one.selector))
+		);
+		for (const m of markup(path).matchAll(/class="([^"]*\bmono\b[^"]*)"/g))
+			for (const one of m[1].split(/\s+/)) if (one !== 'mono') mono.add(one);
+		for (const one of bold) if (one && mono.has(one)) offenders.push(`${name(path)}: .${one}`);
+	}
+	assert.deepEqual(offenders, [], `mono asked for more than 500: ${offenders.join(' | ')}`);
+});
+
 test('help text has one class', () => {
 	const LOCAL = /\.(hint|muted|fine|tip|note|uitleg|stip|why|explain|caption)\b/;
 	const offenders: string[] = [];

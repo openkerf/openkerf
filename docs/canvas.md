@@ -518,7 +518,7 @@ view.
 A right-click on a shape is about that shape; a right-click on empty bed is about the view and the whole design. It
 gives, in this order: **Paste here** ("The top left corner lands where you clicked"), **Select all** and **Deselect**;
 then, under the heading **View**, the four zoom states — **Show everything**, **Show the selection**, **Show the whole
-bed** and **100 % (actual size)**; then two switches, **Snap** and **Show layer numbers**; then **Remove duplicates**,
+bed** and **100% (actual size)**; then two switches, **Snap** and **Show layer numbers**; then **Remove duplicates**,
 which searches the whole sheet (see [Shapes lying on top of each other](#shapes-lying-on-top-of-each-other)); and at the
 bottom **Move design to bed**, which pulls the whole design back inside the bed, "Also what lies off screen, where you
 cannot click it". That last one is the only way to reach a shape you have dragged out of sight and can no longer click.
@@ -548,7 +548,7 @@ Every row, with its shortcut and the reason it can be greyed out, is in
   **Show everything** button ("Show everything (3)").
 - The percentage is a real scale: at 100% a 10 mm line on the bed is 10 mm on your screen.
   Click it and a menu offers **Show everything**, **Show the selection**, **Show the whole
-  bed** and **100 % (actual size)**, plus fixed steps of 25, 50, 100, 200 and 400 %.
+  bed** and **100% (actual size)**, plus fixed steps of 25, 50, 100, 200 and 400%.
 - On the keyboard: `3` fits everything, `2` goes to the selection, `0` shows the whole bed,
   `1` is actual size, `+` and `-` step in and out. "Show the selection" falls back to
   fitting everything when nothing is selected, so the key always does something sensible.
@@ -612,21 +612,29 @@ size (`300×200`); hovering adds the material, if one is filled in. Click a tab 
 that sheet. The **+** at the end adds one ("Add a sheet"). A new sheet starts with the
 layers of the sheet you were on — their kind, colour, name, speed, power and passes — still
 empty, so the next import onto it lands in the layers you already set up. It takes that
-sheet's material and thickness as well: the next sheet is usually the next piece of the same material; change it in the sheet's editor if it is not.
+sheet's material and thickness as well: the next sheet is usually the next piece of the same material; change it in the sheet's settings if it is not.
 
 With more than one sheet, the right-click menu on a shape has **Move to another sheet**. A
 shape you move, or copy and paste there, burns as it did: it comes in all its layers, with
 their kind, speed, power and passes. A layer that is the same on that sheet takes it;
 otherwise the layer comes along. A shape in no layer stays in none.
 
-Click the tab you are already on and a small editor opens under it, with:
+Click the tab you are already on and **Sheet settings** opens in the panel on the right,
+beside the bed. What you change there works at once:
 
 - **Name**
 - **Width** and **Height** in millimetres
-- **Material** — the button shows the material and thickness of this sheet, or "not
+- **Material** — the button shows the material and thickness of this sheet, or "Not
   entered". It opens the same material page as the chip in the top bar; the choice is
   made in one place only.
-- **Remove sheet**, and **Done** to close the editor.
+- **Larger than the bed** — the margin, the overlap and the mark for a sheet that burns in
+  tiles; see [Sheets larger than the bed](tiling.md)
+- **Remove sheet**
+
+![The page Sheet settings in the panel on the right: the name, the width and the height, the material Poplar plywood · 3 mm, the three fields under Larger than the bed, and Remove sheet](images/56-sheet-settings.png)
+
+Close it with the arrow, with Escape or with another click on the tab. Another tab shows the
+settings of that sheet.
 
 **When it goes wrong.** Removing a sheet that has work on it asks first: "Remove Sheet 2
 with 7 elements? You cannot undo this.", with the button **Remove sheet and 7 shapes**
