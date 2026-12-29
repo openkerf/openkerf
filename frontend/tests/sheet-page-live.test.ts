@@ -203,3 +203,18 @@ test('pressing another sheet and then remove takes no sheet with work', async (t
 	assert.equal((await sheets()).length, 2);
 	await page.close();
 });
+
+/** On a tablet nothing lights up under a pointer, so there the others keep their edge. */
+test('on a desk only the current sheet has an edge, on a tablet they all have', async (t) => {
+	if (!reachable) return noServer(t, BASE);
+	const page = await twoSheets();
+	const edges = () =>
+		page.locator('.sheet').evaluateAll((all) =>
+			all.map((one) => getComputedStyle(one).borderTopColor !== 'rgba(0, 0, 0, 0)')
+		);
+	await page.mouse.move(700, 600);
+	await until(async () => JSON.stringify(await edges()) === '[true,false,false]', 'one edge on a desk');
+	await page.setViewportSize({ width: 1024, height: 768 });
+	await until(async () => JSON.stringify(await edges()) === '[true,true,true]', 'three edges on a tablet');
+	await page.close();
+});

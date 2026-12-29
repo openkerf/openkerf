@@ -385,7 +385,7 @@ is the tablet layout. On the tablet the top-bar labels collapse to icons except 
 that drive the machine (Stop, Pause, Resume keep their word; Show outline becomes Outline), the
 brand mark goes, the action bar wraps onto a second row instead of scrolling, the rail's
 modes get their words too with 12px between targets, and the pointer readout leaves the status bar.
-Between 1200 and 1499px the wordmark hides and the material name truncates at 10ch. Below
+Between 1200 and 1499px the wordmark hides and the material name keeps its 24ch. Below
 900px the status bar wraps rather than hiding a fact; below 880px the project menu moves
 into the rail's menu with its word and Saved becomes a mark (the name stays while it has
 room); below 850px Outline loses its word. Below 720px the
@@ -539,7 +539,11 @@ size.
   windows are 76 × 46px with a word under the icon (58px when it takes two lines). On the
   tablet the modes have a word too, and 12px stand between targets.
 - **Action bar:** groups of ghost icon buttons with 1px gaps, split by hairline dividers,
-  and a selection summary in 12px Muted Ink that hides on the tablet.
+  and a selection summary in 12px Muted Ink that hides on the tablet. No rule under it: with
+  the sheets below it is one block.
+- **Sheets:** chips above the bed. On a desk only the current one has an edge and a tint; the
+  others are Muted Ink without an edge, with Raised Grey under the pointer. On the tablet,
+  which has no pointer, they keep the hairline.
 - **Top-bar chips:** the machine and material chips are borderless 40px targets with the
   Hover Veil; the machine chip stacks name (500) over its state word (12px muted) beside
   an 8px machine dot.

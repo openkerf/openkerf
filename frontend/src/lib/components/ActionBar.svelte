@@ -149,8 +149,8 @@
 		gap: var(--space-2);
 		padding: 0 var(--space-3);
 		min-height: var(--actionbar-height);
+		/* No rule under it: with the sheets below it is one block, and that one has the rule. */
 		background: var(--surface-1);
-		box-shadow: inset 0 -1px 0 var(--line);
 	}
 	.group {
 		display: flex;

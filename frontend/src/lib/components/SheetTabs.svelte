@@ -117,6 +117,13 @@
 	/* Its own weight: Plex Mono has no 600, so the browser made one, half a pixel higher
 	   and smeared, and the size hung below the name. */
 	.sheet .size { color: var(--text-2); font-weight: 400; }
+	/* On a desk only the sheet you are on has an edge; the others are quiet words, like the
+	   tabs of the panel beside them, and show their edge of grey under the pointer. A tablet
+	   has no pointer to show it, so there they keep the hairline of a chip. */
+	@media (min-width: 1200px) and (pointer: fine) {
+		.sheet:not([aria-pressed='true']) { border-color: transparent; }
+		.sheet:not([aria-pressed='true'], :hover) .name { color: var(--text-2); }
+	}
 	/* Reachable with a finger, gloved as well. */
 	.sheet.add { min-width: max(32px, var(--target-min)); justify-content: center; }
 	.refusal { margin: 0; }
