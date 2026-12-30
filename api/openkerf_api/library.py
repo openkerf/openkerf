@@ -16,11 +16,18 @@ import re
 import sqlite3
 import unicodedata
 from pathlib import Path
+from uuid import uuid4
 
 from .files import SHEET_LIST, write_whole
 from .refusals import Refusal, fault, field_label
 
 SCHEMA = """
+-- Which library this is, for notes that name a setting by its number.
+CREATE TABLE IF NOT EXISTS about (
+    key    TEXT PRIMARY KEY,
+    value  TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS machine_profile (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     name         TEXT NOT NULL,
@@ -330,6 +337,8 @@ class Library:
             # Cheap and idempotent, so it runs every time: it is the one thing that puts
             # a missing table back.
             db.executescript(SCHEMA)
+            if db.execute("SELECT 1 FROM about WHERE key = 'uid'").fetchone() is None:
+                db.execute("INSERT INTO about (key, value) VALUES ('uid', ?)", (uuid4().hex,))
             # And so does the column sniffing, for the same reason and against a sharper
             # trap. Gating it on the version number moved the old silent fault instead of
             # removing it: a column added to `SCHEMA` and `_add_missing_columns` without
@@ -968,6 +977,24 @@ class Library:
     def material_named(self, name: str, synonyms=None) -> dict | None:
         """The material an import of this name lands on, by the same rule."""
         return _same_material(name, synonyms, self.materials())
+
+    _uid: str | None = None
+
+    def uid(self) -> str | None:
+        """
+        Which library this is: made up when it is first opened, and it stays with the file.
+
+        Only read here, and once: every save of a project asks for it, and may not wait for
+        a library that somebody else is writing in. `None` when it cannot be read.
+        """
+        if self._uid is None:
+            try:
+                with self._connect() as db:
+                    row = db.execute("SELECT value FROM about WHERE key = 'uid'").fetchone()
+                self._uid = row[0] if row else None
+            except sqlite3.Error:
+                return None
+        return self._uid
 
     def materials(self) -> list[dict]:
         with self._connect() as db:

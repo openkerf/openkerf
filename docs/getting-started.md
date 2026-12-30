@@ -290,6 +290,10 @@ change it. **Save** (⌘S) saves at once and keeps this moment as a previous ver
 you see that it worked. On a project without a name it asks for one first: "Give this project a name. After that it is saved
 automatically."
 
+A project without a name that you emptied leaves the list when you go on to other work. A line above the bed says so: "The project
+without a name was empty, so it is no longer in the list. Its last drawing is kept." **Put the drawing back** opens it again; what
+you were working on is saved first. The line stays, after a restart as well, until you choose that or **Remove the drawing**.
+
 ![The top bar with the name Kastje, the word Saved and an arrow, and its menu open underneath: New, Open…, Save, Save a copy…, Previous versions…, a line, Add a design… and Export.](images/48-topbar-project.png)
 
 > **When it says "Not saved".** The project could not be written, for example because the

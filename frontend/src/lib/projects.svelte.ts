@@ -29,6 +29,8 @@ export type CurrentProject = {
 	name: string | null;
 	saved_at: string | null;
 	untitled: boolean;
+	/** What brings back the drawing of an emptied project without a name, just left. */
+	emptied?: string | null;
 	/** Goes up when other work comes on the bed. */
 	bed?: number;
 	keeping: Keeping;
@@ -299,6 +301,24 @@ export class ProjectsStore {
 		// The one that was open is open again.
 		if (((await response.json()) as ProjectEntry).current) await this.onReplaced?.();
 		return true;
+	}
+
+	/** The drawing of the emptied project comes back on the bed; what is there now is saved. */
+	async putBack(): Promise<void> {
+		const emptied = this.current?.emptied;
+		if (!emptied || this.busy) return;
+		const response = await this.run(`/api/project/removed/${emptied}`);
+		if (!response) return;
+		const entry = (await response.json()) as ProjectEntry;
+		if (entry.current) await this.onReplaced?.();
+		else await this.open(entry.name);
+	}
+	/** Not wanted: gone for good, and the line with it. */
+	async throwAway(): Promise<void> {
+		const emptied = this.current?.emptied;
+		if (!emptied || this.busy) return;
+		await this.removeForGood(emptied);
+		if (this.current?.emptied === emptied) this.current = { ...this.current, emptied: null };
 	}
 
 	/** The window that could undo it closes. */

@@ -81,18 +81,27 @@
 		/* Top right, below the top bar. At first it was in the bottom right and covered
 		   the zoom buttons; besides, most of these errors come from the top bar (open,
 		   import, export) and that is where the answer should appear. */
-		right: var(--space-4);
+		/* Over the bed and not over the panel: it covered the layers it was about.
+		   `--panel-room` is the width of the panel, measured in `+page.svelte`. */
+		right: calc(var(--panel-room, 0px) + var(--space-4));
 		/* Below the bars above the canvas, not over them (DESIGN-SYSTEM v4, "a message
 		   does not cover a control"): at the old offset the card lay across the right
 		   end of the action bar. `--topedge-height` is measured in `+page.svelte` and is
-		   zero where there are no bars. The alarm card hangs from the same line. */
-		top: calc(var(--topbar-height) + var(--topedge-height, 0px) + var(--space-3));
+		   zero where there are no bars. The alarm card hangs from the same line.
+		   Under the connection card and the alarm: beside them there is no room. */
+		top: calc(
+			var(--topbar-height) + var(--topedge-height, 0px) + var(--space-3) +
+				var(--notice-column, 0px) + var(--alarm-column, 0px)
+		);
 		z-index: 60;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;
 		gap: var(--space-2);
-		max-width: min(420px, calc(100vw - 2 * var(--space-4)));
+		max-width: min(
+			420px,
+			calc(100vw - var(--panel-room, 0px) - var(--rail-width) - 2 * var(--space-4))
+		);
 	}
 	/* Only where it sits and that it floats: the face is `.notice.danger`. */
 	.notice {

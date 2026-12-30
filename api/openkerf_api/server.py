@@ -446,6 +446,7 @@ class ApiServer:
             self.design.snapshot(), self.kernel.elements.find_node
         )
         self.projects.on_empty = self.provenance.clear
+        self.drawing.provenance = self.provenance
         self.drawing.grid_operations = lambda: self.library.grid_operations()
         # Decision B2: a layer that comes into being while drawing starts at what that
         # colour did on this machine before.
@@ -596,6 +597,8 @@ class ApiServer:
             interval_mm=preset["interval_mm"],
         )
         self.provenance.record(self.sheets.active_id, operation_id, preset)
+        # After the note, which goes into the project file as well.
+        self.document.touch()
         return result
 
     def _use_material(self) -> dict:
@@ -614,6 +617,7 @@ class ApiServer:
             elif sheet_settings.in_use(operation, preset):
                 already.append(operation.id)
                 self.provenance.record(self.sheets.active_id, operation.id, preset)
+                self.document.touch()
             else:
                 # Refused before the first layer changes, not with half of them done.
                 if preset["interval_mm"] and operation.type in FILLS_AN_AREA:
@@ -2324,7 +2328,12 @@ class ApiServer:
 
         @app.delete("/api/design/operations/{operation_id}", dependencies=write)
         def delete_operation(operation_id: str):
-            return manage(self.drawing.delete_operation, operation_id)
+            def run():
+                gone = self.drawing.delete_operation(operation_id)
+                self.provenance.forget_layer(self.sheets.active_id, operation_id)
+                return gone
+
+            return manage(run)
 
         @app.post(
             "/api/design/operations/{operation_id}/merge-into/{target_id}", dependencies=write

@@ -565,8 +565,9 @@ not enough to tell ten layers apart, especially not on a 1.2 pixel line or for a
 colour-blind eye, so the number is the safety net.
 
 The number is left off shapes too small on screen to carry it, because fifty figures make
-the bed unreadable; zoom in and they appear. What you have selected yourself always gets
-its number, at any zoom level.
+the bed unreadable; zoom in and they appear. Shapes of the same layer close together share
+one number. Where the shape above is in the way, the number stands inside its own shape.
+What you have selected yourself always gets its number, at any zoom level.
 
 The button with the numbered-lines icon in the zoom bar turns them off and on. Its tooltip
 says "Layer numbers are on" or "… are off".

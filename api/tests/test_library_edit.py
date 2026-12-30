@@ -358,6 +358,7 @@ def test_the_schema_is_what_this_suite_thinks_it_is(tmp_path):
     fresh = Library(tmp_path / "fresh.db").path
 
     assert columns_of(fresh) == {
+        "about": {"key", "value"},
         "machine_profile": {
             "id", "name", "laser_type", "power_watt", "lens_mm", "bed_width_mm",
             "bed_height_mm", "device_path", "has_z", "has_autofocus", "machine_uid",

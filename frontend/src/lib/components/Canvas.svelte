@@ -1578,7 +1578,7 @@
 	 * shape is a blot, and fifty blots make the bed unreadable. Anybody who wants to see
 	 * it up close zooms in — then they appear by themselves.
 	 */
-	let layerLabels = $derived.by(() => {
+	let numbered = $derived.by(() => {
 		if (!numbersOn) return [];
 		const perMm = design.design?.units_per_mm;
 		if (!perMm) return [];
@@ -1619,20 +1619,40 @@
 				number,
 				colour: streek.color,
 				box: [x0, y0, x1, y1] as [number, number, number, number],
+				chosen: design.isSelected(element.id),
 				dim: streek.dimmed
 			});
 		}
-		return placeNumbers(labels, {
+		return labels;
+	});
+	/**
+	 * What of the bed is on the screen, in steps of 100 px and a little wider: panning asks
+	 * for this on every move of the pointer. Placing the numbers of 1500 shapes each time took
+	 * 21 ms a move, against 1 ms without them.
+	 */
+	let inView = $derived(
+		[
+			Math.floor(-bedOrigin.x / 100) * 100,
+			Math.floor(-bedOrigin.y / 100) * 100,
+			Math.ceil((canvasWidth - bedOrigin.x) / 100) * 100,
+			Math.ceil((canvasHeight - bedOrigin.y) / 100) * 100
+		]
+			.map((px) => px / scale)
+			.join(' ')
+	);
+	let layerLabels = $derived(
+		placeNumbers(numbered, {
 			px: mmPerPx,
 			size: labelSize,
 			bed,
+			view: inView.split(' ').map(Number) as [number, number, number, number],
 			// The arrows, the X and the Y of the zero point, and the ring of a head that is there.
 			taken: [
 				[-10, -10, 27, 10],
 				[-10, 10, 11, 24]
 			].map((box) => box.map((v) => v * mmPerPx) as [number, number, number, number])
-		});
-	});
+		})
+	);
 
 	// ── Vastklikken ────────────────────────────────────────────────────────────
 	//

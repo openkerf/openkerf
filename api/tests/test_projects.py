@@ -362,6 +362,7 @@ def test_the_routes_save_list_open_rename_and_delete(client, server):
         "name": "Kastje",
         "saved_at": saved.json()["saved_at"],
         "untitled": False,
+        "emptied": None,
         "bed": server.document.bed,
         "keeping": {"state": "saved", "reason": None, "code": None},
     }

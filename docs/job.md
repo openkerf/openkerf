@@ -92,6 +92,9 @@ longer what was burned on the test grid. That last one counts as unverified, and
 chose another laser afterwards. If the setting was verified but on different material, it says *other material* or *other thickness* instead — because "tested" above a number
 that was measured on something else reassures where it should not.
 
+Where the numbers came from is kept in the project, so it is still there when you open it
+again. In a project from another computer it is left out: that library has other settings.
+
 Numbers you typed yourself can be the same as those of a verified setting. That counts as
 *tested* only when everything else is the same too: this machine, the material and the
 thickness of this sheet, this kind of layer, the passes and, for an area, the DPI. On a

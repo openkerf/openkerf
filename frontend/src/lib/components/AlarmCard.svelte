@@ -11,14 +11,21 @@
 	 * machine (decision B3).
 	 */
 	import { again, t } from '$lib/i18n/index.svelte';
+	import { passHeight } from '$lib/room';
 	import Icon from './Icon.svelte';
 	import type { Watchdog } from '$lib/notifications.svelte';
 
 	let { watchdog }: { watchdog: Watchdog } = $props();
+
+	/** The message of a refused command hangs under this one (`Message.svelte`). */
+	let card = $state<HTMLElement | null>(null);
+	$effect(() => {
+		if (card) return passHeight(card, '--alarm-column');
+	});
 </script>
 
 {#if watchdog.show && watchdog.alarm}
-	<div class="alarm" role="alert" aria-live="assertive">
+	<div class="alarm" role="alert" aria-live="assertive" bind:this={card}>
 		<span class="sign"><Icon name="warn" size={20} /></span>
 		<div class="words">
 			<strong>{again(watchdog.alarm.title)}</strong>
