@@ -351,6 +351,7 @@ class ApiServer:
         # thread of its own: a build takes seconds on a heavy design and a request
         # that takes seconds is a request the browser gives up on.
         self.cutpath = CutPath(kernel, self.commands, self.drawing)
+        self.commands.path_of = self.cutpath.of_a_burn
         self.images = Images(kernel, self.commands)
         self.nodes = Nodes(kernel, self.commands)
         self.sheets = Sheets(
@@ -469,6 +470,7 @@ class ApiServer:
         self._thread = None
         self._listeners = []
         self._signals_before = {}
+        self._saving_the_last = False
 
         self.keeper.on_state = lambda state: self._say_project()
         # Last, because it puts the project that was open on the bed. `openkerf-herstel.svg`
@@ -849,6 +851,9 @@ class ApiServer:
         work = self._work()
         payload = self.reader.snapshot()
         payload["work"] = work
+        # Which burn `GET /api/job/burning` is about; the path itself is far too large for
+        # a heartbeat.
+        payload["burn"] = (self.commands.burning() or {}).get("id")
         payload["tiling"] = self._tiling_state()
         payload["series"] = self._series_state()
         # On every heartbeat as well, so that a browser that missed the message about it
@@ -1202,6 +1207,11 @@ class ApiServer:
         def printcut_clear():
             """Forget the alignment. The next job burns where it was drawn again."""
             return manage(self.printcut.clear)
+
+        @app.get("/api/job/burning")
+        def burn_path():
+            """What burns now or burned last, in order and with the clock (the burn screen)."""
+            return self.commands.burning() or {"state": "none"}
 
         @app.post("/api/job/pause", dependencies=write)
         def pause_job():
@@ -4422,13 +4432,16 @@ class ApiServer:
 
     def _save_the_last(self) -> None:
         """What was drawn after the last write must not disappear with the process."""
-        self.document.gate.shut()
+        self._saving_the_last = True
         try:
+            self.document.gate.shut()
             if self.document.dirty:
                 self.keeper.save_now()
             self.projects.stop()
         except Exception as error:
             self.channel(f"The last changes could not be saved: {error}")
+        finally:
+            self._saving_the_last = False
 
     def _write_before_ending(self) -> None:
         """
@@ -4446,6 +4459,10 @@ class ApiServer:
                 continue
 
             def ending(number, frame):
+                # On the same thread, so in the middle of a save it would wait for a lock
+                # that save holds, for ever. A closed window sends more than one.
+                if self._saving_the_last:
+                    return
                 self._save_the_last()
                 before = self._signals_before.get(number)
                 if callable(before):

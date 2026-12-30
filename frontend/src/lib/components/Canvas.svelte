@@ -1881,6 +1881,8 @@
      you pan with. -->
 <svelte:window
 	onkeydown={(e) => {
+		// Under the burn screen: Enter on Pause finished the pen line and did not pause.
+		if (frame?.closest('[inert]')) return;
 		const target = e.target as HTMLElement | null;
 		const ticking = target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
 		if (e.key === ' ' && !ticking && !space) {

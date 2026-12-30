@@ -9,9 +9,10 @@
 		headIsHeld,
 		panelJob,
 		isStalled,
-		pastEstimate,
-		progressFromEstimate,
-		remainingSeconds,
+		heardAt,
+		jobFigures,
+		lastKnownTitle,
+		restText,
 		transportAllowed,
 		machineName,
 		progressIsLive,
@@ -66,7 +67,8 @@
 		sheetId = null,
 		onSortLayers,
 		onLayers,
-		onTestGrid
+		onTestGrid,
+		onBurnScreen
 	}: {
 		control: Controller;
 		device: Device | null;
@@ -133,6 +135,8 @@
 		onSortLayers?: () => void;
 		onLayers?: () => void;
 		onTestGrid?: () => void;
+		/** The large picture of the job, for the tablet beside the laser. */
+		onBurnScreen?: () => void;
 	} = $props();
 
 	// Gap J9: one source for "where does this action live". See screen.svelte.ts.
@@ -823,18 +827,12 @@
 	$effect(() => {
 		if (busyWithWork) machineOpen = false;
 	});
-	let progressPart = $derived.by(() => {
-		const part = job?.progress;
-		if (part === null || part === undefined || !Number.isFinite(part)) return null;
-		// A job that is finished but not signed off by the engine sits at 0.998; we show
-		// that as full, because that is what has happened.
-		return phase === 'done' ? 1 : Math.min(1, Math.max(0, part));
-	});
-	let remaining = $derived(phase === 'done' ? 0 : remainingSeconds(job));
-	/** A Ruida's progress: its burning time over the plan's estimate, said as such.
-	 *  Its step count is packets on the line, not work, and is left out with it. */
-	let estimated = $derived(progressFromEstimate(job));
-	let outrun = $derived(pastEstimate(job));
+	/** A Ruida's step count is packets on the line, not work, and is left out with
+	 *  `estimated`. */
+	let figures = $derived(jobFigures(job, phase));
+	let progressPart = $derived(figures.part);
+	let estimated = $derived(figures.estimated);
+	let rest = $derived(restText(job, phase));
 
 	/**
 	 * Is the card reporting, or remembering?
@@ -847,21 +845,8 @@
 	 */
 	let live = $derived(progressIsLive(device, connection.online));
 	let stale = $derived(!live && busyWithWork);
-	/** When we last heard, if anything says: the server's own outage clock, or how long
-	 *  the controller link has read the same. */
-	let heardAt = $derived.by(() => {
-		if (!connection.online) return connection.since;
-		const held = device?.connection?.held_ms;
-		return typeof held === 'number' ? Date.now() - held : null;
-	});
-	let lastKnown = $derived(
-		progressPart === null
-			? t('job.lastKnown.noProgress', { phase: phaseTitle(phase) })
-			: t('job.lastKnown', {
-					phase: phaseTitle(phase),
-					percent: i18n.number(Math.round(progressPart * 100))
-				})
-	);
+	let heard = $derived(heardAt(device, connection.online, connection.since));
+	let lastKnown = $derived(lastKnownTitle(phase, progressPart));
 
 	// ------------------------------------------------ sending it to the machine
 
@@ -1489,17 +1474,15 @@
 				</div>
 				<div class="now-time">
 					<span>{t('job.elapsed', { time: formatDuration(job?.elapsed_seconds ?? null) })}</span>
-					{#if outrun}<span class="now-rest"
-							>{t('status.pastEstimate', { total: formatDuration(job?.estimate_seconds ?? null) })}</span
-						>{:else if remaining !== null}<span class="now-rest"
-							>{estimated
-								? t('status.remaining.estimated', { remaining: formatDuration(remaining) })
-								: t('status.remaining', { remaining: formatDuration(remaining) })}</span
-						>{/if}
+					{#if rest}<span class="now-rest">{rest}</span>{/if}
 				</div>
 				{#if estimated}
 					<p class="help">{t('job.progressEstimated')}</p>
 				{/if}
+			{/if}
+
+			{#if job && onBurnScreen}
+				<button class="btn" onclick={onBurnScreen}>{t('burn.open')}</button>
 			{/if}
 
 			<!-- Stop stands at the start of the row and pause at the end: the button that
@@ -1543,8 +1526,8 @@
 				{/if}
 			</div>
 
-			{#if stale && heardAt}
-				<p class="help">{t('job.lastKnown.ago', { ago: i18n.ago(heardAt) })}</p>
+			{#if stale && heard}
+				<p class="help">{t('job.lastKnown.ago', { ago: i18n.ago(heard) })}</p>
 			{/if}
 			<p class="help">{phaseBody(phase)}</p>
 			{#if fromPanel}<p class="help">{t('job.fromPanel.body')}</p>{/if}

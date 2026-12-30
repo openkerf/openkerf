@@ -2427,6 +2427,21 @@ if (wanted('53')) {
 	}
 }
 
+/** The burn screen on a tablet, which opens it by itself; the same simulated job. */
+if (wanted('57')) {
+	await seed();
+	const { seconds } = await api('GET', '/api/job/estimate?exact=1');
+	await machineState({ connection: 'connected', phase: 'running', job: { ran: seconds * 0.6, estimate: seconds } });
+	try {
+		await scene('57-burn-screen.png', '/', { width: 1180, height: 820 }, async (page) => {
+			await page.locator('.burn-screen svg').waitFor({ timeout: 10000 });
+			await page.waitForTimeout(1500);
+		});
+	} finally {
+		await machineState(AT_REST);
+	}
+}
+
 /**
  * "Connected, but not alone": the emulator loses two of every five status answers, the way
  * a KH-5030 did with a second program on it, until our own line raises the warning. The

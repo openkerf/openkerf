@@ -257,10 +257,14 @@ test('the test grid: two views, and starting goes over the check on the Burn tab
 			await press(page, start);
 			await page.waitForTimeout(2500);
 			assert.deepEqual(started, [{ work }], 'one start, about the work that was checked');
+			// Near its end first: one that goes away at 10 % was stopped somewhere else.
+			await state({ phase: 'running', job: { ran: 48, estimate: 50 } });
+			await page.waitForTimeout(2500);
 			await state({ phase: 'idle', job: null });
 
 			// Burned: back to step 3, with this grid open.
-			const read = page.getByRole('button', { name: 'Read the test grid' });
+			// On a tablet the burn screen is over the tab, and carries the same step.
+			const read = page.getByRole('button', { name: 'Read the test grid' }).first();
 			await read.waitFor({ timeout: 15000 });
 			await press(page, read);
 			await page.waitForSelector('[role="dialog"] .steps .now');

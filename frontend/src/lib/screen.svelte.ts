@@ -21,6 +21,8 @@ function matches(query: string): boolean {
 	return window.matchMedia(query).matches;
 }
 
+/** A screen under a finger, of any width: an iPad of 1366 px is a tablet too. */
+const TOUCH = '(hover: none) and (pointer: coarse)';
 const TABLET = `(max-width: ${TABLET_MAX}px)`;
 
 class Screen {
@@ -60,6 +62,11 @@ class Screen {
 	 */
 	get noHover() {
 		return this.tablet;
+	}
+
+	/** Does this screen stand beside the laser? Then a job that begins takes it (`burn.svelte.ts`). */
+	get besideLaser() {
+		return this.tablet || matches(TOUCH);
 	}
 
 	/** Follow along; returns a cleanup function. Call it inside an `$effect`. */

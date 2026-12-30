@@ -657,3 +657,21 @@ def test_stop_at_the_very_moment_of_sending_is_sent_again_after_the_job(
     monkeypatch.setattr(link, "start_job", start)
     assert client.post("/api/job/start").status_code == 409
     assert link.calls.count("stop") == 2
+
+
+def test_the_burn_screen_gets_the_plan_the_file_was_made_of(client, server, kernel, monkeypatch):
+    """And after a start the line refuses, the picture of the burn before it stays."""
+    link = a_connected_ruida(client, kernel)
+    a_rectangle(kernel)
+    assert client.post("/api/job/start").status_code == 200
+    path = client.get("/api/job/burning").json()
+    assert path["state"] == "ready"
+    assert path["seconds"] == pytest.approx(server.commands.build_job_bytes().seconds, abs=0.05)
+    assert client.get("/api/status").json()["burn"] == path["id"]
+
+    def taken(*args, **kwargs):
+        raise ConnectionError("The line is taken.")
+
+    monkeypatch.setattr(link, "start_job", taken)
+    assert client.post("/api/job/start").status_code == 409
+    assert client.get("/api/job/burning").json()["id"] == path["id"]

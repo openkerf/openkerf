@@ -7,7 +7,7 @@
 		panelJob,
 		pastEstimate,
 		progressFromEstimate,
-		remainingSeconds,
+		restText,
 		totalSeconds,
 		type Device,
 		type Job,
@@ -75,8 +75,8 @@
 	// the three derivations that fed the buttons here stayed behind — a fourth answer
 	// to "may I pause now" that no template read. `transportAllowed` in `$lib/api` is
 	// the one that counts.
-	let remaining = $derived(remainingSeconds(job));
-	// From the same source as `remaining` — that is the whole fix for gap B1. With
+	let rest = $derived(restText(job, null));
+	// From the same source as `rest` — that is the whole fix for gap B1. With
 	// `job.estimate_seconds` here the bar read "0:00 left of 13:45:04": a remainder
 	// from the clock beside a total from the burn model.
 	let total = $derived(totalSeconds(job));
@@ -195,15 +195,13 @@
 	<span class="time figures">
 		{#if job && outrun}
 			{#if percent !== null}<b class="pct mono">{percent}%</b>{/if}
-			{t('status.pastEstimate', { total: formatDuration(total) })}
-		{:else if job && remaining !== null}
+			{rest}
+		{:else if job && rest !== null}
 			{#if percent !== null}<b class="pct mono">{percent}%</b>{/if}
 			<!-- Two whole messages instead of one sentence with a styled tail: the
 			     emphasis survives (how long is left is the number that counts) and
 			     neither half is a fragment a translator cannot place. -->
-			{estimated
-				? t('status.remaining.estimated', { remaining: formatDuration(remaining) })
-				: t('status.remaining', { remaining: formatDuration(remaining) })}
+			{rest}
 			<span class="of"
 				>{estimated
 					? t('status.total.estimated', { total: formatDuration(total) })

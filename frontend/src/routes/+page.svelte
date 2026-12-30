@@ -3,7 +3,9 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/stores';
-	import { headIsHeld, jobBusy, jobPhase, machineState, mayLeaveWorkArea, transportAllowed } from '$lib/api';
+	import { headIsHeld, heardAt, jobBusy, jobPhase, machineState, mayLeaveWorkArea, progressIsLive, transportAllowed } from '$lib/api';
+	import { burnScreen } from '$lib/burn.svelte';
+	import { screen } from '$lib/screen.svelte';
 	import { Controller } from '$lib/control.svelte';
 	import {
 		DEFAULT_BRIDGES,
@@ -28,11 +30,12 @@
 	import Canvas from '$components/Canvas.svelte';
 	import DesignPanel from '$components/DesignPanel.svelte';
 	import LayersPanel from '$components/LayersPanel.svelte';
+	import BurnScreen from '$components/BurnScreen.svelte';
 	import CutPath from '$components/CutPath.svelte';
 	import JobPanel from '$components/JobPanel.svelte';
 	import StatusBar from '$components/StatusBar.svelte';
 	import ToolRail from '$components/ToolRail.svelte';
-	import Dialog from '$components/Dialog.svelte';
+	import Dialog, { dialogs } from '$components/Dialog.svelte';
 	import Projects from '$components/Projects.svelte';
 	import NameProject from '$components/NameProject.svelte';
 	import Versions from '$components/Versions.svelte';
@@ -185,6 +188,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		if (notifications.shouldAsk) promptOpen = true;
 		watchdog.started();
 	}
+	control.onStopped = () => burnScreen.stopped();
 	control.onStarted = () => {
 		gridRun.started();
 		celebrate();
@@ -1053,6 +1057,12 @@ import { SeriesStore } from '$lib/series.svelte';
 	$effect(() => {
 		watchdog.status(status.device, status.connected);
 	});
+	// And the burn screen, which opens by itself on a tablet: that is the one beside the laser.
+	$effect(() => {
+		const { snapshot, connected } = status;
+		const seen = status.device;
+		untrack(() => burnScreen.follow(seen, snapshot?.burn ?? null, connected, screen.besideLaser));
+	});
 	// The same socket carries the state of a running tile series; the top bar, the
 	// canvas and the Job panel all read this one source.
 	$effect(() => {
@@ -1524,6 +1534,11 @@ import { SeriesStore } from '$lib/series.svelte';
 		if (document.documentElement.dataset.modal) return;
 		const target = event.target as HTMLElement | null;
 		if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+		// Under the burn screen as well; Stop and Pause have their keys in the top bar.
+		if (burnScreen.open) {
+			if (combo === 'escape') burnScreen.open = false;
+			return;
+		}
 		// On a page of the panel the work is there. Measured: a material typed, Enter, and
 		// Backspace once more took the selected shape off the bed.
 		if ((event.key === 'Backspace' || event.key === 'Delete') && target?.closest('.page')) return;
@@ -1726,6 +1741,34 @@ import { SeriesStore } from '$lib/series.svelte';
 />
 
 <div class="main">
+	{#if burnScreen.open}
+		<BurnScreen
+			burn={burnScreen}
+			{phase}
+			live={progressIsLive(device, connection.online)}
+			off={!connection.online ? t('transport.noServer') : control.needsToken ? t('reason.needsToken') : undefined}
+			online={connection.online}
+			head={device?.position.mm ?? null}
+			heardAt={heardAt(device, connection.online, connection.since)}
+			canStop={transportAllowed('stop', { able: control.capabilities?.actions, phase, blocked: control.needsToken || !connection.online })}
+			canPause={transportAllowed('pause', { able: control.capabilities?.actions, phase, blocked: control.needsToken || !connection.online })}
+			canResume={transportAllowed('resume', { able: control.capabilities?.actions, phase, blocked: control.needsToken || !connection.online })}
+			onStop={() => {
+				gridRun.stopped();
+				control.stop();
+			}}
+			onPause={() => control.pause()}
+			onResume={() => control.resume()}
+			onClose={() => {
+				burnScreen.open = false;
+				tab = 'job';
+				landFocus();
+			}}
+		/>
+	{/if}
+	<!-- Out of reach while the burn screen lies over it, but not a window that was open
+	     when the job began: that lies on top, and has to close. -->
+	<div class="behind" inert={burnScreen.open && !dialogs.open}>
 	<ToolRail
 		writeOff={writeRefusal(actionContext)}
 		compact={tablet}
@@ -2108,6 +2151,7 @@ import { SeriesStore } from '$lib/series.svelte';
 					}}
 					onLayers={() => selectTab('layers')}
 					onTestGrid={makeGrid}
+					onBurnScreen={status.snapshot?.burn ? () => (burnScreen.open = true) : undefined}
 					onCutPath={() => (cutPathOpen = true)}
 					colorFor={(id) => design.colorFor(id)}
 		onFocus={async (mm) => {
@@ -2117,6 +2161,7 @@ import { SeriesStore } from '$lib/series.svelte';
 			{/if}
 		</div>
 	</aside>
+	</div>
 </div>
 
 <!-- Camera controls beside the canvas, not in the right-hand panel: you are looking at
@@ -2433,7 +2478,15 @@ import { SeriesStore } from '$lib/series.svelte';
 		}
 	}
 
+	.behind {
+		display: contents;
+	}
+	/* On a low screen the tools ran on below the burn screen. */
+	.behind[inert] {
+		visibility: hidden;
+	}
 	.main {
+		position: relative;
 		flex: 1;
 		display: flex;
 		min-height: 0;

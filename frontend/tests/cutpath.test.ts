@@ -12,6 +12,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+	burnBox,
+	burnedAt,
+	burnedPart,
+	planSeconds,
 	contourCount,
 	contourStarts,
 	contours,
@@ -370,4 +374,42 @@ test('the travel share is the number that says the order is wrong', () => {
 
 	assert.equal(travelShare(steps), 0.2);
 	assert.equal(travelShare([]), 0);
+});
+
+// ------------------------------------------------------------ the burn screen
+
+const raster = (sy: number, extra = {}) =>
+	({ k: 'raster', op: 'r', x0: 10, y0: 20, w: 40, h: 10, sx: 10, sy, ex: 50, ey: 25, t0: 0, t1: 0, t2: 10, ...extra }) as const;
+const line = (x0: number, x1: number, t1: number, t2: number) =>
+	({ k: 'cut', op: 'c', x0, y0: 0, x1, y1: 0, t0: t1, t1, t2 }) as const;
+
+test('a raster fills from the side its sweep starts at', () => {
+	assert.deepEqual(burnedPart(raster(20), 0.25), { x: 10, y: 20, w: 40, h: 2.5 });
+	assert.deepEqual(burnedPart(raster(30), 0.25), { x: 10, y: 27.5, w: 40, h: 2.5 });
+	assert.deepEqual(burnedPart(raster(20, { v: true }), 0.5), { x: 10, y: 20, w: 20, h: 10 });
+	assert.deepEqual(burnedPart(raster(20, { v: true, sx: 50 }), 0.5), { x: 30, y: 20, w: 20, h: 10 });
+});
+
+test('what is burned follows the clock: done, half done and still to come', () => {
+	const steps = [raster(20), line(0, 100, 10, 20), line(100, 200, 20, 30)];
+	const fragments = steps.map((step) => (step.k === 'raster' ? '' : stepPath(step)));
+	const at = (seconds: number) => burnedAt(steps, fragments, seconds);
+	assert.deepEqual([at(5).lines, at(5).now, at(5).areas.get(0)?.h, at(5).op], ['', '', 5, 'r']);
+	assert.deepEqual([at(15).lines, at(15).now, at(15).areas.get(0)?.h], ['', 'M0 0L50 0', 10]);
+	assert.equal(at(20).lines, 'M0 0L100 0');
+	assert.equal(at(Infinity).lines, 'M0 0L100 0M100 0L200 0');
+});
+
+test('a job past its estimate is not drawn as finished', () => {
+	const job = { progress: 0.99, elapsed_seconds: 500, estimated: true };
+	assert.equal(planSeconds(job, 100), 99);
+	assert.equal(planSeconds({ ...job, elapsed_seconds: 30 }, 100), 30);
+	// Steps and not seconds: another laser. Its clock is not the clock of the plan.
+	assert.equal(planSeconds({ progress: 0.5, elapsed_seconds: 7, estimated: false }, 100), 50);
+});
+
+test('the picture holds everything that burns and no travel', () => {
+	const move = { ...line(900, 900, 0, 1), k: 'move' } as const;
+	assert.deepEqual(burnBox([move, raster(20), line(0, 100, 10, 20)]), { x: 0, y: 0, w: 100, h: 30 });
+	assert.equal(burnBox([move]), null);
 });
