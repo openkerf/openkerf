@@ -31,6 +31,7 @@ from .edits import (
 )
 from .looking import LookingFonts, picture, wanted
 from .palette import LOOKS_THE_SAME, colour_distance, normalise
+from .photo_dpi import burned_dpi, joins, set_layer_dpi
 from .picture import Photos
 from .refusals import fault, note
 from .series import require_known_columns
@@ -568,6 +569,9 @@ class Drawing:
             for op in fresh:
                 if op.parent is not None and str(op.type).startswith("op "):
                     self.start_from_the_material(op)
+            for node in shapes:
+                for op in self._layers_of(node):
+                    joins(op, node)
         return {
             "unassigned": [
                 n.id for n in shapes if not self._layers_of(n) and not effects.wobbled(n)
@@ -2846,7 +2850,7 @@ class Drawing:
                         "The DPI has to be between 10 and 2000.",
                         code="layer.dpiRange",
                     )
-                operation.dpi = dpi
+                set_layer_dpi(operation, dpi)
                 applied["dpi"] = dpi
             if fields.get("overscan_mm") is not None:
                 distance = _finite(fields["overscan_mm"], "overscan_mm")
@@ -3000,6 +3004,7 @@ class Drawing:
                 effects.leave_layers(node)
                 if id(node) not in through:
                     operation.add_reference(node)
+                    joins(operation, node)
                 if hasattr(node, "stroke"):
                     node.stroke = Color(wanted)
                     # As the engine does it itself in `element_stroke`: no altered(),
@@ -3153,6 +3158,7 @@ class Drawing:
                 if any(getattr(c, "node", None) is node for c in target.children):
                     continue
                 target.add_reference(node)
+                joins(target, node)
                 moved += 1
             source.remove_node()
         self.user_operations.discard(operation_id)
@@ -3300,6 +3306,7 @@ class Drawing:
                     assigned += 1
                 elif not any(getattr(c, "node", None) is node for c in target.children):
                     target.add_reference(node)
+                    joins(target, node)
                     assigned += 1
                 if colour is not None and hasattr(node, "stroke"):
                     node.stroke = Color(colour)
@@ -4184,8 +4191,6 @@ class Drawing:
         """
         from meerk40t.core.units import UNITS_PER_MM
 
-        dpi = _number(getattr(operation, "dpi", None)) or 500.0
-        step_mm = 25.4 / max(dpi, 1.0)
         overscan_mm = 0.0
         raw = getattr(operation, "overscan", None)
         if raw is not None:
@@ -4203,7 +4208,9 @@ class Drawing:
                 continue
             width = (bounds[2] - bounds[0]) / UNITS_PER_MM
             height = (bounds[3] - bounds[1]) / UNITS_PER_MM
-            lines = max(1.0, height / step_mm)
+            # Per shape: photos in one layer can each have their own.
+            dpi = _number(burned_dpi(operation, node)) or 500.0
+            lines = max(1.0, height * dpi / 25.4)
             scan += lines * (width + 2 * overscan_mm)
             turns += lines
         if not getattr(operation, "bidirectional", True):
@@ -4236,7 +4243,7 @@ class Drawing:
             if str(operation.type) not in FILLS_AN_AREA:
                 return True
             interval = setting.get("interval_mm")
-            dpi = getattr(operation, "dpi", None)
+            dpi = burned_dpi(operation)
             return bool(
                 interval
                 and dpi is not None

@@ -24,6 +24,7 @@ import math
 from . import effects
 from .commands import CommandRunner
 from .design import _visual_angle, shapes_burned_by
+from .photo_dpi import joins, set_layer_dpi
 from .refusals import Refusal, field_label
 
 
@@ -319,6 +320,7 @@ class DesignEditor:
                 # trying exactly that, was left with "it is impossible to add shapes to
                 # that layer" and no reason anywhere on screen.
                 if self._referenced(operation, node):
+                    joins(operation, node)
                     added += 1
                 else:
                     refused.append(node)
@@ -494,7 +496,7 @@ class DesignEditor:
                         "The DPI has to be between 10 and 2000.",
                         code="layer.dpiRange",
                     )
-                operation.dpi = value
+                set_layer_dpi(operation, value)
                 applied["dpi"] = value
             if overscan_mm is not None:
                 distance = _finite(overscan_mm, "overscan_mm")

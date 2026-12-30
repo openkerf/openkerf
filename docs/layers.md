@@ -216,7 +216,10 @@ such as **500 dpi**.
 ### Engraving an area
 
 - **DPI** — how close the lines of the sweep are, between 10 and 2000, 500 by
-  default. Raising it costs time in direct proportion.
+  default. Raising it costs time in direct proportion. A photo has a DPI of its own as
+  well; the number you set last, here or on the photo, is the one that burns. Set here it
+  holds for every photo in the layer, and for each one you add later. When they differ, the field is empty and says so:
+  **The DPI differs per image. A number here applies to all.**
 - **Overscan** in mm — how far the head runs past the edge before it turns,
   between 0 and 50, 0.5 by default.
 - **Engrave back and forth** — burn on the return sweep as well.

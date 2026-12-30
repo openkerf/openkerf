@@ -15,6 +15,7 @@ import re
 from meerk40t.core.units import UNITS_PER_MM
 
 from .effects import effect_of, is_effect, lines_of, path_of, shapes_of, to_machine
+from .photo_dpi import burned_dpi, photo_dpi
 
 # Operation types that carry a laser setting and therefore read as a layer.
 OPERATION_PREFIX = ("op ", "effect ")
@@ -285,7 +286,7 @@ def _image_of(node) -> dict | None:
         "width_mm": x1 - x0,
         "height_mm": y1 - y0,
         "pixels": list(size) if size else None,
-        "dpi": _plain(_attr_or_none(node, "dpi")),
+        "dpi": _plain(photo_dpi(node)),
     }
 
 
@@ -742,7 +743,7 @@ class DesignReader:
             or 1,
             # Only meaningful for raster/image, but every operation carries the fields; the
             # frontend shows them by type.
-            "dpi": _plain(getattr(op, "dpi", None)),
+            "dpi": _plain(burned_dpi(op)),
             "overscan": _plain(getattr(op, "overscan", None)),
             "bidirectional": bool(getattr(op, "bidirectional", True)),
             # Air assist (decision B11). The engine knows three states in `coolant`: 0 leave
