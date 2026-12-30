@@ -38,6 +38,7 @@ from .document import (
     exchanges_the_work,
 )
 from .projects import ProjectError
+from .threads import beside
 
 #: Longer than any order took; after it an edit is refused rather than left hanging.
 PATIENCE_SECONDS = 20.0
@@ -251,7 +252,7 @@ class Passing:
                 if message["status"] < 400:
                     if mine.changes or mine.alone:
                         # Not on the loop: Stop and the status have to get through.
-                        await asyncio.to_thread(self.document.settle)
+                        await beside(self.document.settle)
                     if mine.changes:
                         # A client that asks for the state next sees it.
                         self.document.touch()

@@ -17,7 +17,10 @@ import asyncio
 import copy
 import sys
 import threading
-from concurrent.futures import ThreadPoolExecutor
+
+import anyio
+
+from .threads import beside
 
 #: How often a picture under way asks whether anybody still waits for it.
 STILL_WANTED_SECONDS = 0.05
@@ -38,7 +41,7 @@ def wanted() -> None:
 
 class Looker:
     def __init__(self):
-        self._pool = ThreadPoolExecutor(AT_ONCE, thread_name_prefix="openkerf-looking")
+        self._turn: anyio.CapacityLimiter | None = None  # Made on the loop.
 
     async def look(self, request, calculate):
         """
@@ -62,7 +65,10 @@ class Looker:
             finally:
                 sys.setswitchinterval(usual)
 
-        work = asyncio.get_running_loop().run_in_executor(self._pool, run)
+        self._turn = self._turn or anyio.CapacityLimiter(AT_ONCE)
+        work = asyncio.create_task(beside(run, turn=self._turn))
+        # When the request itself is called off nobody is left to hear how it ended.
+        work.add_done_callback(lambda done: done.cancelled() or done.exception())
         try:
             while not work.done():
                 await asyncio.wait({work}, timeout=STILL_WANTED_SECONDS)

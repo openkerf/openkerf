@@ -142,6 +142,12 @@ Two corollaries learned the hard way:
   does not isolate them. `api/tests/conftest.py` has autouse fixtures that fence both off;
   do not remove them. A script that measures the app may only press what it measures.
 
+- **A test does not start the program as people do.** `Start OpenKerf.command` lets the main
+  thread end, and from there on Python refuses work for every `ThreadPoolExecutor`,
+  `run_in_executor` and `asyncio.to_thread`. Stop answered 500 on somebody's screen while
+  2838 tests were green. Use `threads.beside`, and put what must never fail in
+  `api/tests/test_as_started.py`, which starts the real command in a home folder of its own.
+
 ## The handbook moves with the screen
 
 Whoever changes a feature updates its page **in the same commit**. A page that is a week
