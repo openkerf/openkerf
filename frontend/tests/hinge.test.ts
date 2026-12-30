@@ -40,7 +40,19 @@ async function openHinge() {
 	// boxes, codes and a living hinge"), so a loose match finds two buttons.
 	// The forms are a tablist now (role="tab", like the right-hand panel's tabs).
 	await page.getByRole('tab', { name: 'Living hinge', exact: true }).click();
-	await page.waitForTimeout(600);
+	await answered();
+}
+
+/**
+ * Wait for the answer and not for a guess: with the machine busy the caption of before the
+ * change was read after a fixed 0.6 s. The form asks a moment after the last key.
+ */
+const open = new Set<unknown>();
+let last = 0;
+async function answered() {
+	await page.waitForTimeout(500);
+	const end = Date.now() + 15_000;
+	while ((open.size || Date.now() - last < 200) && Date.now() < end) await page.waitForTimeout(50);
 }
 
 const caption = () =>
@@ -52,7 +64,7 @@ const field = (name: string) => page.getByLabel(name);
 
 async function set(name: string, value: string) {
 	await field(name).fill(value);
-	await page.waitForTimeout(600);
+	await answered();
 }
 
 before(async () => {
@@ -68,6 +80,13 @@ before(async () => {
 
 	browser = await chromium.launch();
 	page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+	page.on('request', (request) => open.add(request));
+	const done = (request: unknown) => {
+		open.delete(request);
+		last = Date.now();
+	};
+	page.on('requestfinished', done);
+	page.on('requestfailed', done);
 	await page.goto(`${BASE}/?tab=design`, { waitUntil: 'domcontentloaded' });
 	await page.waitForTimeout(3000);
 });
@@ -104,7 +123,7 @@ test('the window says how many slits it will cut, and how wide the bridge is', a
 test('the pattern changes the field, not just the label', async (t) => {
 	if (!reachable) return noServer(t, BASE);
 	await page.getByRole('radio', { name: 'Wavy slits' }).click();
-	await page.waitForTimeout(700);
+	await answered();
 
 	const lines = await caption();
 	// A wave sticks out above and below its row, so one row of the twenty gives way.
@@ -118,7 +137,7 @@ test('the pattern changes the field, not just the label', async (t) => {
 	assert.ok(d.includes('Q'), 'the wavy field is drawn without a single curve');
 
 	await page.getByRole('radio', { name: 'Straight slits' }).click();
-	await page.waitForTimeout(700);
+	await answered();
 	const straight = await page.evaluate(
 		() => document.querySelector('.proef svg path.shape')?.getAttribute('d') ?? ''
 	);

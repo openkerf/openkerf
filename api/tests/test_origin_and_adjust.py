@@ -56,68 +56,63 @@ def test_origin_outside_the_bed_is_refused(client):
     assert "outside the bed" in response.json()["detail"]
 
 
-def test_shifting_moves_the_work_and_puts_it_back(kernel, client):
+def test_a_start_moves_the_work_and_never_the_drawing(kernel, tmp_path):
     """
-    The core of J12: the work goes into the machine shifted, and afterwards the drawing is
-    back exactly where it was.
+    The core of J12: the work goes into the machine shifted, and the drawing stays put.
 
-    If that last part does not hold, one press of start moves your design — and the second
-    press moves it again.
+    Also *during* the start. It used to be moved and put back, and who read the bed in that
+    time got it shifted: 60 mm for a shape at 10, with a zero point of 50. Nor does a start
+    leave a step in the undo history.
     """
+    server = ApiServer(kernel, library_path=tmp_path / "s.db")
+    with TestClient(server.build_app()) as client:
+        kernel.console("service device start ruida -i\n")
+        _rect(client)
+        assert client.post("/api/machine/origin", json={"x_mm": 50, "y_mm": 40}).status_code == 200
+        units = server.drawing._units_per_mm()
+
+        def places(nodes):
+            return [tuple(round(v / units, 1) for v in node.bounds[:2]) for node in nodes]
+
+        before = places(kernel.elements.elems())
+        steps = len(kernel.elements.undo._undo_stack)
+        seen = []
+
+        def start(name=None, mutators=()):
+            plan = server.commands.build_plan(mutators)
+            copies = [c for s in plan for c in (getattr(s, "children", None) or [])]
+            seen.append((places(copies), places(kernel.elements.elems())))
+            return []
+
+        server.commands.start_job = start
+        assert client.post("/api/job/start").status_code == 200
+
+    [(burned, drawn)] = seen
+    assert burned == [(pytest.approx(x + 50, abs=0.2), pytest.approx(y + 40, abs=0.2)) for x, y in before]
+    assert drawn == before
+    assert places(kernel.elements.elems()) == before
+    assert len(kernel.elements.undo._undo_stack) == steps
+
+
+def test_a_zero_point_alone_keeps_the_merging_of_the_engine(kernel, client):
+    """Only steps that change the work turn it off; a job with a zero point burns in the
+    order it burns in without one."""
+    from openkerf_api.commands import CommandRunner
     from openkerf_api.drawing import Drawing
 
     _rect(client)
-    drawing = Drawing(kernel)
-    voor = [tuple(node.bounds) for node in kernel.elements.elems()]
-
-    with drawing.shifted({"x_mm": 100, "y_mm": 50}) as shift:
-        assert shift is True
-        tijdens = [tuple(node.bounds) for node in kernel.elements.elems()]
-
-    na = [tuple(node.bounds) for node in kernel.elements.elems()]
-
-    units = drawing._units_per_mm()
-    for (a, b, c, d), (e, f, g, h) in zip(voor, tijdens):
-        assert e == pytest.approx(a + 100 * units)
-        assert f == pytest.approx(b + 50 * units)
-        assert g == pytest.approx(c + 100 * units)
-        assert h == pytest.approx(d + 50 * units)
-    for eerst, laatst in zip(voor, na):
-        assert laatst == pytest.approx(eerst)
-
-
-def test_shift_is_undone_even_when_the_body_raises(kernel, client):
-    """If the planning breaks, the design must not be left shifted."""
-    from openkerf_api.drawing import Drawing
-
-    _rect(client)
-    drawing = Drawing(kernel)
-    voor = [tuple(node.bounds) for node in kernel.elements.elems()]
-
-    with pytest.raises(RuntimeError):
-        with drawing.shifted({"x_mm": 100, "y_mm": 50}):
-            raise RuntimeError("plannen mislukt")
-
-    na = [tuple(node.bounds) for node in kernel.elements.elems()]
-    for eerst, laatst in zip(voor, na):
-        assert laatst == pytest.approx(eerst)
-
-
-def test_shift_does_not_touch_the_undo_history(kernel, client):
-    """
-    Deliberately not through the console command `translate`: that works in an undo scope of
-    its own, and then every start produces two steps the user never made.
-    """
-    from openkerf_api.drawing import Drawing
-
-    _rect(client)
-    drawing = Drawing(kernel)
-    diep = len(kernel.elements.undo._undo_stack)
-
-    with drawing.shifted({"x_mm": 40, "y_mm": 40}):
-        pass
-
-    assert len(kernel.elements.undo._undo_stack) == diep
+    runner = CommandRunner(kernel)
+    root = kernel.root
+    root.opt_merge_ops = root.opt_merge_passes = True
+    seen = []
+    run = runner.run
+    runner.run = lambda command: seen.append((command, root.opt_merge_ops)) or run(command)
+    runner._plan_with_mutators(Drawing(kernel).shift_in_plan({"x_mm": 5, "y_mm": 0}))
+    assert {merging for _, merging in seen} == {True}
+    seen.clear()
+    runner._plan_with_mutators([lambda steps: steps])
+    assert {merging for _, merging in seen} == {False}
+    assert root.opt_merge_ops is True
 
 
 def test_bounds_report_measures_the_bed_from_the_origin(client):
@@ -160,6 +155,7 @@ def test_the_cutcode_that_reaches_the_machine_carries_the_offset(kernel, client)
     test a shift that is undone just *after* the cutcode is built would look exactly
     the same from the outside — and do nothing.
     """
+    from openkerf_api.commands import CommandRunner
     from openkerf_api.drawing import Drawing
 
     operation = client.post("/api/design/operations", json={"type": "cut"}).json()["id"]
@@ -168,14 +164,11 @@ def test_the_cutcode_that_reaches_the_machine_carries_the_offset(kernel, client)
     drawing = Drawing(kernel)
 
     def corners(origin):
-        with drawing.shifted(origin):
-            kernel.console("plan clear copy preprocess validate blob preopt optimize\n")
-            code = list(kernel.planner.default_plan.plan)[0]
-            points = [p for cut in code.flat() for p in (cut.start, cut.end)]
-            return (
-                min(p[0] for p in points),
-                min(p[1] for p in points),
-            )
+        CommandRunner(kernel).build_plan(drawing.shift_in_plan(origin))
+        kernel.console("plan preprocess validate blob preopt optimize\n")
+        code = list(kernel.planner.default_plan.plan)[0]
+        points = [p for cut in code.flat() for p in (cut.start, cut.end)]
+        return min(p[0] for p in points), min(p[1] for p in points)
 
     x0, y0 = corners(None)
     x1, y1 = corners({"x_mm": 100, "y_mm": 60})

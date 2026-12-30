@@ -223,4 +223,4 @@ def test_one_group_and_one_shape_are_two_units(client):
     answer = client.post("/api/design/nest", json={"ids": [a, b], "margin_mm": 3})
 
     assert answer.status_code == 409
-    assert "at least two" in answer.json()["detail"]
+    assert answer.headers["x-openkerf-error"] == "nest.oneGroup"

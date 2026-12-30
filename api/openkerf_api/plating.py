@@ -40,9 +40,9 @@ run does them one press at a time with the same marks, the same redo and the sam
 refusals as any other series.
 """
 
+from .design import outermost_group
 from .edits import DesignError, _finite
 from .effects import with_their_effects
-from .nesting import Nesting
 from .series import placeholders, step_of
 
 #: How much material stays free around the edge, by default. Not nought: a plate is
@@ -399,7 +399,7 @@ class Plating:
             members = self._in_cell(box)
             if len(members) < 2:
                 continue
-            groups = {Nesting._group_of(node) for node in members}
+            groups = {outermost_group(node) for node in members}
             if len(groups) == 1 and None not in groups:
                 # Already one group — the piece you started from, which keeps its own.
                 continue

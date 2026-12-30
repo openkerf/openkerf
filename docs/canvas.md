@@ -40,9 +40,9 @@ The rail on the left holds eight tools; one is active at a time.
 | --- | --- |
 | **Select** | The resting state: pick things up, move, scale, rotate. |
 | **Nodes: select a shape, then drag its points** | Drag the points of one shape, add and remove them, and bend a straight piece into a curve. |
-| **Rectangle** | Click the bed and a 20 mm square is placed there. |
-| **Ellipse** | Click the bed and a circle 20 mm across is placed there. |
-| **Line** | The first click sets the start, the second the end. The line follows the pointer in between. |
+| **Rectangle** | Press and drag: the rectangle gets the size you drag, and the measure stands under it while you do. Hold Shift for a square. A click without dragging places a 20 mm square. Escape while you drag places nothing. |
+| **Ellipse** | The same: drag for the size, with Shift for a circle. A click places a circle 20 mm across. |
+| **Line** | Drag from the start to the end; Shift keeps it to steps of 45 degrees. Or click twice: the first click sets the start, the second the end. |
 | **Point: one spot, for a Dots layer** | One click, one spot, and no size to give it. It lands in a **Dots** layer — the only kind that burns a point — and the tool stays in hand, because points are placed in rows for perforating or for drill marks. Escape or the Select tool ends it. |
 | **Pen: click for a corner, drag for a curve, Enter to finish** | Click for a corner, press and pull for a curve. Enter or a double-click finishes it open; clicking back on the first point closes it; Escape cancels the line. |
 | **Text** | Click the bed and the page **Place text** opens in the panel, with the text itself, **Height (mm)**, **Letter spacing** and **Alignment**. The bed shows the text while you type. |
@@ -93,6 +93,10 @@ way: the whole picture catches the click.
 
 Other ways to select:
 
+- **Double-click a shape in a group** and you hold that one shape, to move or change it inside
+  the group. A click on another shape of the group then takes that one; a click outside the
+  group ends it. With the keyboard, press Enter a second time on the shape. A test grid stays
+  whole: its squares mean nothing once they have been moved apart.
 - **Drag a box** over the bed with Select active. Which way you drag decides what it takes:
   - **left to right**, the box has a solid edge and selects only the shapes lying
     *entirely inside* it. Draw it around the text inside a cut outline and you get the

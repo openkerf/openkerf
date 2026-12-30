@@ -460,6 +460,7 @@ import { SeriesStore } from '$lib/series.svelte';
 
 	async function draw(shape: Record<string, unknown>) {
 		if (!canEdit) return;
+		const had = new Set(design.elements.map((e) => e.id));
 		const result = await edits.draw(shape);
 		if (result.ok) {
 			await design.load();
@@ -473,6 +474,9 @@ import { SeriesStore } from '$lib/series.svelte';
 			// selected instead of placing. Escape or the Select button ends it, and the
 			// rail shows which mode you are in, which is where a mode belongs.
 			if (shape.type !== 'point') tool = 'select';
+			// In hand at once: its size and place are in the panel, to type over.
+			if (tool === 'select')
+				design.selectMany(design.elements.filter((e) => !had.has(e.id)).map((e) => e.id));
 		}
 	}
 
@@ -758,7 +762,8 @@ import { SeriesStore } from '$lib/series.svelte';
 			// it is off screen.
 			await edits.send('/api/design/nest', {
 				ids: design.elements.filter((e) => !e.hidden).map((e) => e.id),
-				margin_mm: 5
+				margin_mm: 5,
+				onto_the_bed: true
 			});
 			await design.load();
 			return;

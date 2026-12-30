@@ -124,7 +124,7 @@ class TileMutator:
 
     Scene coordinates are board coordinates — the design is drawn on the board and the engine
     reads the scene as the bed. So the alignment matrix may be applied directly in the scene,
-    just as `Drawing.shifted` applies the zero point.
+    just as `Drawing.shift_in_plan` applies the zero point.
     """
 
     def __init__(
@@ -769,8 +769,7 @@ class TileRun:
         # Two shifts on top of each other is a mistake you only see on material: the tile
         # matrix already does what the zero point would do, and it is measured rather than
         # set.
-        with self.drawing.shifted(None):
-            self.runner.start_job(f"Tile {index + 1}", mutators=[mutator])
+        self.runner.start_job(f"Tile {index + 1}", mutators=[mutator])
         data["burned"] = sorted(set(data.get("burned", [])) | {index})
         self._write(data)
         return {

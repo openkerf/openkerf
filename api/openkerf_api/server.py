@@ -452,6 +452,9 @@ class ApiServer:
         # Last, because it puts the project that was open on the bed. `openkerf-herstel.svg`
         # is the copy OpenKerf made of the work before it saved by itself.
         self.projects.wake(Path(self.library.path).with_name("openkerf-herstel.svg"))
+        # After the opening above, and from here on after every change.
+        self.document.settle = self._settle
+        self._settle()
 
     # ------------------------------------------------------------------ app
 
@@ -874,14 +877,12 @@ class ApiServer:
             except OSError as e:
                 raise refuse_and_report(_why(e)) from e
 
-        @contextmanager
         def spooling():
             """
-            What every burn of ours passes through on its way to the spooler.
+            Where the work goes, as steps of the plan, for every burn of ours.
 
             Gap J12: when a zero point is set, the work goes into the machine from
-            there. The shift lives only while the plan is being built; after that the
-            drawing is back where it was.
+            there. As a step of the plan: the drawing itself stays where it is.
 
             Print and cut goes on top of that as a mutator, and only when the sheet was
             actually aligned — otherwise this is the same single line it always was.
@@ -896,9 +897,7 @@ class ApiServer:
             mistakes you can only see on material.
             """
             pose = self.printcut.mutators()
-            origin = None if pose else self.motion.origin()
-            with self.drawing.shifted(origin):
-                yield pose
+            return pose or self.drawing.shift_in_plan(self.motion.origin())
 
         @asynccontextmanager
         async def lifespan(app):
@@ -1006,13 +1005,23 @@ class ApiServer:
             # The first file on an empty bed gives the project its name.
             bed = self.document.bed
             names_it = self.projects.takes_a_name()
-            result = bring_in(target)
+            result = bring_in(target, as_one=True)
             if names_it:
                 self.projects.name_after(file.filename or "Project", bed)
             return result
 
-        def bring_in(target: Path) -> dict:
-            """A drawing file onto the sheet, settled into the layers that are there."""
+        def bring_in(target: Path, as_one: bool = False) -> dict:
+            """
+            A drawing file onto the sheet, settled into the layers that are there.
+
+            `as_one` beside other work: then what came in is one group. A file opened as a
+            project of its own is the whole drawing, and stays as it was made.
+            """
+            # One thing to the user, so one step to undo.
+            with self.kernel.elements.undoscope("Add a file"):
+                return load_onto_the_sheet(target, as_one)
+
+        def load_onto_the_sheet(target: Path, as_one: bool) -> dict:
             before = self.design.element_ids()
             before_nodes = {id(node) for node in self.kernel.elements.elems()}
             before_ops = {id(op) for op in self.kernel.elements.ops()}
@@ -1031,6 +1040,10 @@ class ApiServer:
             # One layer per new shape, and the user's layers reused rather than doubled
             # by the engine's classification (see `Drawing.settle_import`).
             settled = self.drawing.settle_import(before_ops, before_nodes)
+            if as_one:
+                self.drawing.one_group(
+                    [n for n in self.kernel.elements.elems() if id(n) not in before_nodes]
+                )
             added = [id_ for id_ in self.design.element_ids() if id_ not in before]
             return {
                 **result,
@@ -1055,19 +1068,20 @@ class ApiServer:
                 # today burns a plate with a frame and no name and says nothing at all.
                 self.series.vet_plain_job()
                 self.drawing.refuse_outside_the_bed(sheet)
-                with spooling() as pose:
-                    # A list attached without a run going is still a list: the places
-                    # this row has no names for read the literal `{name#+2}`, and the
-                    # engine engraves those nine characters (`core/wordlist.py:597`
-                    # only substitutes when there is a value). So the plain button gets
-                    # the same mutator the series burn gets, and the pre-flight can go
-                    # on describing the button it is above — measured on one plate of
-                    # the last sheetful: 409 cut objects without it, 172 with.
-                    #
-                    # `first=True` here on purpose: with no run there is no earlier
-                    # plate, so a jig marked "burn only once" belongs to this one.
-                    mutators = list(pose) + self.series.plain_mutators()
-                    return self.commands.start_job(sheet.get("name"), mutators=mutators)
+                # A list attached without a run going is still a list: the places
+                # this row has no names for read the literal `{name#+2}`, and the
+                # engine engraves those nine characters (`core/wordlist.py:597`
+                # only substitutes when there is a value). So the plain button gets
+                # the same mutator the series burn gets, and the pre-flight can go
+                # on describing the button it is above — measured on one plate of
+                # the last sheetful: 409 cut objects without it, 172 with.
+                #
+                # `first=True` here on purpose: with no run there is no earlier
+                # plate, so a jig marked "burn only once" belongs to this one.
+                # What is left out first: a placed copy is a bare path and no longer
+                # says which name it was.
+                mutators = self.series.plain_mutators() + spooling()
+                return self.commands.start_job(sheet.get("name"), mutators=mutators)
 
             return act(run)
 
@@ -3129,8 +3143,7 @@ class ApiServer:
 
             def run():
                 self.drawing.refuse_outside_the_bed(self._active_sheet())
-                with spooling() as pose:
-                    return self.series.burn(confirm=confirm, mutators=pose)
+                return self.series.burn(confirm=confirm, mutators=spooling())
 
             return with_work(run)
 
@@ -3203,6 +3216,7 @@ class ApiServer:
                 body.get("margin_mm", 3.0),
                 body.get("origin_x_mm", 0.0),
                 body.get("origin_y_mm", 0.0),
+                bool(body.get("onto_the_bed")),
             )
 
         @app.post("/api/design/generate/preview")
@@ -4310,6 +4324,13 @@ class ApiServer:
             except Exception:
                 pass
         self._listeners.clear()
+
+    def _settle(self) -> None:
+        """The colours of the layers. Never a reason to say a change failed that was made."""
+        try:
+            self.drawing.settle_colours()
+        except Exception as error:
+            self._report(fault(f"The layer colours were not set. {type(error).__name__}: {error}"))
 
     def _report(self, e) -> None:
         """

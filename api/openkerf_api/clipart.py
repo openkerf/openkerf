@@ -382,6 +382,7 @@ class Clipart:
                 )
             self.elements.validate_ids()
             self._place(added, width * UNITS_PER_MM, x_mm, y_mm)
+            self.drawing.one_group(added)
 
         self.elements.signal("rebuild_tree", "all")
         self.elements.signal("refresh_scene", "Scene")

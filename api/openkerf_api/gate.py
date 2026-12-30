@@ -248,9 +248,13 @@ class Passing:
 
         async def answering(message):
             if message["type"] == "http.response.start":
-                if mine.changes and message["status"] < 400:
-                    # A client that asks for the state next sees it.
-                    self.document.touch()
+                if message["status"] < 400:
+                    if mine.changes or mine.alone:
+                        # Not on the loop: Stop and the status have to get through.
+                        await asyncio.to_thread(self.document.settle)
+                    if mine.changes:
+                        # A client that asks for the state next sees it.
+                        self.document.touch()
                 mine.leave()
             await send(message)
 

@@ -332,6 +332,6 @@ The bed shows the lines as they burn, in the colour of their layer, and so does 
 
 **Edit path → Nest** slides the selected shapes close together to save material — `Puts the shapes close together to save material`. It needs at least two: `Select at least two shapes to nest.`
 
-Two honest limits. It computes on bounding rectangles rather than real outlines, so two round shapes can end up further apart than strictly necessary — never overlapping, just not optimal. And a group counts as one thing: whatever belongs together moves as a whole and keeps its internal spacing exactly. That last one is not tidiness. A test grid is a measuring instrument, and once its squares have been shuffled relative to each other, "row 3, column 5" means nothing.
+Two honest limits. It computes on bounding rectangles rather than real outlines, so two round shapes can end up further apart than strictly necessary — never overlapping, just not optimal. And a group counts as one thing, a drawing you added included (**Ungroup** it to nest its parts): whatever belongs together moves as a whole and keeps its internal spacing exactly. That last one is not tidiness. A test grid is a measuring instrument, and once its squares have been shuffled relative to each other, "row 3, column 5" means nothing.
 
 The bed menu has a related entry, **Move design to bed**, which nests the whole design — including what lies off screen and cannot be clicked.

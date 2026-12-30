@@ -592,6 +592,14 @@ export const en = {
 	'canvas.layerNumbers.off': 'Layer numbers are off',
 	'canvas.snap.on': 'Snapping is on. Hold Alt to skip it once.',
 	'canvas.snap.off': 'Snapping is off. Hold Alt to use it once.',
+	// The word beside a guide line. Short, because it stands on the work.
+	'canvas.guide.grid': 'grid',
+	'canvas.guide.edge': 'edge',
+	'canvas.guide.centre': 'centre',
+	'canvas.guide.bededge': 'edge of the bed',
+	'canvas.guide.bedmidden': 'centre of the bed',
+	'canvas.guide.sheetedge': 'edge of the sheet',
+	'canvas.guide.velmidden': 'centre of the sheet',
 	'canvas.bedSize': 'bed {width} × {height} mm',
 	'canvas.empty.body': 'Add a design, open a project, or draw with the tools on the left.',
 	'canvas.deeper': 'Shape {index} of {total} under the pointer. Alt+click selects the next one.',
@@ -1807,7 +1815,7 @@ export const en = {
 	'notice.split.nothing': 'This shape is one piece, so there is nothing to split.',
 	'notice.import.added': {
 		one: '1 shape added and selected. Drag it into place.',
-		other: '{n} shapes added and selected. Drag them into place.'
+		other: '{n} shapes added as one group. Drag them into place. Double-click a shape to pick only that one.'
 	},
 	'notice.import.textsMissing': {
 		one: '1 text from the file could not be converted and is missing from the sheet: {texts}.',
@@ -2939,6 +2947,8 @@ export const en = {
 	'api.presetariat.pickOne': 'No setting has been ticked. Tick at least one.',
 	'api.presetariat.noSuchMachine': 'The machine of this setting is no longer in the library. Choose another machine.',
 	'api.nest.needsTwo': 'Select at least two shapes to nest.',
+	'api.nest.oneGroup':
+		'These shapes are one group, and a group keeps its shapes where they are. Ungroup it first.',
 	'api.nest.badMargin': 'With a margin below zero the shapes overlap. Use zero or more.',
 	'api.nodes.notEditable': 'The nodes of this shape cannot be edited.',
 	'api.nodes.noSuchNode': 'That node is no longer there. Select the shape again.',

@@ -529,7 +529,7 @@ class MachineControl:
     # `set_origin`: no hits), so this is our layer. Deliberately no change to the device's
     # `View`: that also carries homing and the canvas size, and a zero point that silently
     # moves the bed is a trap. It is a shift applied once, at the moment the work goes into
-    # the machine — see `Drawing.shifted`.
+    # the machine — see `Drawing.shift_in_plan`.
 
     def origin(self) -> dict | None:
         """The zero point of this machine, or None when none is set."""

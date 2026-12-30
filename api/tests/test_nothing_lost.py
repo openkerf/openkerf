@@ -158,10 +158,10 @@ def test_looking_is_not_a_change(client, server):
         assert server.document.revision == before, path
 
 
-def test_a_shifted_drawing_is_never_the_one_that_is_saved(client, server):
+def test_a_drawing_that_is_different_for_a_moment_is_never_the_one_that_is_saved(client, server):
     """
-    With a zero point set the whole drawing stands aside while a plan is built. A save in
-    that window would put the shifted drawing in the file and call it saved.
+    What a sheet of a series leaves out is hidden while its time is worked out. A save in
+    that window would put the hidden shapes in the file and call it saved.
     """
     import threading
 
@@ -169,9 +169,12 @@ def test_a_shifted_drawing_is_never_the_one_that_is_saved(client, server):
     inside, on = threading.Event(), threading.Event()
 
     def burn():
-        with server.drawing.shifted({"x_mm": 50, "y_mm": 0}):
+        shape = next(iter(server.kernel.elements.elems()))
+        with server.document.aside():
+            shape.hidden = True
             inside.set()
             on.wait(5)
+            shape.hidden = False
 
     other = threading.Thread(target=burn)
     other.start()
@@ -185,8 +188,7 @@ def test_a_shifted_drawing_is_never_the_one_that_is_saved(client, server):
     saver.join()
     client.post("/api/project/new")
     client.post("/api/projects/Untitled/open")
-    left = client.get("/api/design").json()["elements"][0]["bounds"][0]
-    assert left == pytest.approx(10 * 2580, rel=0.01)
+    assert not client.get("/api/design").json()["elements"][0]["hidden"]
 
 
 # --------------------------------------------------------------------- names
@@ -328,8 +330,9 @@ def test_opening_puts_no_group_around_the_drawing(kernel, client):
         rect(client, 60)
         client.post("/api/sheets/sheet-2/activate")
         client.post("/api/sheets/sheet-1/activate")
-    kinds = {n.type for n in kernel.elements.elem_branch.flat()} - {"branch elems"}
-    assert kinds == {"elem rect", "elem ellipse"}
+    # The one the file came in with, and it is directly on the drawing.
+    groups = [n for n in kernel.elements.elem_branch.flat() if n.type == "group"]
+    assert [g.parent.type for g in groups] == ["branch elems"]
     assert shapes(client) == 5
 
 

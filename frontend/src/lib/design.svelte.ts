@@ -144,11 +144,13 @@ export function selectionName(
 		image?: unknown;
 		label?: string;
 		group_id?: string | null;
-	}[]
+	}[],
+	/** The group somebody works inside: then these are shapes out of it. */
+	entered: string | null = null
 ): string {
 	if (chosen.length === 1) return elementName(chosen[0]);
 	const group = chosen[0]?.group_id ?? null;
-	if (group && chosen.every((e) => e.group_id === group))
+	if (group && group !== entered && chosen.every((e) => e.group_id === group))
 		return t('shape.groupOf', { n: chosen.length });
 	return t('panel.shapes', { n: chosen.length });
 }
@@ -809,11 +811,41 @@ export class DesignStore {
 	 */
 	#expand(id: string): string[] {
 		const element = this.elements.find((e) => e.id === id);
-		if (!element?.group_id) return [id];
+		if (!element?.group_id || element.group_id === this.entered) return [id];
 		return this.elements.filter((e) => e.group_id === element.group_id).map((e) => e.id);
 	}
 
+	/**
+	 * The group whose shapes are picked one by one, after a double-click on one of them. Over
+	 * as soon as anything outside it, or nothing, is chosen.
+	 */
+	entered = $state<string | null>(null);
+
+	/**
+	 * One shape out of its group. False when there is nothing to enter: no group, already in
+	 * it, or a test grid, whose squares mean nothing once they have been moved apart.
+	 */
+	enter(id: string): boolean {
+		const group = this.elements.find((e) => e.id === id)?.group_id;
+		if (!group || group === this.entered) return false;
+		const members = this.elements.filter((e) => e.group_id === group).map((e) => e.id);
+		if (this.operations.some((op) => op.grid && op.element_ids.some((m) => members.includes(m))))
+			return false;
+		this.entered = group;
+		this.selectedIds = [id];
+		this.onSelect?.(this.selectedIds);
+		return true;
+	}
+
+	#stayInside(ids: string[]) {
+		if (!this.entered) return;
+		const inside = (id: string) =>
+			this.elements.find((e) => e.id === id)?.group_id === this.entered;
+		if (!ids.length || !ids.every(inside)) this.entered = null;
+	}
+
 	select(id: string | null) {
+		this.#stayInside(id ? [id] : []);
 		const next = id ? this.#expand(id) : [];
 		if (same(next, this.selectedIds)) return;
 		this.selectedIds = next;
@@ -828,6 +860,7 @@ export class DesignStore {
 	 * selected nothing.
 	 */
 	selectMany(ids: string[]) {
+		this.#stayInside(ids);
 		const expanded = new Set<string>();
 		for (const id of ids) this.#expand(id).forEach((member) => expanded.add(member));
 		const next = [...expanded];
@@ -838,6 +871,7 @@ export class DesignStore {
 
 	/** Shift-click: add, or take away again. */
 	toggle(id: string) {
+		this.#stayInside([...this.selectedIds, id]);
 		const members = this.#expand(id);
 		const inside = members.every((m) => this.selectedIds.includes(m));
 		this.selectedIds = inside
@@ -1085,13 +1119,23 @@ export class DesignStore {
 		try {
 			const response = await fetch('/api/design');
 			if (response.ok) {
+				const was = this.design?.work;
 				this.design = await response.json();
 				this.revision += 1;
+				// Another project or sheet uses the same ids over again: what was in hand
+				// there is not what lies here.
+				if (otherBed(was, this.design?.work)) {
+					this.selectedIds = [];
+					this.entered = null;
+				}
 				// Selections that a change made disappear are let go; ids that are still
 				// there stay.
 				const alive = new Set(this.elements.map((e) => e.id));
 				const kept = this.selectedIds.filter((id) => alive.has(id));
 				if (kept.length !== this.selectedIds.length) this.selectedIds = kept;
+				// Nothing of it in hand any more, by an undo for instance.
+				if (this.entered && !this.selectedElements.some((e) => e.group_id === this.entered))
+					this.entered = null;
 				// The memory follows the tree: an adjusted speed is at once what that
 				// colour "does now", including in the strip under the canvas.
 				void this.loadPalette();
@@ -1105,6 +1149,15 @@ export class DesignStore {
 			this.loading = false;
 		}
 	}
+}
+
+/** Is this another project or sheet? See `Document.work` for what is in there. */
+export function otherBed(was: string | undefined, now: string | undefined) {
+	if (!was || !now) return false;
+	const [, bed, , , sheet] = was.split('.');
+	const [, bedNow, , , sheetNow] = now.split('.');
+	// A sheet nobody asked for yet is `None`, and may be the same one.
+	return bed !== bedNow || (sheet !== sheetNow && ![sheet, sheetNow].includes('None'));
 }
 
 function same(a: string[], b: string[]) {

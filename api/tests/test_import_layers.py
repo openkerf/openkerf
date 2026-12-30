@@ -217,9 +217,11 @@ def test_a_group_that_only_gives_its_shapes_a_colour_is_not_kept(client):
     """
     The user's files wrap every blue shape in one `<g fill="#0000ff">` and every red one
     in one `<g stroke="#ff0000">`. Before: `laag1_vel2.svg` came in as two groups of 38
-    and 21, so one click on a letter selected all 38. After: every shape on its own.
+    and 21, so one click on a letter selected all 38. After: under the one group of the
+    whole file every shape is on its own, so a double-click or *Ungroup* gives the letter.
     """
     result = _import(client)
+    client.post("/api/design/ungroup", json={"ids": result["added"]})
 
     design = client.get("/api/design").json()
     assert [e["group_id"] for e in design["elements"]] == [None] * (BLUE + RED)
@@ -232,7 +234,9 @@ def test_an_inkscape_layer_goes_and_a_part_group_stays(client):
     `g12` with 2). After: the layer is gone, the part `g12` (no colour of its own, two
     shapes) is still one group, and the loose rectangle is loose.
     """
-    _import(client, INKSCAPE, "inkscape.svg")
+    ids = _import(client, INKSCAPE, "inkscape.svg")["added"]
+    # The drawing as a whole is one group; this is about what is under it.
+    client.post("/api/design/ungroup", json={"ids": ids})
 
     groups = Counter(e["group_id"] for e in client.get("/api/design").json()["elements"])
     assert groups == {"g12": 2, None: 1}

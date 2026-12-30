@@ -473,7 +473,7 @@ def test_the_cutcode_that_reaches_the_machine_is_scaled_in_y(kernel, server, cli
 def test_nothing_stays_behind_on_the_device_after_the_plan(kernel, server, client):
     """
     A rotary attribute left behind would scale the *next* job as well, and nothing on
-    screen would say so. Removed in a `finally`, like `Drawing.shifted`.
+    screen would say so. Removed in a `finally`, like `Drawing.shift_in_plan`.
     """
     client.post(
         "/api/machine/rotary",

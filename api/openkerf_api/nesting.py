@@ -22,6 +22,7 @@ that were not passed in. Otherwise "put everything back on the bed" (which only 
 shapes it sees) would pull a board apart after all.
 """
 
+from .design import outermost_group
 from .edits import DesignError, _finite
 from .effects import is_effect
 
@@ -35,7 +36,10 @@ class Nesting:
     def elements(self):
         return self.kernel.elements
 
-    def nest(self, ids, margin_mm=3.0, origin_x_mm=0.0, origin_y_mm=0.0) -> dict:
+    def nest(
+        self, ids, margin_mm=3.0, origin_x_mm=0.0, origin_y_mm=0.0, onto_the_bed=False
+    ) -> dict:
+        """`onto_the_bed`: to get at work beside the bed; then one thing is enough."""
         from meerk40t.core.units import UNITS_PER_MM
 
         margin = _finite(margin_mm, "margin_mm")
@@ -58,7 +62,7 @@ class Nesting:
                     "That shape is no longer there. Select the shapes again.",
                     code="edit.staleElement",
                 )
-            groep = self._group_of(node)
+            groep = outermost_group(node)
             leden = self._members(groep) if groep is not None else [node]
             sleutel = id(groep) if groep is not None else id(node)
             if sleutel in eenheden:
@@ -77,7 +81,13 @@ class Nesting:
             }
             volgorde.append(sleutel)
         boxes = [eenheden[key] for key in volgorde]
-        if len(boxes) < 2:
+        if not onto_the_bed and len(boxes) == 1 and len(boxes[0]["ids"]) > 1:
+            raise DesignError(
+                "These shapes are one group, and a group keeps its shapes where they are. "
+                "Ungroup it first.",
+                code="nest.oneGroup",
+            )
+        if len(boxes) < (1 if onto_the_bed else 2):
             raise DesignError(
                 "Select at least two shapes to nest.",
                 code="nest.needsTwo",
@@ -118,25 +128,6 @@ class Nesting:
             "used_width_mm": round(usable, 1),
             "used_height_mm": round(used_height, 1),
         }
-
-    @staticmethod
-    def _group_of(node):
-        """
-        The **outermost** group this shape is in, or nothing.
-
-        Outermost and not nearest: a test board with a grouped caption in it is still one
-        board. The depth is bounded as everywhere we walk up the tree — a cycle in the tree
-        must not become an endless loop.
-        """
-        parent = getattr(node, "parent", None)
-        buitenste = None
-        depth = 0
-        while parent is not None and depth < 20:
-            if getattr(parent, "type", None) == "group":
-                buitenste = parent
-            parent = getattr(parent, "parent", None)
-            depth += 1
-        return buitenste
 
     @classmethod
     def _members(cls, groep) -> list:

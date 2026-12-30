@@ -567,6 +567,13 @@ export const nl: Catalogue = {
 	'canvas.layerNumbers.off': 'Laagnummers staan uit',
 	'canvas.snap.on': 'Vastklikken staat aan. Alt slaat het even over.',
 	'canvas.snap.off': 'Vastklikken staat uit. Met Alt gebruik je het even.',
+	'canvas.guide.grid': 'rooster',
+	'canvas.guide.edge': 'rand',
+	'canvas.guide.centre': 'midden',
+	'canvas.guide.bededge': 'rand van het bed',
+	'canvas.guide.bedmidden': 'midden van het bed',
+	'canvas.guide.sheetedge': 'rand van het vel',
+	'canvas.guide.velmidden': 'midden van het vel',
 	'canvas.bedSize': 'bed {width} × {height} mm',
 	'canvas.empty.body':
 		'Voeg een ontwerp toe, open een project, of teken met het gereedschap links.',
@@ -1747,7 +1754,7 @@ export const nl: Catalogue = {
 	'notice.split.nothing': 'Deze vorm is één stuk, dus er valt niets te splitsen.',
 	'notice.import.added': {
 		one: '1 vorm toegevoegd en geselecteerd. Sleep hem op zijn plek.',
-		other: '{n} vormen toegevoegd en geselecteerd. Sleep ze op hun plek.'
+		other: '{n} vormen toegevoegd als één groep. Sleep ze op hun plek. Dubbelklik op een vorm om alleen die te pakken.'
 	},
 	'notice.import.textsMissing': {
 		one: '1 tekst uit het bestand kon niet worden omgezet en ontbreekt op het vel: {texts}.',
@@ -2793,6 +2800,8 @@ export const nl: Catalogue = {
 	'api.presetariat.pickOne': 'Er is geen instelling aangevinkt. Vink er minstens één aan.',
 	'api.presetariat.noSuchMachine': 'De machine van deze instelling staat niet meer in de bibliotheek. Kies een andere machine.',
 	'api.nest.needsTwo': 'Selecteer minstens twee vormen om te nesten.',
+	'api.nest.oneGroup':
+		'Deze vormen zijn één groep, en in een groep blijft alles op zijn plek. Hef de groep eerst op.',
 	'api.nest.badMargin': 'Met een marge onder nul overlappen de vormen. Neem nul of meer.',
 	'api.nodes.notEditable': 'De knooppunten van deze vorm zijn niet te bewerken.',
 	'api.nodes.noSuchNode': 'Dat knooppunt is er niet meer. Selecteer de vorm opnieuw.',
