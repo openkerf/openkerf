@@ -319,6 +319,7 @@ class ApiServer:
         # layers that are about to go. See `operations.fence_operations`.
         self.operations_path = fence_operations(kernel, operations_path) if operations_path else None
         self.library = Library(library_path or default_path(kernel))
+        self.library.on_sheets = self.document.touch
         self.presetariat = Presetariat(
             self.library,
             Path(self.library.path).with_name("presetariat-cache.json"),

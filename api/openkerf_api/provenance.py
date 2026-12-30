@@ -24,6 +24,8 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .files import write_whole
+
 # More generous than a rounding difference, tighter than a deliberate adjustment. The
 # engine keeps power in per mille, so 0.1% is the finest step there is.
 SPEED_SLACK = 0.01
@@ -44,8 +46,7 @@ class Provenance:
         return data if isinstance(data, dict) else {}
 
     def _write(self, data: dict) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data, indent=1, ensure_ascii=False))
+        write_whole(self.path, json.dumps(data, indent=1, ensure_ascii=False))
 
     # ------------------------------------------------------------ noteren
 

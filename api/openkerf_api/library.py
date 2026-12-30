@@ -17,6 +17,7 @@ import sqlite3
 import unicodedata
 from pathlib import Path
 
+from .files import SHEET_LIST, write_whole
 from .refusals import Refusal, fault, field_label
 
 SCHEMA = """
@@ -317,6 +318,9 @@ def default_path(kernel) -> Path:
 class Library:
     def __init__(self, path):
         self.path = Path(path)
+        #: Called when a sheet got another material from here, or none: that is a change to
+        #: the project, and without it the project kept a material that was gone.
+        self.on_sheets = None
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # Photos as files beside the database: that keeps the database small and the
         # photos simply viewable in a file browser.
@@ -2651,16 +2655,19 @@ class Library:
         `Sheets` re-reads its index on every call, so writing it here is picked up at
         once.
         """
-        sheets = self._read_sheets()
-        touched = 0
-        for sheet in sheets:
-            if sheet.get("material_id") == old_material_id:
-                sheet["material_id"] = new_material_id
-                touched += 1
-        if touched:
-            self._sheets_index.write_text(
-                json.dumps(sheets, indent=1, ensure_ascii=False)
-            )
+        with SHEET_LIST:
+            sheets = self._read_sheets()
+            touched = 0
+            for sheet in sheets:
+                if sheet.get("material_id") == old_material_id:
+                    sheet["material_id"] = new_material_id
+                    touched += 1
+            if touched:
+                write_whole(
+                    self._sheets_index, json.dumps(sheets, indent=1, ensure_ascii=False)
+                )
+        if touched and self.on_sheets is not None:
+            self.on_sheets()
         return touched
 
     # ---------------------------------------------------------------- helpers
