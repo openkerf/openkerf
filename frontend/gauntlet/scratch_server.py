@@ -312,7 +312,14 @@ if __name__ == "__main__":
     args = parser.parse_args()
     root = Path(tempfile.mkdtemp(prefix="openkerf-gauntlet-", dir="/tmp"))
     kernel, server, marker = bootstrap(root, args.frontend, ruida_emulator=args.ruida_emulator)
-    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+
+    def told(*_):
+        # Once: a second signal just after the first came in the `finally` below, before it
+        # was ignored there, and the server then ran on without ever stopping.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, told)
     try:
         server.start()
         emulated = f" | Ruida emulator: {marker['emulator']['ruida']}" if args.ruida_emulator else ""

@@ -439,6 +439,7 @@ export const en = {
 	'reason.busy': 'OpenKerf is still busy with something else',
 	'reason.needsName': 'Type a name first',
 	'reason.needsProjectName': 'Type a name for the project first',
+	'reason.nameChars': 'A name cannot contain {chars}',
 	'reason.nameReserved': 'Windows does not allow this name. Choose another one.',
 	'reason.nameTaken': 'There is already a project called “{name}”. Choose another name.',
 	'reason.noProjectYet': 'Draw or add something first',
@@ -1203,6 +1204,7 @@ export const en = {
 		other: '{n} squares'
 	},
 	'panel.grid.someCells': '{on} of {n} squares',
+	'panel.grid.source': 'test',
 	'panel.grid.cellSaid': 'Row {row}, column {column}: {speed} mm/s, {power}%',
 	'panel.grid.remove': 'Remove test grid',
 	'panel.addLayer': 'Add layer',
@@ -1243,6 +1245,9 @@ export const en = {
 	'notify.job.done': 'Job is done',
 	'notify.job.doneBody': '{name} is done, {time} of burning.',
 	'notify.job.endedBody': '{name} is done.',
+	'notify.job.early': 'The job has stopped',
+	'notify.job.earlyBody':
+		'{name} stopped after {time}, while about {total} was expected. Look at the work in the laser.',
 	// A job on a Ruida's line that ended in failure; the line's sentence is the evidence.
 	'notify.job.failed': 'The job did not finish',
 	'notify.job.failedBody': '{name} stopped before it was done.',
@@ -3172,6 +3177,7 @@ export const en = {
 	'api.machine.adjustRange': '{factor}% is not possible during a job. Choose between {min}% and {max}%.',
 	'api.machine.unknown': 'That machine is no longer there. Choose another one.',
 	'api.machine.unknownKind': 'This kind of machine is not known in this version of OpenKerf. Choose another one from the list.',
+	'api.machine.stillAtWork': 'This machine is still at work, and you could not stop it from another one. Wait until it is done, or press Stop first.',
 	'api.machine.removeActive': 'This is the active machine, so it cannot be removed. Make another machine active first.',
 	'api.machine.profileNoKind': 'OpenKerf does not know what kind this machine is, so its profile would not work anywhere else.',
 	'api.machine.profileNotOurs': 'This is not a machine profile of OpenKerf. Choose a file that ends in {suffix}.',

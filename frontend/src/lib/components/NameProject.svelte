@@ -30,6 +30,7 @@
 		});
 	});
 
+	let leftOut = $state('');
 	const off = $derived(
 		projects.busy ? t('reason.busy') : projects.refusal(typed, null)
 	);
@@ -47,10 +48,10 @@
 		{#if ready}
 			<label class="field-label">
 				<span>{t('nameProject.name')}</span>
-				<NameField bind:value={typed} class="project-name" invalid={Boolean(typed && off && !projects.busy)} onEnter={save} />
+				<NameField bind:value={typed} bind:leftOut class="project-name" invalid={Boolean(typed && off && !projects.busy)} onEnter={save} />
 			</label>
 			<!-- Said under the field while it is wrong, not only on the button that is off. -->
-			<p class="help name-off" role="status">{typed && !projects.busy ? (off ?? '') : ''}</p>
+			<p class="help name-off" role="status">{(typed && !projects.busy && off) || leftOut}</p>
 		{/if}
 	</div>
 	{#snippet footer()}

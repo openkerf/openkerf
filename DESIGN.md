@@ -220,7 +220,7 @@ button, fold, ask row) are drawn.
 There is one theme, light. The system serves two scenes with it: the desk, with a mouse,
 and the tablet beside the machine, possibly with gloves and in poor light. Below 1200px
 the type scale moves up one step, and below 1200px or on a coarse pointer every target
-becomes at least 44px.
+becomes at least 44px. A tablet is the smallest screen to design for: no phone layouts.
 
 **Key Characteristics:**
 - Plain and precise: hairline borders, 6px corners, flat at rest.

@@ -108,6 +108,7 @@
 		else if (!projects.blocked) land(entry.name, '.open');
 	}
 
+	let leftOut = $state('');
 	const renameOff = $derived.by(() => {
 		if (ask?.kind !== 'rename') return undefined;
 		if (projects.busy) return t('reason.busy');
@@ -290,11 +291,11 @@
 		<div class="asking" role="group">
 			<label class="field-label">
 				<span>{t('projects.rename.to', { name: shownName(ask.entry) })}</span>
-				<NameField bind:value={typed} class="rename-name" invalid={Boolean(typed && renameOff && !projects.busy)} onEnter={rename} />
+				<NameField bind:value={typed} bind:leftOut class="rename-name" invalid={Boolean(typed && renameOff && !projects.busy)} onEnter={rename} />
 			</label>
 			<button class="btn" onclick={leave}>{t('common.cancel')}</button>
 			<button class="btn primary" disabled={Boolean(renameOff)} title={renameOff} onclick={rename}>{t('projects.rename')}</button>
-			<p class="help name-off" role="status">{typed !== ask.entry.name && typed && !projects.busy ? (renameOff ?? '') : ''}</p>
+			<p class="help name-off" role="status">{(typed !== ask.entry.name && typed && !projects.busy && renameOff) || leftOut}</p>
 		</div>
 	{:else if ask?.kind === 'delete'}
 		<p class="question" role="alert">

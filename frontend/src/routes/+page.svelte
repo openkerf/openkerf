@@ -1941,10 +1941,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		aria-expanded={panelOpen}
 		onclick={() => (panelOpen = !panelOpen)}
 	>
-		<!-- The grip is the pill, not the column. The button stays 44px wide because a
-		     thumb needs that, but it is transparent: collapsed, a blank 44px strip
-		     otherwise stayed along the edge (gap B6), and that reads as a render fault
-		     rather than as something to push at. -->
+		<!-- The grip is the pill; the button around it is 44px because a thumb needs that. -->
 		<span class="pill" class:closed={!panelOpen} aria-hidden="true"><Icon name="chevron-right" /></span>
 		<span class="vw">{panelOpen ? t('panel.collapse') : t('panel.expand')}</span>
 	</button>
@@ -2518,13 +2515,16 @@ import { SeriesStore } from '$lib/series.svelte';
 
 	.panel.gone { display: none; }
 	/* The grip sits against the edge of the canvas, where your thumb already is. The
-	   touch target is the whole column (44px, thumb size), but what you see is a pill in
-	   the middle: a full 44px column in the panel colour was a blank strip beside the
-	   canvas, and that says nothing. */
+	   touch target is 44px wide, thumb size, but what you see is a pill in the middle. It
+	   lies on the canvas: a column of its own was a blank strip beside the bed. */
 	.panelgrip {
-		align-self: stretch;
+		position: relative;
+		z-index: 5;
+		align-self: center;
 		flex: none;
 		width: 44px;
+		height: 72px;
+		margin-left: -44px;
 		display: grid;
 		place-items: center;
 		border: none;
@@ -2650,6 +2650,11 @@ import { SeriesStore } from '$lib/series.svelte';
 			border-left: none;
 			border-top: 1px solid var(--line);
 			max-height: 45vh;
+		}
+		.panelgrip {
+			align-self: flex-start;
+			height: 56px;
+			margin-left: 0;
 		}
 	}
 </style>

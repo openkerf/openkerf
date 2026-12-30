@@ -458,6 +458,23 @@ def test_a_deleted_project_comes_back_until_it_is_gone_for_good(client, server):
     assert client.post("/api/project/removed/..%2f..").status_code in (404, 405, 409)
 
 
+def test_the_copy_of_a_name_that_ends_in_its_own_number_keeps_it(client):
+    """A copy of "Lampenkap 38" was called "Lampenkap 39", which reads as another lamp."""
+    _draw_two_rects(client)
+    client.post("/api/projects/Lampenkap 38")
+    copy = client.post("/api/projects/Lampenkap 38/duplicate").json()["name"]
+    assert copy == "Lampenkap 38 2"
+    assert client.post(f"/api/projects/{copy}/duplicate").json()["name"] == "Lampenkap 38 3"
+
+
+@pytest.mark.parametrize("name", ["..", "."])
+def test_a_file_called_dots_is_an_ordinary_file(client, name):
+    """".." is its own basename, so it was written over the directory above: a 500."""
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="20mm"></svg>'
+    answer = client.post("/api/job/load", files={"file": (name, svg, "image/svg+xml")})
+    assert answer.status_code < 500, answer.text
+
+
 def test_a_duplicate_and_a_download_do_not_open_anything(client):
     _draw_two_rects(client)
     client.post("/api/projects/Kastje")

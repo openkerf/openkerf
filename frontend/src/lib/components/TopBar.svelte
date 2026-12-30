@@ -122,6 +122,8 @@
 		failed: 'keeping.failed'
 	} as const;
 	const MARK = { saving: 'more', saved: 'ok', failed: 'danger' } as const;
+	/** The signs the field did not take. */
+	let leftOut = $state('');
 	const nameOff = $derived.by(() => {
 		if (naming === null) return undefined;
 		// An empty field is "never mind" and not a mistake.
@@ -354,6 +356,7 @@
 		{#if naming !== null}
 			<NameField
 				bind:value={naming}
+				bind:leftOut
 				label={t('topbar.project.name')}
 				class="project-field"
 				invalid={Boolean(nameOff)}
@@ -394,12 +397,12 @@
 	</div>
 
 	<span class="heard" role="status">{heard}</span>
-	{#if naming !== null && (nameOff || projects.error)}
+	{#if naming !== null && (nameOff || projects.error || leftOut)}
 		<p
 			class="name-trouble"
 			role="alert"
 			style="left: {nameBox?.getBoundingClientRect().left ?? 0}px; top: {nameBox?.getBoundingClientRect().bottom ?? 0}px"
-		>{nameOff ?? again(projects.error)}</p>
+		>{nameOff ?? (again(projects.error) || leftOut)}</p>
 	{/if}
 
 	{#if projectOpen}

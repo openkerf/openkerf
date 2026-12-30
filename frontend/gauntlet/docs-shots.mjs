@@ -2442,6 +2442,32 @@ if (wanted('57')) {
 	}
 }
 
+/** The page What is in the laser?, with a material and a thickness chosen. */
+if (wanted('58')) {
+	await seed();
+	const machine = await api('GET', '/api/library/active-machine');
+	const laser = (laser_type, power_watt) =>
+		api('PATCH', `/api/library/machines/${machine.id}`, { laser_type, power_watt });
+	await laser('co2-glass', 50);
+	const before = new Set((await api('GET', '/api/library/materials')).map((one) => one.id));
+	try {
+		await scene('58-in-the-laser.png', '/?tab=design', {}, async (page) => {
+			await page.locator('.topbar').getByRole('button', { name: 'Choose material' }).click();
+			await page.locator('.page .tile', { hasText: 'Birch plywood' }).click();
+			await page.locator('.page .now', { hasText: 'Birch plywood' }).waitFor();
+			await page.locator('.page .thicknesses').getByRole('button', { name: '3', exact: true }).click();
+			await page.locator('.page .settings dl').waitFor();
+			await page.waitForTimeout(800);
+		});
+	} finally {
+		const sheet = (await api('GET', '/api/sheets')).sheets.find((one) => one.active);
+		await api('PATCH', `/api/sheets/${sheet.id}`, { material_id: null, thickness_mm: null });
+		for (const one of await api('GET', '/api/library/materials'))
+			if (!before.has(one.id) && one.import_batch) await api('DELETE', `/api/library/imports/${one.import_batch}`);
+		await laser(machine.laser_type, machine.power_watt);
+	}
+}
+
 /**
  * "Connected, but not alone": the emulator loses two of every five status answers, the way
  * a KH-5030 did with a second program on it, until our own line raises the warning. The

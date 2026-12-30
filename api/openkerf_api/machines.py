@@ -15,6 +15,7 @@ import secrets
 import socket
 import time
 
+from .busy import the_line_is_in_use
 from .commands import CommandRunner
 from .link import is_ruida, links_for
 from .refusals import Refusal, fault, note
@@ -267,6 +268,7 @@ class MachineManager:
             )
 
         before = {device.path for device in self.kernel.services("device")}
+        self._stay_while_working()
         self.runner.run(f"device add {info_key}")
         created = [
             device
@@ -302,8 +304,24 @@ class MachineManager:
             "active": self.kernel.device.path == device.path,
         }
 
+    def _stay_while_working(self) -> None:
+        """
+        No other machine while this one burns or takes a file.
+
+        A switch closes the line of the machine you leave (`Links.only`), so its job went on
+        without a Stop on the screen, and what was still being sent broke off halfway.
+        """
+        if the_line_is_in_use(self.kernel) in ("burning", "uploading"):
+            raise MachineError(
+                "This machine is still at work, and you could not stop it from another one. "
+                "Wait until it is done, or press Stop first.",
+                code="machine.stillAtWork",
+            )
+
     def activate(self, path: str) -> dict:
         device = self._find(path)
+        if self.kernel.device is not device:
+            self._stay_while_working()
         self.kernel.activate_service_path("device", device.path)
         # One line to a controller: the machine you leave lets go of its Ruida line.
         links_for(self.kernel).only(device)

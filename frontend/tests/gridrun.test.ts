@@ -125,6 +125,16 @@ test('a test grid that has burned leads back to its photo; one that did not, doe
 		assert.equal(gridRun.phase, 'burned');
 		gridRun.read();
 		assert.deepEqual(opened, [7]);
+
+		// Stopped at the laser itself: gone at 10 of 100 seconds, and nobody says why.
+		for (const [ran, phase] of [[10, 'check'], [95, 'burned']] as const) {
+			start();
+			const one = { ...job, progress_basis: 'estimate', elapsed_seconds: ran, estimate_seconds: 100 };
+			gridRun.status(device({ activity: 'running' }, { idle: false, queue_length: 1, jobs: [one] }), true);
+			gridRun.status(device(), true);
+			assert.equal(gridRun.phase, phase, `${ran} of 100 seconds`);
+			gridRun.clear();
+		}
 		assert.equal(gridRun.id, null);
 
 		// Broken off, and stopped.

@@ -16,6 +16,7 @@ import {
 	ago,
 	bindLanguage,
 	dateTime,
+	dateTimes,
 	toDate,
 	detect,
 	list,
@@ -111,6 +112,10 @@ class I18n {
 	/** The moment a server's date means; it stores UTC without saying so. */
 	date(when: string | number | Date): Date | null {
 		return toDate(when);
+	}
+
+	dateTimes(moments: string[]): string[] {
+		return dateTimes(moments);
 	}
 
 	dateTime(when: string | number | Date | null | undefined): string {

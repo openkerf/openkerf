@@ -530,7 +530,7 @@ A test grid without a photo says:
 > Burn this test grid and take a photo of it. Straight from above, with everything in view.
 > You align the corners afterwards.
 
-**Add a photo** takes one from the camera or from a file. On a phone or a tablet it opens
+**Add a photo** takes one from the camera or from a file. On a tablet it opens
 the camera straight away, so the shot can be taken at the machine.
 
 **When it goes wrong.** An empty file or a failed upload gives *Saving the photo failed.*

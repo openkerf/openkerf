@@ -176,6 +176,8 @@ and this is where those can come from if you have not burned a test grid yet.
 
 Out of the wizard: **Add another machine** or **To the design**.
 
+While a machine burns or receives a file you cannot go to another one: "This machine is still at work, and you could not stop it from another one. Wait until it is done, or press Stop first."
+
 ## Your sheet and its material
 
 The work area opens with an empty bed, drawn to scale, with rulers in millimetres along
@@ -205,6 +207,8 @@ than yours the page says so. Try it on a scrap piece first, or press **Make a te
 
 Everything you draw or add after that starts with these settings. Layers that were there
 already keep their own values until you press **Use on {n} layers**. One undo takes that back.
+
+![The page What is in the laser? in the panel on the right: the chosen material and thickness at the top, and under Settings for this sheet what the library has for cutting, for lines and for areas, each with what it is worth.](images/58-in-the-laser.png)
 
 You may skip all this. "New layers get their speed and power from it. You can also draw first
 and choose later."
@@ -295,6 +299,9 @@ automatically."
 > again** in that question saves and then goes on with what you asked for; when it does not
 > work it says "Saving still fails." and you choose again.
 
+A name is also the name of a file, so some signs cannot be in it. They are left out while you
+type, and a line under the field says which: "A name cannot contain {chars}".
+
 On a window narrower than 880 px a small mark stands for the word: a check when it is saved,
 three dots while it saves, a red exclamation mark when it is not. The name stands beside it
 when there is room.
@@ -318,6 +325,7 @@ Do it again if you still want it."
 ### Going back to a previous version
 
 **Previous versions…** lists earlier moments of the project, each with a picture.
+Two versions of the same minute show their seconds.
 **Restore this version** puts it on the bed; what you had is kept as a version too, so you
 can undo it in the same window. A notice above the bed says which version it is, until you
 close it or open something else. **Open as a copy** leaves the project alone and makes a

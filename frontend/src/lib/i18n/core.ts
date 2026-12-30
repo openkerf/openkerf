@@ -282,6 +282,16 @@ export function dateTime(when: string | number | Date | null | undefined): strin
 	return new Intl.DateTimeFormat(locale(), { dateStyle: 'short', timeStyle: 'short' }).format(then);
 }
 
+/** The same moments with seconds, for the ones that would otherwise read alike. */
+export function dateTimes(moments: string[]): string[] {
+	const short = moments.map((one) => dateTime(one));
+	return moments.map((one, i) => {
+		const then = toDate(one);
+		if (!then || short.indexOf(short[i]) === short.lastIndexOf(short[i])) return short[i];
+		return new Intl.DateTimeFormat(locale(), { dateStyle: 'short', timeStyle: 'medium' }).format(then);
+	});
+}
+
 export function toDate(when: string | number | Date): Date | null {
 	const then = when instanceof Date ? when : new Date(typeof when === 'string' ? sqlToIso(when) : when);
 	return Number.isNaN(then.getTime()) ? null : then;
@@ -321,6 +331,11 @@ export function again<T extends string | null | undefined>(text: T): T {
 
 /** The request did not arrive, or its answer did not. */
 export function noAnswer(cause: unknown): string {
+	// What a browser throws when there is no line: "Failed to fetch" tells nobody anything.
+	if (cause instanceof TypeError)
+		return keep(() =>
+			t(globalThis.navigator?.onLine === false ? 'error.noNetwork' : 'error.serverGone')
+		);
 	const message = cause instanceof Error ? cause.message : String(cause);
 	return keep(() => t('error.network', { message }));
 }

@@ -6,10 +6,12 @@
 	 * A name is a file name, so what a file name cannot hold does not get into the field.
 	 * The rule is `typedName`, one with `cleanName` and with the API's.
 	 */
-	import { typedName } from '$lib/projects.svelte';
+	import { t } from '$lib/i18n/index.svelte';
+	import { refusedSigns, typedName } from '$lib/projects.svelte';
 
 	let {
 		value = $bindable(),
+		leftOut = $bindable(''),
 		label,
 		class: name = '',
 		invalid = false,
@@ -18,6 +20,8 @@
 		onLeave
 	}: {
 		value: string;
+		/** What was left out while typing, as a sentence: a sign may not vanish without a word. */
+		leftOut?: string;
 		/** What it is the field of, when no `<label>` stands around it. */
 		label?: string;
 		class?: string;
@@ -31,11 +35,14 @@
 	let field = $state<HTMLInputElement | null>(null);
 	// It appears because somebody asked to type here, with the old name ready to go.
 	$effect(() => {
+		leftOut = '';
 		field?.focus();
 		field?.select();
 	});
 
 	function typed(input: HTMLInputElement) {
+		const signs = refusedSigns(input.value);
+		if (signs) leftOut = t('reason.nameChars', { chars: signs });
 		const kept = typedName(input.value);
 		if (kept !== input.value) {
 			const at = Math.max(0, (input.selectionStart ?? kept.length) - (input.value.length - kept.length));

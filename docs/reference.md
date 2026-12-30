@@ -486,7 +486,8 @@ and the buttons "Not now" and "Turn on notifications". Saying no here costs
 nothing: the browser is only asked after a yes, and you can turn it on later in
 the Notifications page.
 
-What arrives: the job is done, the connection dropped during a job, and the
+What arrives: the job is done, the job went away long before its time was up ("The job has
+stopped", as when somebody presses stop on the laser itself), the connection dropped during a job, and the
 progress counter has stopped moving. The page ends with the limit, in the
 app's own words: "OpenKerf cannot see fire or smoke and does not stop the
 machine. Stay near a running job."

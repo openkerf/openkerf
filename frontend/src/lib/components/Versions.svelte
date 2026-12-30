@@ -25,6 +25,8 @@
 	/** Pictures that did not come: a version from before they existed has none. */
 	let bare = $state<Record<string, boolean>>({});
 	const name = $derived(projects.current?.name ?? null);
+	/** Two of one minute read alike, so those say their seconds. */
+	const when = $derived(i18n.dateTimes((versions ?? []).map((one) => one.saved_at)));
 	const busy = $derived(projects.busy ? t('reason.busy') : undefined);
 
 	$effect(() => {
@@ -57,7 +59,7 @@
 		{#if versions?.length}
 			<p class="help">{t('versions.help')}</p>
 			<ul>
-				{#each versions as version (version.id)}
+				{#each versions as version, i (version.id)}
 					<li class="version">
 						<span class="picture">
 							{#if name !== null && !bare[version.id]}
@@ -71,9 +73,9 @@
 								<Icon name="empty" size={20} />
 							{/if}
 						</span>
-						<span class="when">{i18n.dateTime(version.saved_at)}</span>
-						<button class="btn copy" disabled={Boolean(busy)} title={busy} aria-label={`${t('versions.copy')}, ${i18n.dateTime(version.saved_at)}`} onclick={() => copy(version)}>{t('versions.copy')}</button>
-						<button class="btn back" disabled={Boolean(busy)} title={busy} aria-label={`${t('versions.restore')}, ${i18n.dateTime(version.saved_at)}`} onclick={() => back(version)}>{t('versions.restore')}</button>
+						<span class="when">{when[i]}</span>
+						<button class="btn copy" disabled={Boolean(busy)} title={busy} aria-label={`${t('versions.copy')}, ${when[i]}`} onclick={() => copy(version)}>{t('versions.copy')}</button>
+						<button class="btn back" disabled={Boolean(busy)} title={busy} aria-label={`${t('versions.restore')}, ${when[i]}`} onclick={() => back(version)}>{t('versions.restore')}</button>
 					</li>
 				{/each}
 			</ul>

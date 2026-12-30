@@ -54,6 +54,11 @@ export function cleanName(raw: string): string {
 	return Array.from(kept).slice(0, MAX_NAME).join('').replace(/[. ]+$/, '');
 }
 
+/** The signs in it that a file name cannot hold, each once; the unseen ones go unsaid. */
+export function refusedSigns(raw: string): string {
+	return [...new Set(raw.match(/[/\\:*?"<>|]/g) ?? [])].join(' ');
+}
+
 /** What may stand in the field while somebody types: a space at the end is a beginning. */
 export function typedName(raw: string): string {
 	const kept = (raw ?? '').replace(REFUSED, '').replace(/^[. ]+/, '');
