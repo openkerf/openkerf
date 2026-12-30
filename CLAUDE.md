@@ -148,6 +148,11 @@ Two corollaries learned the hard way:
   2838 tests were green. Use `threads.beside`, and put what must never fail in
   `api/tests/test_as_started.py`, which starts the real command in a home folder of its own.
 
+- **A file that one thread writes and another reads goes through `files.write_whole`.**
+  `Path.write_text` empties it first. The page asked for the list of sheets just then, got
+  "none", and one empty sheet was written over three. For months it showed only as a test
+  that failed now and then: an unexplained failure is a finding, not noise.
+
 ## The handbook moves with the screen
 
 Whoever changes a feature updates its page **in the same commit**. A page that is a week

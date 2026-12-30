@@ -95,6 +95,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .edits import DesignError
+from .files import write_whole
 from .refusals import note
 
 #: How many rows we carry. A workshop does not read a two-thousand-row list, and
@@ -1190,8 +1191,7 @@ class Series:
         if data is None:
             self.path.unlink(missing_ok=True)
             return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data, indent=1, ensure_ascii=False))
+        write_whole(self.path, json.dumps(data, indent=1, ensure_ascii=False))
 
     # ------------------------------------------------------------- the design
 

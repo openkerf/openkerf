@@ -14,6 +14,7 @@ import math
 from pathlib import Path
 
 from .edits import DesignError
+from .files import write_whole
 from .tiling import (
     Alignment,
     Point,
@@ -322,8 +323,7 @@ class TileRun:
         if data is None:
             self.path.unlink(missing_ok=True)
             return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data, indent=1, ensure_ascii=False))
+        write_whole(self.path, json.dumps(data, indent=1, ensure_ascii=False))
 
     # ------------------------------------------------------------ layout
 

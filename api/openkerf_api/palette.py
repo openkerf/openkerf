@@ -32,6 +32,8 @@ import math
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .files import write_whole
+
 # Without an active machine the memory hangs off nothing. We do not throw it away then —
 # one key for "no machine chosen yet" is better than a user who loses their settings as soon
 # as they connect their laser. With the first real machine it does start over; that is
@@ -101,8 +103,7 @@ class Palette:
         return data if isinstance(data, dict) else {}
 
     def _write(self, data: dict) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data, indent=1, ensure_ascii=False))
+        write_whole(self.path, json.dumps(data, indent=1, ensure_ascii=False))
 
     # ------------------------------------------------------------- noteren
 

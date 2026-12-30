@@ -23,6 +23,7 @@ import shutil
 from pathlib import Path
 
 from .edits import DesignError, _finite, _positive, find_nodes
+from .files import SHEET_LIST, write_whole
 
 MAX_SHEETS = 20
 
@@ -62,15 +63,16 @@ class Sheets:
     def _read(self) -> list[dict]:
         try:
             data = json.loads(self.index_path.read_text())
-        except (OSError, ValueError):
+        except (FileNotFoundError, ValueError):
+            # Only "there is no list" is no sheets. A disk that refuses is told: an empty
+            # answer here has a new list written over the real one.
             return []
         for sheet in data if isinstance(data, list) else []:
             sheet.setdefault("tiling", dict(DEFAULT_TILING))
         return data if isinstance(data, list) else []
 
     def _write(self, sheets: list[dict]) -> None:
-        self.directory.mkdir(parents=True, exist_ok=True)
-        self.index_path.write_text(json.dumps(sheets, indent=1, ensure_ascii=False))
+        write_whole(self.index_path, json.dumps(sheets, indent=1, ensure_ascii=False))
 
     def _file(self, sheet_id: str) -> Path:
         return self.directory / f"{sheet_id}.svg"
@@ -174,8 +176,19 @@ class Sheets:
         That saves an empty state nobody understands: a project without a sheet
         does not exist, no more than a laser without a bed.
         """
+        with SHEET_LIST:
+            sheets = self._list()
+        # Not under that lock: the status asks for the list on the loop that Stop needs too,
+        # and loading a sheet can take seconds.
+        self._materialiseer()
+        return sheets
+
+    def _list(self) -> list[dict]:
         sheets = self._read()
         if not sheets:
+            if self.index_path.exists():
+                # It is there and cannot be read: kept beside it, not written over.
+                self.index_path.replace(self.index_path.with_suffix(".unreadable"))
             width, height = self._bed()
             sheets = [
                 {
@@ -197,7 +210,6 @@ class Sheets:
             self._write(sheets)
         if self._active is None or all(s["id"] != self._active for s in sheets):
             self._active = sheets[0]["id"]
-        self._materialiseer()
         return sheets
 
     def _materialiseer(self) -> None:
@@ -255,7 +267,7 @@ class Sheets:
         material_id=None,
         thickness_mm=None,
     ) -> dict:
-        with self.document.lock:
+        with self.document.lock, SHEET_LIST:
             return self._add(name, width_mm, height_mm, material_id, thickness_mm)
 
     def _add(self, name, width_mm, height_mm, material_id, thickness_mm) -> dict:
@@ -376,7 +388,7 @@ class Sheets:
         return block
 
     def update(self, sheet_id: str, **fields) -> dict:
-        with self.document.lock:
+        with self.document.lock, SHEET_LIST:
             return self._update(sheet_id, **fields)
 
     def _update(self, sheet_id: str, **fields) -> dict:
@@ -404,6 +416,7 @@ class Sheets:
         return self.state()
 
     def remove(self, sheet_id: str) -> dict:
+        # Not under SHEET_LIST as a whole: it may load another sheet (`_ensure`).
         with self.document.lock:
             return self._remove(sheet_id)
 
@@ -420,10 +433,10 @@ class Sheets:
             # of a removed sheet stay on the canvas.
             other = next(s for s in sheets if s["id"] != sheet_id)
             self.activate(other["id"])
-            sheets = self._read()
         self._file(sheet_id).unlink(missing_ok=True)
         self._layers_file(sheet_id).unlink(missing_ok=True)
-        self._write([s for s in sheets if s["id"] != sheet_id])
+        with SHEET_LIST:
+            self._write([s for s in self._read() if s["id"] != sheet_id])
         self.document.touch()
         return self.state()
 
@@ -440,8 +453,9 @@ class Sheets:
             old.unlink(missing_ok=True)
         for old in self.directory.glob("*.layers.json"):
             old.unlink(missing_ok=True)
-        self.index_path.unlink(missing_ok=True)
-        self._active = None
+        with SHEET_LIST:
+            self.index_path.unlink(missing_ok=True)
+            self._active = None
         # There is nothing to load and the tree has just been emptied; without this
         # `_ensure` would still want to fetch the sheet we just threw away.
         self._loaded = True
@@ -620,7 +634,10 @@ class Sheets:
                 if name in names:
                     self._file(sheet["id"]).write_bytes(bundle.read(name))
                     break
-        self._write(sheets)
-        self._active = active if any(s["id"] == active for s in sheets) else sheets[0]["id"]
+        with SHEET_LIST:
+            self._write(sheets)
+            self._active = (
+                active if any(s["id"] == active for s in sheets) else sheets[0]["id"]
+            )
         # The design itself follows from the same file; nothing left to fetch.
         self._loaded = True
