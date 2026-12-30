@@ -73,7 +73,7 @@ def offset_geometry(geom, distance: float, check=None):
 
     check = check or (lambda: None)
     closed, made = [], []
-    for contour in _contours(geom):
+    for contour in _joined_at_their_ends(_contours(geom)):
         check()
         points = _polyline(contour, distance)
         ring = _tidy(points[:-1]) if abs(points[0] - points[-1]) <= SAME else points[:0]
@@ -212,6 +212,129 @@ def _beside_a_line(points, distance: float, check):
         for start, end in zip(run, run[1:]):
             out.line(complex(start), complex(end))
     return out if out.index else None
+
+
+def hang_together(shapes, colours) -> list[list[int]]:
+    """
+    Which of these shapes are pieces of one outline, as groups of places in the list.
+
+    For a drawing whose lines each came in as a shape: together selected they are the
+    rectangle somebody sees. Of one colour, because another colour is another layer.
+    """
+    contours, owner = [], []
+    for k, geom in enumerate(shapes):
+        for contour in _contours(geom) if geom is not None else ():
+            contours.append(contour)
+            owner.append(k)
+    group = list(range(len(shapes)))
+
+    def head(k):
+        while group[k] != k:
+            k = group[k]
+        return k
+
+    def together(one, other):
+        a, b = head(owner[one]), head(owner[other])
+        if colours[owner[one]] == colours[owner[other]]:
+            group[max(a, b)] = min(a, b)
+
+    once, again = _without_repeats(contours)
+    for one, other in again:
+        together(one, other)
+    for n, other in enumerate(_mates([contours[k] for k in once])[1]):
+        if other is not None:
+            together(once[n // 2], once[other // 2])
+    found: dict = {}
+    for k in range(len(shapes)):
+        found.setdefault(head(k), []).append(k)
+    return list(found.values())
+
+
+def _without_repeats(contours) -> tuple[list, list]:
+    """
+    The places of the contours without the open lines that are there twice, whichever way
+    they were drawn, and which line each of those repeats.
+
+    The two would go on in each other at both ends: a contour there and back, with a line
+    on both sides of it.
+    """
+    once, again, seen = [], [], {}
+    for k, contour in enumerate(contours):
+        rows = contour.segments[: contour.index]
+        if abs(rows[0][0] - rows[-1][4]) > CRUMB:
+            way = [
+                (round(complex(row[c]).real / TOUCHING), round(complex(row[c]).imag / TOUCHING))
+                for row in rows
+                for c in (0, 1, 3, 4)
+            ]
+            first = seen.setdefault(min(tuple(way), tuple(way[::-1])), k)
+            if first != k:
+                again.append((k, first))
+                continue
+        once.append(k)
+    return once, again
+
+
+def _mates(contours) -> tuple[list, list]:
+    """The ends of the contours, 2k and 2k + 1 for contour k, and which end each goes on in."""
+    ends = []
+    for contour in contours:
+        ends += [complex(contour.segments[0][0]), complex(contour.segments[contour.index - 1][4])]
+    cells: dict = {}
+    for n, place in enumerate(ends):
+        cells.setdefault((place.real // CRUMB, place.imag // CRUMB), []).append(n)
+    beside = []
+    for place, n in zip(ends, range(len(ends))):
+        x, y = place.real // CRUMB, place.imag // CRUMB
+        beside.append(
+            [
+                m
+                for i in (-1, 0, 1)
+                for j in (-1, 0, 1)
+                for m in cells.get((x + i, y + j), ())
+                if m != n and abs(ends[m] - place) <= CRUMB
+            ]
+        )
+    return ends, [
+        near[0] if len(near) == 1 and len(beside[near[0]]) == 1 else None for near in beside
+    ]
+
+
+def _joined_at_their_ends(contours) -> list:
+    """
+    Loose lines that go on in each other, as one contour.
+
+    A drawing program may write the four sides of a rectangle as four lines. Each by itself
+    got a line beside it, on a side that went by the way it was drawn: 2 mm outside a
+    rectangle of 40 x 20 mm lay inside it, and the four crossed at the corners. Where more
+    than two ends come together nobody can say which go on in which, so those stay as they
+    are.
+    """
+    from meerk40t.core.geomstr import Geomstr
+
+    contours = [contours[k] for k in _without_repeats(contours)[0]]
+    ends, mate = _mates(contours)
+    joined, done = [], set()
+    # From a free end first; what is left after that goes round.
+    for first in sorted(range(len(ends)), key=lambda n: (mate[n] is not None, n)):
+        if first // 2 in done:
+            continue
+        run, here, last = Geomstr(), first, None
+        while here is not None and here // 2 not in done:
+            done.add(here // 2)
+            rows = contours[here // 2].segments[: contours[here // 2].index].copy()
+            if here % 2:
+                rows = rows[::-1, ::-1].copy()
+            if last is not None:
+                rows[0][0] = last
+            for row in rows:
+                run.append_segment(*row)
+            last = rows[-1][4]
+            here = mate[here ^ 1]
+        if here == first:
+            run.segments[run.index - 1][4] = run.segments[0][0]
+        joined.append(run)
+    return joined
 
 
 def _meet(run, other) -> bool:

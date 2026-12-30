@@ -22,6 +22,7 @@ import threading
 import time
 import uuid
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -470,6 +471,8 @@ class ApiServer:
         self._thread = None
         self._listeners = []
         self._signals_before = {}
+        #: Only for Stop, see `stop_job`.
+        self._stop_lane = ThreadPoolExecutor(2, thread_name_prefix="openkerf-stop")
         self._saving_the_last = False
 
         self.keeper.on_state = lambda state: self._say_project()
@@ -890,7 +893,7 @@ class ApiServer:
             self._report(e)
             return answer(e, status)
 
-        def require_write(request: Request):
+        async def require_write(request: Request):
             if self.local_only:
                 return
             if not token_matches(extract_token(request.headers), self.token):
@@ -1222,9 +1225,16 @@ class ApiServer:
             return act(self.commands.resume)
 
         @app.post("/api/job/stop", dependencies=write)
-        def stop_job():
-            """Realtime abort. Must stay reachable in one call, always."""
-            return act(self.commands.stop)
+        async def stop_job():
+            """
+            Realtime abort. Must stay reachable in one call, always.
+
+            In a lane of its own: the other routes share forty threads, and a stop pressed
+            while forty of them wait for a save would wait along.
+            """
+            return await asyncio.get_running_loop().run_in_executor(
+                self._stop_lane, act, self.commands.stop
+            )
 
         @app.post("/api/spooler/clear", dependencies=write)
         def clear_queue():
@@ -1261,8 +1271,12 @@ class ApiServer:
 
             return manage(run)
 
+        def what_may_go(discard: str) -> bool | str:
+            """`?discard=1` is all of it; else the change that somebody was asked about."""
+            return discard in ("1", "true") or discard
+
         @app.post("/api/project/new", dependencies=write)
-        def new_project(discard: bool = False):
+        def new_project(discard: str = ""):
             """
             Starting over: an empty design, one empty sheet, no project yet.
 
@@ -1275,7 +1289,7 @@ class ApiServer:
             """
 
             def run():
-                self.projects.new(discard)
+                self.projects.new(what_may_go(discard))
                 return {"new": True, **self.sheets.state()}
 
             return manage(run)
@@ -1302,9 +1316,9 @@ class ApiServer:
             return on_disk(self.projects.save, name)
 
         @app.post("/api/projects/{name}/open", dependencies=write)
-        def project_open(name: str, discard: bool = False):
+        def project_open(name: str, discard: str = ""):
             """Replaces the current design with this named project; answers the import result."""
-            return on_disk(self.projects.open, name, discard)
+            return on_disk(self.projects.open, name, what_may_go(discard))
 
         @app.post("/api/projects/{name}/rename", dependencies=write)
         def project_rename(name: str, body: dict):
@@ -1375,14 +1389,14 @@ class ApiServer:
             return picture_of(name, version)
 
         @app.post("/api/projects/{name}/versions/{version}/restore", dependencies=write)
-        def version_restore(name: str, version: str, discard: bool = False):
+        def version_restore(name: str, version: str, discard: str = ""):
             """The open project as it was then; the present state is a version first."""
-            return on_disk(self.projects.restore, name, version, discard)
+            return on_disk(self.projects.restore, name, version, what_may_go(discard))
 
         @app.post("/api/projects/{name}/versions/{version}/copy", dependencies=write)
-        def version_copy(name: str, version: str, discard: bool = False):
+        def version_copy(name: str, version: str, discard: str = ""):
             """That version as a project of its own, opened."""
-            return on_disk(self.projects.copy_version, name, version, discard)
+            return on_disk(self.projects.copy_version, name, version, what_may_go(discard))
 
         @app.get("/api/project/export.openkerf")
         def export_project(filename: str | None = None):
@@ -1405,7 +1419,7 @@ class ApiServer:
             return BackgroundTask(shutil.rmtree, path.parent, ignore_errors=True)
 
         @app.post("/api/project/open", dependencies=write)
-        def open_project(file: UploadFile, discard: bool = False):
+        def open_project(file: UploadFile, discard: str = ""):
             """
             A file from this computer as a project of its own, opened.
 
@@ -1419,10 +1433,10 @@ class ApiServer:
             with target.open("wb") as handle:
                 shutil.copyfileobj(file.file, handle)
             if target.suffix.lower() == ".openkerf" or zipfile.is_zipfile(target):
-                return on_disk(self.projects.adopt, target, wanted, discard)
+                return on_disk(self.projects.adopt, target, wanted, what_may_go(discard))
 
             def run():
-                result = self.projects.begin(wanted, lambda: bring_in(target), discard)
+                result = self.projects.begin(wanted, lambda: bring_in(target), what_may_go(discard))
                 return {**result, **self.projects.state()}
 
             return manage(run)

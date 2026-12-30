@@ -390,7 +390,7 @@ export function apiError(
 	detail: string | (() => string) | null | undefined
 ): string {
 	const code = apiErrorCode(response);
-	const values = brought(response);
+	const values = apiErrorValues(response);
 	return keep(() => (code ? said(code, values) : null) ?? (typeof detail === 'function' ? detail() : detail) ?? t('notice.failed'));
 }
 
@@ -457,7 +457,7 @@ function whatIsLeft(carried: Record<string, unknown>): string {
  * to do it. Once through `Intl` a block count is the string "1.200", and comparing that
  * with another string is not the comparison the API made.
  */
-function brought(response: Response): Record<string, unknown> | undefined {
+export function apiErrorValues(response: Response): Record<string, unknown> | undefined {
 	const raw = response.headers.get('X-OpenKerf-Error-Values');
 	if (!raw) return undefined;
 	try {

@@ -659,6 +659,93 @@ def test_priority_lane_has_room_when_the_file_queue_is_full(transport):
         session.shutdown()
 
 
+def test_a_stop_overtakes_a_packet_without_an_answer(session, transport):
+    """
+    One lost status read cost a second and then took the stop with it: 0 of 2 stops
+    reached the emulator. Now it is on the wire within 0.1 s, before the read gives up.
+    """
+    session.reply_seconds = 5
+    transport.respond = lambda data: []
+    lost = session.write(STATUS_READ)
+    wait_for(lambda: framed(STATUS_READ) in transport.writes)
+    block, later = session.write(b"half a move"), session.write(STATUS_READ)
+    resume = session.write(b"\xd8\x03", priority=True)
+    pressed = time.monotonic()
+    session.write(b"\xd8\x01", priority=True, stop=True)
+    wait_for(lambda: framed(b"\xd8\x01") in transport.writes, 0.5)
+    assert time.monotonic() - pressed < 0.4
+    for gone in (block, resume):
+        with pytest.raises(ConnectionError, match="stop went before"):
+            gone.result(1)
+    with pytest.raises(ConnectionError):
+        lost.result(1)
+    assert not later.done()
+    assert framed(b"half a move") not in transport.writes
+    assert framed(b"\xd8\x03") not in transport.writes
+
+
+def test_the_ack_of_the_overtaken_packet_does_not_confirm_the_stop(session, transport):
+    """An ACK names no packet, so with two packets out it takes two of them."""
+    session.reply_seconds = 5
+    transport.respond = lambda data: []
+    session.write(STATUS_READ)
+    wait_for(lambda: framed(STATUS_READ) in transport.writes)
+    stop = session.write(b"\xd8\x01", priority=True, stop=True)
+    wait_for(lambda: framed(b"\xd8\x01") in transport.writes)
+    transport.incoming.put(ACK)
+    time.sleep(0.1)
+    assert not stop.done(), "the late ACK of the read passed for that of the stop"
+    transport.incoming.put(ACK)
+    stop.result(1)
+
+
+def test_a_command_that_waited_does_not_follow_a_stop(session, transport):
+    """
+    A jog is a speed and a move. A stop between the two was confirmed, and then the head
+    moved: 32 of 40 tries, and a stop does not end a move under way.
+    """
+    session.reply_seconds = 2
+    transport.respond = lambda data: []
+    session.write(b"speed")
+    wait_for(lambda: framed(b"speed") in transport.writes)
+    move = session.write(b"move")
+    stop = session.write(b"\xd8\x01", priority=True, stop=True)
+    transport.respond = lambda data: [ACK]
+    transport.incoming.put(ACK)
+    stop.result(1)
+    with pytest.raises(ConnectionError, match="stop went before"):
+        move.result(1)
+    time.sleep(0.05)
+    assert framed(b"move") not in transport.writes
+
+
+def test_an_overtaken_read_is_no_sign_of_a_second_program(session, transport):
+    """Only an acknowledged read that gets no answer is; this one had no ACK."""
+    session.reply_seconds = 5
+    transport.respond = lambda data: []
+    read = session.write(STATUS_READ)
+    wait_for(lambda: framed(STATUS_READ) in transport.writes)
+    session.write(b"\xd8\x01", priority=True, stop=True)
+    with pytest.raises(ConnectionError):
+        read.result(1)
+
+
+def test_nothing_is_owed_after_a_disconnect(session, transport):
+    """The next connection threw away the ACK of its own probe: 0.55 s instead of 2 ms."""
+    session.reply_seconds = 5
+    transport.respond = lambda data: []
+    session.write(STATUS_READ)
+    wait_for(lambda: framed(STATUS_READ) in transport.writes)
+    session.write(b"\xd8\x01", priority=True, stop=True)
+    wait_for(lambda: framed(b"\xd8\x01") in transport.writes)
+    session.close()
+    transport.respond = lambda data: [ACK]
+    probes = session.probes
+    session.open()
+    wait_for(lambda: session.connected)
+    assert session.probes == probes + 1
+
+
 def test_a_stale_answer_waiting_before_a_send_does_not_count(session, transport):
     """An ACK already in the inbox when a packet goes out belongs to nothing."""
     transport.respond = lambda data: []

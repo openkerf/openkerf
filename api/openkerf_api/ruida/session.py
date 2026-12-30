@@ -44,6 +44,10 @@ history), rewritten without the engine's kernel, channels or signals;
   streamed file. The packet already on the line still finishes first: the
   protocol has one packet in flight at a time, and a Ruida ACK carries no
   transaction number to tell two apart.
+- **A stop overtakes.** With `stop=True` it does not wait for a packet that has no
+  answer after `OVERTAKE_SECONDS`. Then two ACKs may be on their way, so it takes two
+  to confirm the stop; with one the stop counts as unconfirmed, and `link.py` sends it
+  once more on a fresh line. So it may arrive twice, which no other packet may.
 
 What is *not* proved by any of this: exactly-once execution on a physical
 controller. A very late duplicate ACK cannot be told from a fresh one. The worker
@@ -76,6 +80,10 @@ class _Unanswered(Exception):
     """A read the controller acknowledged and did not answer; the line is fine."""
 
 
+class _Overtaken(Exception):
+    """A stop is waiting and this packet has no answer yet: the stop goes first."""
+
+
 class RuidaSession:
     """The queue, the generation and the worker for one controller."""
 
@@ -98,6 +106,14 @@ class RuidaSession:
     PRIORITY_SIZE = 64
     #: The pause before reconnecting after a failure (`ruida/ruidasession.py:332`).
     RETRY_SECONDS = 0.5
+    #: A stop waits this long for the packet on the line, and then goes out all the same.
+    #: The KH-5030 acknowledges within 3 to 5 ms, so what is still out after this is lost
+    #: or the controller is busy. Without it one lost status read cost a second, after
+    #: which the queue was failed and the stop with it: it never went out.
+    OVERTAKE_SECONDS = 0.1
+    #: How long the ACK of a stop may take. Shorter than `REPLY_SECONDS`, because after it
+    #: somebody has to walk to the machine; the slowest ACK measured was 0.44 s.
+    STOP_SECONDS = 0.5
 
     def __init__(self, transport_factory: Callable[[], object], *,
                  magic: int = framing.DEFAULT_MAGIC,
@@ -122,6 +138,13 @@ class RuidaSession:
         self._normal: collections.deque = collections.deque()
         self._priority: collections.deque = collections.deque()
         self._pending: set[Future] = set()
+        #: Stops waiting in the priority lane, and the packet on the line being one.
+        self._stops: set[Future] = set()
+        self._stop_on_line = False
+        #: A stop is waiting for the line to come back, so no pause before the next try.
+        self._hurried = False
+        #: ACKs that overtaken packets may still bring; they say nothing about the stop.
+        self._owed = 0
         self._transport = None
         self._worker: threading.Thread | None = None
         self._worker_done = False
@@ -220,7 +243,8 @@ class RuidaSession:
 
     def write(self, data: bytes, *, generation: int | None = None,
               priority: bool = False,
-              expect: framing.ExpectedReply | None = None) -> Future:
+              expect: framing.ExpectedReply | None = None,
+              stop: bool = False) -> Future:
         """Queue one packet's payload and return its completion.
 
         Refused at once — `ConnectionError`, nothing queued — when the line is
@@ -233,6 +257,9 @@ class RuidaSession:
         fails with `TimeoutError` and nothing else (no reconnect). Without it, a
         memory read expects its nine-byte answer (`framing.expected_reply`) and
         everything else expects only the ACK.
+
+        `stop` goes before everything, also before a packet on the line that has no answer
+        after `OVERTAKE_SECONDS`; that packet and every command behind it fail.
         """
         with self._cond:
             if not self.connected:
@@ -242,13 +269,21 @@ class RuidaSession:
                     "The connection to the Ruida changed during the transfer.")
             lane, room = ((self._priority, self.priority_size) if priority
                           else (self._normal, self.queue_size))
-            if len(lane) >= room:
+            if len(lane) >= room and not stop:
                 raise ConnectionError("The Ruida send queue is full.")
             future: Future = Future()
             data = bytes(data)
             if expect is None:
                 expect = framing.expected_reply(data)
-            lane.append((data, future, self._generation, expect))
+            item = (data, future, self._generation, expect)
+            if stop:
+                # Not after it: a resume that was waiting, or the move behind its speed.
+                self._priority = self._without_commands(self._priority)
+                self._normal = self._without_commands(self._normal)
+                self._priority.appendleft(item)
+                self._stops.add(future)
+            else:
+                lane.append(item)
             self._pending.add(future)
             self._cond.notify_all()
             return future
@@ -276,6 +311,7 @@ class RuidaSession:
         self._pending.clear()
         self._normal.clear()
         self._priority.clear()
+        self._stops.clear()
 
     def _report(self) -> None:
         with self._cond:
@@ -299,6 +335,7 @@ class RuidaSession:
         with self._cond:
             self._transport = None
             self._responding = False
+            self._owed, self._stop_on_line = 0, False
             self._cond.notify_all()
 
     def _connect(self, generation: int) -> None:
@@ -325,6 +362,8 @@ class RuidaSession:
                 self._cond.wait(self.receive_seconds)
                 return None
             item = lane.popleft()
+            self._stop_on_line = item[1] in self._stops
+            self._stops.discard(item[1])
             if not item[1].set_running_or_notify_cancel():
                 self._pending.discard(item[1])
                 return None
@@ -345,7 +384,9 @@ class RuidaSession:
         self._reply_pending = expect is not None
         self._ack_seconds = None
         sent_at = time.monotonic()
-        deadline = sent_at + self.reply_seconds
+        stopping = self._stop_on_line
+        deadline = sent_at + (
+            min(self.STOP_SECONDS, self.reply_seconds) if stopping else self.reply_seconds)
         naks = 0
         reply = None
         try:
@@ -353,6 +394,9 @@ class RuidaSession:
             while self._ack_pending or self._reply_pending:
                 self._check(generation)
                 left = deadline - time.monotonic()
+                if self._stops and not stopping and (
+                        time.monotonic() - sent_at >= self.OVERTAKE_SECONDS):
+                    raise _Overtaken
                 if left <= 0:
                     if not self._ack_pending:
                         raise _Unanswered(
@@ -360,13 +404,16 @@ class RuidaSession:
                     raise ConnectionError(
                         "The Ruida did not acknowledge or answer in time.")
                 try:
-                    raw = self._transport.receive(min(left, self.receive_seconds))
+                    raw = self._transport.receive(
+                        min(left, self.receive_seconds, self.OVERTAKE_SECONDS / 2))
                 except TransportTimeout:
                     continue
                 self._check(generation)
                 data = self._swizzler.unswizzle(raw)
                 if data[:1] == ack:
-                    if self._ack_pending:
+                    if self._owed and self._ack_pending:
+                        self._owed -= 1
+                    elif self._ack_pending:
                         self.acks += 1
                         self._ack_pending = False
                         self._ack_seconds = time.monotonic() - sent_at
@@ -384,11 +431,53 @@ class RuidaSession:
                     self._reply_pending = False
                 else:
                     self.dropped += 1
+        except _Overtaken:
+            self._owed += self._ack_pending
+            raise
         finally:
             self._ack_pending = self._reply_pending = False
         if reply is not None:
             self.replies += 1
         return reply
+
+    #: Why a command that a stop overtook did not go out.
+    GONE = "A stop went before this command."
+
+    def _without_commands(self, lane) -> collections.deque:
+        """The reads and the stops of a lane; the other commands in it fail. Under `_cond`."""
+        stay: collections.deque = collections.deque()
+        for item in lane:
+            waiting = item[1]
+            if item[3] is not None or waiting in self._stops:
+                stay.append(item)
+                continue
+            self._pending.discard(waiting)
+            if waiting.set_running_or_notify_cancel():
+                waiting.set_exception(ConnectionError(self.GONE))
+        return stay
+
+    def hurry(self) -> None:
+        """Try the line again now: somebody pressed Stop while it was down."""
+        with self._cond:
+            self._hurried = True
+            self._cond.notify_all()
+
+    def _give_way(self, future: Future, expect) -> None:
+        """
+        What was on the line fails, and so does every command behind it: half a move, or
+        the rest of one, must not follow a stop. Reads may stay.
+        """
+        with self._cond:
+            self._normal = self._without_commands(self._normal)
+            self._pending.discard(future)
+            future.ack_seconds = self._ack_seconds
+            if not future.done():
+                # Only an acknowledged read may say `TimeoutError`: the monitor counts those
+                # as a sign of a second program (`SecondClient`).
+                future.set_exception(
+                    ConnectionError(self.GONE) if expect is None or self._ack_seconds is None
+                    else TimeoutError("A stop went before the answer to this read."))
+            self._cond.notify_all()
 
     def _fail(self, error: Exception) -> None:
         with self._cond:
@@ -400,7 +489,10 @@ class RuidaSession:
         self._report()
         with self._cond:
             if self._enabled and not self._shutdown:
-                self._cond.wait(self.retry_seconds)
+                self._cond.wait_for(
+                    lambda: self._hurried or self._shutdown or not self._enabled,
+                    timeout=self.retry_seconds)
+            self._hurried = False
 
     def _run(self) -> None:
         generation = None
@@ -444,6 +536,8 @@ class RuidaSession:
                         if not future.done():
                             future.set_exception(TimeoutError(str(error)))
                         self._cond.notify_all()
+                except _Overtaken:
+                    self._give_way(future, expect)
                 except (TransportError, OSError, ConnectionError) as error:
                     self._fail(error)
         finally:

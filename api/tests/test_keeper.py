@@ -8,9 +8,11 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -240,6 +242,30 @@ def test_going_on_without_the_changes_is_possible(client, server, monkeypatch):
     assert client.post("/api/project/new").status_code == 409
     assert client.post("/api/project/new?discard=1").status_code == 200
     assert client.get("/api/design").json()["elements"] == []
+
+
+def test_going_on_drops_only_what_was_asked_about(client, server, monkeypatch):
+    """What another screen drew after the question was in nobody's answer."""
+    rect(client)
+    client.post("/api/projects/Kastje")
+    rect(client, 30)
+
+    def refuse(*_):
+        raise OSError(errno.ENOSPC, "full")
+
+    def new(change):
+        answer = client.post("/api/project/new", params={"discard": change})
+        values = json.loads(answer.headers.get("X-OpenKerf-Error-Values", "{}"))
+        return answer.status_code, values.get("change")
+
+    monkeypatch.setattr(server.projects, "_place", refuse)
+    status, asked = new("")
+    assert status == 409 and asked
+    rect(client, 50)
+    status, newer = new(asked)
+    assert status == 409 and newer != asked
+    assert len(client.get("/api/design").json()["elements"]) == 3
+    assert new(newer)[0] == 200
 
 
 # ------------------------------------------------------- a project has a place
@@ -765,3 +791,31 @@ def test_a_photo_is_compressed_once_and_again_when_it_changes(kernel, client, se
     server.document.touch()
     server.keeper.save_now()
     assert in_the_file() != first
+
+
+def test_stop_does_not_wait_behind_other_requests(server, client, monkeypatch):
+    """
+    The routes share forty threads. With all of them waiting for the disk, a stop waited
+    along until one came free; it has a lane of its own.
+    """
+    free, busy = threading.Event(), []
+
+    def waiting():
+        busy.append(1)
+        free.wait(20)
+        return []
+
+    monkeypatch.setattr(server.projects, "list", waiting)
+    monkeypatch.setattr(server.commands, "stop", lambda: ["stopped"])
+    with ThreadPoolExecutor(50) as pool:
+        try:
+            for _ in range(45):
+                pool.submit(client.get, "/api/projects")
+            end = time.monotonic() + 5
+            while len(busy) < 40 and time.monotonic() < end:
+                time.sleep(0.01)
+            assert len(busy) == 40
+            stop = pool.submit(client.post, "/api/job/stop")
+            assert stop.result(3).json()["output"] == ["stopped"]
+        finally:
+            free.set()

@@ -6,7 +6,7 @@
  * them reads this and none of them keeps a copy of the rule. *When* something is saved is
  * the API's decision (`openkerf_api/keeper.py`); here it is only shown.
  */
-import { apiError, apiErrorCode, keep, t, translateCode } from './i18n/core.ts';
+import { apiError, apiErrorCode, apiErrorValues, keep, t, translateCode } from './i18n/core.ts';
 
 export type ProjectEntry = {
 	name: string;
@@ -167,7 +167,7 @@ export class ProjectsStore {
 		path: string,
 		init: RequestInit = {},
 		/** Called instead of showing the sentence, when the latest change cannot be saved. */
-		refused?: () => void
+		refused?: (change: string) => void
 	): Promise<Response | null> {
 		this.busy = true;
 		this.error = null;
@@ -183,7 +183,8 @@ export class ProjectsStore {
 				return null;
 			}
 			if (!response.ok) {
-				if (apiErrorCode(response) === 'project.notSaved' && refused) refused();
+				if (apiErrorCode(response) === 'project.notSaved' && refused)
+					refused(String(apiErrorValues(response)?.change ?? 1));
 				else this.error = await describe(response);
 				return null;
 			}
@@ -196,7 +197,7 @@ export class ProjectsStore {
 
 	/** An order that puts other work on the bed. `done` runs when it is there. */
 	private async replace(path: string, init: RequestInit = {}, done?: () => void): Promise<boolean> {
-		const go = async (to: string, refused?: () => void): Promise<boolean> => {
+		const go = async (to: string, refused?: (change: string) => void): Promise<boolean> => {
 			if (!(await this.run(to, init, refused))) return false;
 			this.wentBack = null;
 			await this.onReplaced?.();
@@ -204,7 +205,14 @@ export class ProjectsStore {
 			return true;
 		};
 		const again = (): Promise<boolean> =>
-			go(path, () => (this.blocked = { again, anyway: () => go(`${path}?discard=1`) }));
+			go(path, asked);
+		// The change that was asked about, and no other: with a newer one, drawn on another
+		// screen meanwhile, the question comes back.
+		const asked = (change: string) =>
+			(this.blocked = {
+				again,
+				anyway: () => go(`${path}?discard=${encodeURIComponent(change)}`, asked)
+			});
 		return again();
 	}
 
