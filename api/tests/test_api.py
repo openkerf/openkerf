@@ -195,6 +195,7 @@ def test_write_routes_are_limited_to_the_known_set(client):
         # Decision B2: one click on a palette colour. Writes to the tree (the selection
         # moves) or to the drawing colour, so behind the same gate.
         "/api/design/palette",
+        "/api/design/use-material",
         "/api/design/undo",
         "/api/design/redo",
         "/api/library/materials",
@@ -213,6 +214,7 @@ def test_write_routes_are_limited_to_the_known_set(client):
         # Waving the starting-points offer away, or saying the tube power is not known.
         # One column on the machine profile, but a write on the library all the same.
         "/api/library/starter/dismiss",
+        "/api/library/starter/take",
         "/api/library/presets/{preset_id}/apply",
         # Decision B7: exchanging the library. Upload and preview are POSTs too — they write
         # a file in the upload directory and so belong behind the same gate as the import

@@ -961,6 +961,10 @@ class Library:
 
     # -------------------------------------------------------------- materials
 
+    def material_named(self, name: str, synonyms=None) -> dict | None:
+        """The material an import of this name lands on, by the same rule."""
+        return _same_material(name, synonyms, self.materials())
+
     def materials(self) -> list[dict]:
         with self._connect() as db:
             rows = [dict(r) for r in db.execute("SELECT * FROM material ORDER BY name")]
@@ -1411,6 +1415,17 @@ class Library:
             ):
                 db.execute(
                     "UPDATE preset SET source = 'handmatig' WHERE id = ?", (preset_id,)
+                )
+            if before["source"] in ("geimporteerd", "geextrapoleerd") and any(
+                not _same_number(before[key], value)
+                for key, value in zip(updates, values)
+                if key in ("speed_mm_s", "power_percent", "passes", "interval_mm")
+            ):
+                # Somebody corrected a starting value: their own numbers now, and no part
+                # of the import any more, so taking that back leaves them.
+                db.execute(
+                    "UPDATE preset SET source = 'handmatig', import_batch = '' WHERE id = ?",
+                    (preset_id,),
                 )
         return self.preset(preset_id)
 

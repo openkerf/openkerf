@@ -315,6 +315,10 @@ export type PaletteMemory = {
 	speed_mm_s?: number;
 	power_percent?: number;
 	type?: string;
+	/** The setting of the material on the sheet, and not what the colour did last. */
+	from_material?: boolean;
+	/** What that setting is worth: `tested`, `own` or `starting`. */
+	worth?: string;
 	machine_name?: string;
 	updated_at?: string;
 };
@@ -322,7 +326,8 @@ export type PaletteMemory = {
 export type PaletteInfo = {
 	machine: { key: string; name: string | null };
 	default_color: string | null;
-	colors: { color: string; memory: PaletteMemory | null }[];
+	/** `memory` is what a click gives a selection, `drawn` what a line drawn now gets. */
+	colors: { color: string; memory: PaletteMemory | null; drawn: PaletteMemory | null }[];
 };
 
 /** Fixed layer colours from DESIGN-SYSTEM.md, used when an operation has none. */
@@ -1059,10 +1064,11 @@ export class DesignStore {
 		return layerNumber(this.design, operationId);
 	}
 
-	/** What this colour did before, or nothing when it has never been used. */
-	memoryFor(color: string): PaletteMemory | null {
+	/** What a new layer of this colour starts with, for the selection or for new work. */
+	startsWith(color: string): PaletteMemory | null {
 		const wanted = color.trim().toLowerCase();
-		return this.palette?.colors.find((c) => c.color === wanted)?.memory ?? null;
+		const found = this.palette?.colors.find((c) => c.color === wanted);
+		return (this.selectedIds.length ? found?.memory : found?.drawn) ?? null;
 	}
 
 	/** The layer that carries this colour now, if there is one. */
@@ -1075,10 +1081,15 @@ export class DesignStore {
 		);
 	}
 
+	/** The last question asked: choosing a material asks three in a row. */
+	#palettes = 0;
 	async loadPalette() {
+		const mine = ++this.#palettes;
 		try {
 			const response = await fetch('/api/design/palette');
-			if (response.ok) this.palette = await response.json();
+			if (!response.ok) return;
+			const palette = await response.json();
+			if (mine === this.#palettes) this.palette = palette;
 		} catch {
 			// No memory is not a fault: the strip works without it too.
 		}

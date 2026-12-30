@@ -815,26 +815,6 @@
 		}
 	}
 
-	/**
-	 * Which texture belongs to a material.
-	 *
-	 * Guessing on the name is crude, but the alternative is a field nobody fills in.
-	 * An unknown material gets a neutral band — that is more honest than suggesting
-	 * wood.
-	 */
-	function textuur(name: string | null): string {
-		const n = (name ?? '').toLowerCase();
-		if (/multiplex|plywood|hout|wood|mdf|berk|populier|eiken/.test(n)) return 'hout';
-		if (/acryl|acrylic|plexi|pmma/.test(n)) return 'acryl';
-		if (/leer|leather/.test(n)) return 'leer';
-		if (/karton|papier|paper|card/.test(n)) return 'karton';
-		if (
-			/staal|metaal|alu|steel|metal|messing|rvs|inox|chroom|koper|brass|copper|titaan/.test(n)
-		)
-			return 'metaal';
-		return 'unknown';
-	}
-
 	let busyPhoto = $state<number | null>(null);
 
 	async function photoFor(gridId: number, file: File) {

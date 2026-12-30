@@ -140,6 +140,14 @@
 	--mat-leather: #8a5a3b;
 	--mat-cardboard: #cdb391;
 	--mat-metal: #b6bcc2;
+	--mat-mdf: #b08a5e;
+	--mat-paper: #ece6da;
+	--mat-cork: #c59a6b;
+	--mat-felt: #8f9a86;
+	--mat-glass: #c3dbe0;
+	--mat-stone: #6e757c;
+	--mat-rubber: #a9604f;
+	--mat-unknown: #c9ced3;
 
 	/* Spacing on a 4px grid. */
 	--space-1: 4px;

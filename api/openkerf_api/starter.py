@@ -112,6 +112,14 @@ class Starter:
             "coverage": numbers,
         }
 
+    @staticmethod
+    def _described(profile: dict) -> bool:
+        """The kind of laser is known, and its power, or that nobody knows the power."""
+        return str(profile.get("laser_type") or "unknown") != "unknown" and (
+            bool(profile.get("power_watt"))
+            or profile.get("starter_state") == "power_unknown"
+        )
+
     def _state(self, profile: dict, numbers: dict) -> str:
         """
         The offer's state, in the order the conditions are tested.
@@ -130,10 +138,6 @@ class Starter:
         """
         if (profile.get("starter_state") or "") == "dismissed":
             return "none"
-        kind = str(profile.get("laser_type") or "unknown")
-        knows_watt = bool(profile.get("power_watt")) or (
-            profile.get("starter_state") == "power_unknown"
-        )
         if numbers["mine"] and not numbers["mine_measured"]:
             # Settings, but every one of them out of a catalogue. Tested *before* the two
             # questions about the machine, because the answer here does not need them: a
@@ -143,7 +147,7 @@ class Starter:
             # — every profile claimed to be a CO2 glass tube, so nobody was ever asked —
             # and making that honest is what brought the ordering to light.
             return "unburned"
-        if kind == "unknown" or not knows_watt:
+        if not self._described(profile):
             return "askMachine"
         if not numbers["mine"]:
             return "nothing"
@@ -180,8 +184,67 @@ class Starter:
 
     # ------------------------------------------------------------- the fetch
 
+    def materials(self, profile: dict | None) -> dict:
+        """
+        The common materials with starting values that suit this machine, by name.
+
+        `known` is false when the kind or the power of the laser is not known yet: then
+        nothing can be said, and the interface asks for that first.
+        """
+        if profile is None or not self._described(profile):
+            return {"known": False, "materials": []}
+        here = self._origins(profile["id"])
+        found: dict[str, dict] = {}
+        for row in self.presetariat.browse(profile["id"], at_hand=True)["presets"]:
+            entry = found.setdefault(
+                row["material"],
+                {
+                    "name": row["material"],
+                    "synonyms": row.get("synonyms") or [],
+                    "material_id": (self.library.material_named(
+                        row["material"], row.get("synonyms")) or {}).get("id"),
+                    "thicknesses": [],
+                    "ids": [],
+                    "power_watt": (row.get("machine") or {}).get("power_watt"),
+                },
+            )
+            if str(row["id"]) not in here:
+                entry["ids"].append(row["id"])
+            thickness = row.get("thickness_mm")
+            if thickness is not None and thickness not in entry["thicknesses"]:
+                entry["thicknesses"].append(thickness)
+        for entry in found.values():
+            entry["thicknesses"].sort()
+        return {
+            "known": True,
+            "materials": sorted(found.values(), key=lambda e: e["name"].casefold()),
+        }
+
+    def stage_material(self, profile: dict | None, directory, name: str) -> dict:
+        """`stage` for all that is at hand of one material, and no more than that one."""
+        rows = [m for m in self.materials(profile)["materials"] if m["name"] == name]
+        if not rows:
+            raise LibraryError(
+                "There are no starting values for this material. Burn a test grid to find "
+                "your own.",
+                code="library.starter.noMaterial",
+            )
+        if not rows[0]["ids"]:
+            machine = str(profile.get("name") or "this machine")
+            raise LibraryError(
+                f"{machine} already has the settings you picked.",
+                code="library.starter.alreadyHere",
+                values={"machine": machine},
+            )
+        staged = self.stage(profile, directory, rows[0]["ids"], at_hand=True)
+        return {**staged, "synonyms": rows[0]["synonyms"]}
+
     def stage(
-        self, profile: dict | None, directory, ids: list[str] | None = None
+        self,
+        profile: dict | None,
+        directory,
+        ids: list[str] | None = None,
+        at_hand: bool = False,
     ) -> dict:
         """
         Write the chosen starting points as a library file, for the import preview.
@@ -230,7 +293,7 @@ class Starter:
                     values={"machine": name},
                 )
 
-        rows, missing = self._rows(profile, wanted)
+        rows, missing = self._rows(profile, wanted, at_hand)
         if not rows and wanted and not missing:
             # Every row asked for is already filed under this machine. Its own code,
             # because the answer is "your library is ahead of your screen, look again"
@@ -267,7 +330,9 @@ class Starter:
             "missing": missing,
         }
 
-    def _rows(self, profile: dict, wanted: list[str]) -> tuple[list[dict], list[str]]:
+    def _rows(
+        self, profile: dict, wanted: list[str], at_hand: bool = False
+    ) -> tuple[list[dict], list[str]]:
         """
         The catalogue rows that will go into the bundle.
 
@@ -289,7 +354,7 @@ class Starter:
         what a fresh install receives — at most one id per material and operation — and
         ignoring it would hand over the whole catalogue the day it grows past 26 rows.
         """
-        found = self.presetariat.browse(machine_id=profile["id"])
+        found = self.presetariat.browse(machine_id=profile["id"], at_hand=at_hand)
         here = self._origins(profile["id"])
         usable = [p for p in found["presets"] if str(p.get("id")) not in here]
         if wanted:

@@ -45,6 +45,7 @@
 import Series from '$components/Series.svelte';
 	import SheetPage from '$components/SheetPage.svelte';
 	import SheetTabs from '$components/SheetTabs.svelte';
+	import MaterialStart from '$components/MaterialStart.svelte';
 	import SheetMaterial from '$components/SheetMaterial.svelte';
 	import JobStart from '$components/JobStart.svelte';
 	import { SheetStore } from '$lib/sheets.svelte';
@@ -85,7 +86,7 @@ import { SeriesStore } from '$lib/series.svelte';
 	import { controllerRefusal } from '$lib/controller';
 	import { again, i18n, keep, t } from '$lib/i18n/index.svelte';
 	import { apiError } from '$lib/i18n/core.ts';
-	import { layerLabel } from '$lib/layers';
+	import { isGridLayer, layerLabel } from '$lib/layers';
 	import AlarmCard from '$components/AlarmCard.svelte';
 	import NotificationCard from '$components/NotificationCard.svelte';
 	import { Notifications, Watchdog } from '$lib/notifications.svelte';
@@ -875,6 +876,17 @@ import { SeriesStore } from '$lib/series.svelte';
 		syncUrl();
 	}
 
+	/** The settings of the material on this sheet, on every layer; one undo takes it off. */
+	async function useMaterial() {
+		await edits.send('/api/design/use-material');
+		await Promise.all([design.load(), library.load()]);
+	}
+	// The strip under the bed says what a new layer gets, and that hangs off the material.
+	$effect(() => {
+		void [sheets.active?.id, sheets.active?.material_id, sheets.active?.thickness_mm, library.presets];
+		untrack(() => void design.loadPalette());
+	});
+
 	/** Cancel, the arrow, Escape, and the last step of *Apply*. */
 	function closePage() {
 		const from = pageFrom;
@@ -1512,6 +1524,9 @@ import { SeriesStore } from '$lib/series.svelte';
 		if (document.documentElement.dataset.modal) return;
 		const target = event.target as HTMLElement | null;
 		if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+		// On a page of the panel the work is there. Measured: a material typed, Enter, and
+		// Backspace once more took the selected shape off the bed.
+		if ((event.key === 'Backspace' || event.key === 'Delete') && target?.closest('.page')) return;
 		const canvas = canvasControl?.state();
 
 		// While the pen is drawing, Escape and Backspace are its: they stop the line and
@@ -1641,6 +1656,12 @@ import { SeriesStore } from '$lib/series.svelte';
 		return () => window.removeEventListener('beforeunload', warn);
 	});
 </script>
+
+{#snippet materialStart()}
+	{#if canEdit && sheets.active}
+		<MaterialStart {sheets} {library} sheet={sheets.active} onOpen={() => openPage('material')} />
+	{/if}
+{/snippet}
 
 <svelte:window bind:innerWidth={width} onkeydown={sneltoets} />
 
@@ -1791,6 +1812,9 @@ import { SeriesStore } from '$lib/series.svelte';
 			startOff={writeRefusal(actionContext)}
 			onOpenProject={() => handlers.openProjects()}
 			onAddDesign={() => handlers.addDesign()}
+			onMaterial={canEdit && sheets.active && sheets.active.material_id === null
+				? () => openPage('material')
+				: undefined}
 			{quietPalette}
 			picture={pages.preview}
 			textMark={pages.open === 'text' ? textAt : null}
@@ -1958,7 +1982,15 @@ import { SeriesStore } from '$lib/series.svelte';
 						onBack={() => (backToSheet ? openPage('sheet') : closePage())}
 					>
 						{#if sheets.active}
-							<SheetMaterial {sheets} {library} sheet={sheets.active} />
+							<SheetMaterial
+								{sheets}
+								{library}
+								sheet={sheets.active}
+								layers={drawnLayers(design.operations).filter((layer) => !isGridLayer(layer))}
+								{canEdit}
+								onUse={useMaterial}
+								onTestGrid={makeGrid}
+							/>
 						{/if}
 					</PanelPage>
 				{:else if pages.open === 'sheet'}
@@ -2018,6 +2050,7 @@ import { SeriesStore } from '$lib/series.svelte';
 					{canEdit}
 					{series}
 					{applied}
+					start={materialStart}
 					onRotate={rotate}
 					onUnlock={() => lockSelection(false)}
 					box={design.liveBox}

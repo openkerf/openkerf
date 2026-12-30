@@ -1,0 +1,25 @@
+{
+  "about": "Which setting belongs to a layer: one table for the server (sheet_settings.py) and the interface (layers.ts). The machine is 1, the sheet is material 7 of 3 mm unless a case says otherwise. Of a preset only what differs from `preset` is written.",
+  "preset": {"id": 1, "material_id": 7, "machine_id": 1, "thickness_mm": 3, "operation": "snijden", "speed_mm_s": 12, "power_percent": 65, "passes": 1, "interval_mm": null, "source": "geimporteerd", "tested": false, "last_used_at": null},
+  "cases": [
+    {"name": "a starting value", "layer": "op cut", "presets": [{}], "want": 1, "worth": "starting"},
+    {"name": "typed in", "layer": "op cut", "presets": [{"source": "handmatig"}], "want": 1, "worth": "own"},
+    {"name": "tested wins of typed in", "layer": "op cut", "presets": [{"id": 1, "source": "handmatig", "last_used_at": "2026-12-01"}, {"id": 2, "source": "testraster", "tested": true}], "want": 2, "worth": "tested"},
+    {"name": "typed in wins of a starting value", "layer": "op cut", "presets": [{"id": 1, "last_used_at": "2026-12-01"}, {"id": 2, "source": "handmatig"}], "want": 2, "worth": "own"},
+    {"name": "changed after the test", "layer": "op cut", "presets": [{"source": "testraster"}], "want": 1, "worth": "own"},
+    {"name": "the last used of two alike", "layer": "op cut", "presets": [{"id": 1, "last_used_at": "2026-11-01"}, {"id": 2, "last_used_at": "2026-12-01"}, {"id": 3}], "want": 2, "worth": "starting"},
+    {"name": "another kind of layer", "layer": "op engrave", "presets": [{}], "want": null},
+    {"name": "an area on a photo", "layer": "op image", "presets": [{"operation": "graveren-raster"}], "want": 1, "worth": "starting"},
+    {"name": "an area tested without its spacing", "layer": "op raster", "presets": [{"operation": "graveren-raster", "source": "testraster", "tested": true}], "want": 1, "worth": "own"},
+    {"name": "an area tested with its spacing", "layer": "op raster", "presets": [{"operation": "graveren-raster", "source": "testraster", "tested": true, "interval_mm": 0.1}], "want": 1, "worth": "tested"},
+    {"name": "marking on dots", "layer": "op dots", "presets": [{"operation": "markeren"}], "want": 1, "worth": "starting"},
+    {"name": "another thickness", "layer": "op cut", "presets": [{"thickness_mm": 4}], "want": null},
+    {"name": "a hair thicker", "layer": "op cut", "presets": [{"thickness_mm": 3.01}], "want": 1, "worth": "starting"},
+    {"name": "no thickness", "layer": "op cut", "presets": [{"thickness_mm": null}], "want": null},
+    {"name": "another machine", "layer": "op cut", "presets": [{"machine_id": 2}], "want": null},
+    {"name": "no machine", "layer": "op cut", "presets": [{"machine_id": null}], "want": null},
+    {"name": "another material", "layer": "op cut", "presets": [{"material_id": 8}], "want": null},
+    {"name": "a sheet without a thickness", "layer": "op cut", "sheet": {"material_id": 7, "thickness_mm": null}, "presets": [{}], "want": null},
+    {"name": "a sheet without a material", "layer": "op cut", "sheet": {"material_id": null, "thickness_mm": 3}, "presets": [{}], "want": null}
+  ]
+}

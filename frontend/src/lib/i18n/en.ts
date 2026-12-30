@@ -542,7 +542,7 @@ export const en = {
 
 	// ── Window titles ─────────────────────────────────────────────────────────
 	'notifications.title': 'Notifications',
-	'sheetMaterial.title': 'Material of this sheet',
+	'sheetMaterial.title': 'What is in the laser?',
 	'library.title': 'Material library',
 	'testgrid.title': 'Test grid',
 	'testgrid.views': 'What do you want to do?',
@@ -601,6 +601,8 @@ export const en = {
 	'canvas.guide.sheetedge': 'edge of the sheet',
 	'canvas.guide.velmidden': 'centre of the sheet',
 	'canvas.bedSize': 'bed {width} × {height} mm',
+	'canvas.empty.material':
+		'Choose what is in the laser first, then add a design or draw with the tools on the left.',
 	'canvas.empty.body': 'Add a design, open a project, or draw with the tools on the left.',
 	'canvas.deeper': 'Shape {index} of {total} under the pointer. Alt+click selects the next one.',
 	'canvas.under': 'Under the pointer',
@@ -645,6 +647,8 @@ export const en = {
 	// ── Layer palette ─────────────────────────────────────────────────────────────
 	'palette.new.blank': 'Your next drawing gets this colour. It has no layer yet.',
 	'palette.new.remembered': 'Your next drawing gets this colour and its last values: {values}.',
+	'palette.new.material': 'Your next drawing gets this colour and the material settings: {values}.',
+	'palette.new.starting': 'Your next drawing gets this colour and untested starting values: {values}.',
 	'palette.new.layer': 'Your next drawing goes on {layer}.',
 	'palette.move.blank': {
 		one: 'Move the selection to a new layer in this colour.',
@@ -659,7 +663,18 @@ export const en = {
 		other: 'Move {n} shapes to {layer}.'
 	},
 	'palette.noLayerYet': 'no layer yet',
+	'palette.move.material': {
+		one: 'Move the selection to a new layer with the material settings: {values}.',
+		other: 'Move {n} shapes to a new layer with the material settings: {values}.'
+	},
+	'palette.move.starting': {
+		one: 'Move the selection to a new layer with untested starting values: {values}.',
+		other: 'Move {n} shapes to a new layer with untested starting values: {values}.'
+	},
+	'palette.starting.why': 'Starting values for this material, never tested on your laser',
 	'palette.remembered': 'last used',
+	'palette.fromMaterial': 'from the material',
+	'palette.fromMaterial.why': 'What the library has for the material on this sheet',
 	'palette.aria': 'Layer colours',
 	'palette.forNewWork': 'Colour for new work',
 	'palette.selectionToLayer': 'Selection to layer',
@@ -2329,22 +2344,67 @@ export const en = {
 
 	// ── Sheet material ────────────────────────────────────────────────────────────
 	'sheetMat.applies': 'For {sheet}, {size}. Every sheet has its own material.',
-	'sheetMat.notFilled': 'Not entered',
 	'sheetMat.add': 'Add',
 	'sheetMat.notListed': 'Add another material',
 	'sheetMat.thickness': 'Thickness in millimetres',
 	'sheetMat.otherAria': 'Another thickness in millimetres',
 	'sheetMat.noMaterial':
 		'Without a material the library shows everything, and OpenKerf cannot check whether settings fit this sheet.',
-	'sheetMat.noPresets': 'No settings for this material yet. You make them with a test grid.',
-	'sheetMat.presets': {
-		one: 'The library has 1 setting for this material.',
-		other: 'The library has {n} settings for this material.'
+	'material.castAcrylic': 'Cast acrylic',
+	'material.extrudedAcrylic': 'Extruded acrylic',
+	'material.birch': 'Birch plywood',
+	'material.aluminium': 'Anodised aluminium',
+	'material.glass': 'Glass',
+	'material.card': 'Cardboard',
+	'material.cork': 'Cork',
+	'material.leather': 'Leather (vegetable-tanned)',
+	'material.mdf': 'MDF',
+	'material.oak': 'Solid oak',
+	'material.paper': 'Paper',
+	'material.poplar': 'Poplar plywood',
+	'material.rubber': 'Laser rubber',
+	'material.slate': 'Slate',
+	'material.felt': 'Wool felt',
+	'sheetMat.why': 'New layers get their speed and power from it. You can also draw first and choose later.',
+	'sheetMat.more': 'All materials',
+	'sheetMat.mine': 'Your materials',
+	'sheetMat.common': 'Common materials',
+	'sheetMat.common.note': 'These come with starting values. Nobody has tested them on your laser.',
+	'sheetMat.find': 'Search for a material',
+	'sheetMat.noMatch': 'No material has that name. You can add it yourself.',
+	'sheetMat.none': 'Choose no material',
+	'sheetMat.askLaser': 'Tell OpenKerf what laser you have, and it shows materials with starting values for it.',
+	'sheetMat.askLaser.save': 'Show materials',
+	'sheetMat.askLaser.both': 'Enter the kind of laser and its power first',
+	'sheetMat.noCommon': 'There are no starting values for your laser yet. Add your material and burn a test grid.',
+	'sheetMat.took': {
+		one: '1 starting value added to your library.',
+		other: '{n} starting values added to your library.'
 	},
-	'sheetMat.presetsAround': {
-		one: 'The library has 1 setting for this material around {thickness} mm.',
-		other: 'The library has {n} settings for this material around {thickness} mm.'
+	'sheetMat.noPresets':
+		'No settings for this material and thickness yet. You make them with a test grid.',
+	'sheetMat.pickThickness': 'Choose the thickness as well. Settings belong to one thickness.',
+	'sheetMat.hasSettings': 'There are settings for {thickness} mm',
+	'sheetMat.dot': 'With settings in your library',
+	'sheetMat.settings': 'Settings for this sheet',
+	'sheetMat.kindNone': 'No setting yet',
+	'sheetMat.own': 'your own',
+	'sheetMat.passes': {
+		one: '1 pass',
+		other: '{n} passes'
 	},
+	'sheetMat.untested': 'Not tested on your laser. Try these values on a scrap piece first.',
+	'sheetMat.stronger': 
+		'Not tested, and meant for a laser of {theirs} W. Yours has {mine} W, so cuts may stop halfway. Try a scrap piece first.',
+	'sheetMat.weaker': 
+		'Not tested, and meant for a laser of {theirs} W. Yours has {mine} W, so it may burn too deep. Try a scrap piece first.',
+	'sheetMat.use': {
+		one: 'Use on 1 layer',
+		other: 'Use on {n} layers'
+	},
+	'sheetMat.inUse': 'Your layers have these settings.',
+	'sheetMat.newLayers': 'New layers start with these settings.',
+
 
 	// ── Sheet tabs ────────────────────────────────────────────────────────────────
 	'sheets.elements': {
@@ -2861,6 +2921,10 @@ export const en = {
 	'api.library.starter.noMachine': 'There is no active machine to fetch settings for. Choose a machine first.',
 	'api.library.starter.dismissNoMachine': 'There is no active machine, so there is no offer to close.',
 	'api.library.starter.alreadyHere': '{machine} already has the settings you picked.',
+	'api.material.notFilled': 'This sheet has no material and thickness yet. Fill them in first.',
+	'api.material.noSettings':
+		'The library has no settings for these layers on this material and thickness. Make a test grid to find them.',
+	'api.library.starter.noMaterial': 'There are no starting values for this material. Burn a test grid to find your own.',
 	'api.library.starter.nothingSuits': 'The shared catalogue has no settings for {machine} yet. Burn a test grid to find your own.',
 	'api.library.starter.notEmpty': '{machine} already has settings of its own. Starting values are only for a machine without any.',
 	// The refusals the material library's own verbs can produce. Every one of these is

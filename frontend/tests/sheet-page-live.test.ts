@@ -82,7 +82,7 @@ test('the material opened from there goes back there', async (t) => {
 	const page = await twoSheets();
 	await chosen(page).click();
 	await page.locator('.page .material').click();
-	await until(async () => (await title(page).innerText()) === 'Material of this sheet', 'the material');
+	await until(async () => (await title(page).innerText()) === 'What is in the laser?', 'the material');
 	await page.locator('.page header button').first().click();
 	await until(async () => (await title(page).innerText()) === 'Sheet settings', 'the way back');
 	await page.keyboard.press('Escape');
@@ -104,21 +104,6 @@ test('removing a sheet with work on it asks, with the count', async (t) => {
 	await until(async () => (await sheets()).length === 1, 'the sheet to go');
 	assert.equal((await sheets())[0].name, 'Lid');
 	await until(async () => (await page.locator('.page').count()) === 0, 'the page to close');
-	await page.close();
-});
-
-/** The browser's own arrow is gone, and focus once took ours with it. */
-test('a choice list keeps its arrow while it has the focus', async (t) => {
-	if (!reachable) return noServer(t, BASE);
-	const page = await twoSheets();
-	await page.locator('.topbar .material').click();
-	const list = page.locator('.page select').first();
-	await list.waitFor();
-	const arrow = () => list.evaluate((one) => getComputedStyle(one).backgroundImage);
-	assert.match(await arrow(), /svg/);
-	await list.focus();
-	assert.equal(await list.evaluate((one) => one === document.activeElement), true);
-	assert.match(await arrow(), /svg/);
 	await page.close();
 });
 

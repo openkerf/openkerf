@@ -179,7 +179,7 @@
 			<span id="sheet-material">{t('library.material')}</span>
 			<button class="btn material" aria-describedby="sheet-material" onclick={onMaterial}>
 				<span
-					>{material ?? t('sheetMat.notFilled')}{sheet.thickness_mm === null
+					>{material ?? t('topbar.material.choose')}{sheet.thickness_mm === null
 						? ''
 						: ` · ${i18n.number(sheet.thickness_mm)} mm`}</span
 				>

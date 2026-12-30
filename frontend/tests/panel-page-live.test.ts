@@ -487,9 +487,9 @@ test('fifty shapes: the picture is there within 300 ms of the last change', asyn
 	}
 });
 
-for (const [name, open, inside] of [
-	['the material', (page: Page) => page.locator('.topbar').getByRole('button', { name: /material/i }).first().click(), 'SELECT'],
-	['notifications', (page: Page) => page.locator('.bell').click(), 'BUTTON']
+for (const [name, open] of [
+	['the material', (page: Page) => page.locator('.topbar').getByRole('button', { name: /material/i }).first().click()],
+	['notifications', (page: Page) => page.locator('.bell').click()]
 ] as const)
 	test(`${name} is a page with only a way back, in the tab you are in`, async (t) => {
 		if (!reachable || !browser) return noServer(t, BASE);
@@ -504,7 +504,8 @@ for (const [name, open, inside] of [
 			await page.waitForTimeout(200);
 			assert.equal(await page.locator('.page footer').count(), 0);
 			assert.equal(await page.locator('[role="dialog"]').count(), 0);
-			assert.equal(await page.evaluate(() => document.activeElement?.tagName), inside);
+			// On a control of the page, whichever that is: a laser nobody described asks a field.
+			assert.equal(await page.evaluate(() => Boolean(document.activeElement?.matches('.page :is(button, select, input)'))), true);
 			assert.equal(await page.locator('#paneltab-layers').getAttribute('aria-selected'), 'true');
 			await page.keyboard.press('Escape');
 			await page.locator('.page').waitFor({ state: 'detached' });
@@ -554,7 +555,7 @@ test('a number field says what is wrong with a value, and takes the unit along',
  * Measured before: typing "Eik 3 mm" zoomed the bed, Backspace deleted the selected shape,
  * and after a longer text the panel said the shape was scaled and offered to squeeze it back.
  */
-test('another material is typed in its own field, and then the list has the focus again', async (t) => {
+test('another material is typed in its own field, and then what stands in its place has the focus', async (t) => {
 	if (!reachable || !browser) return noServer(t, BASE);
 	await fresh();
 	const id = await rect(40);
@@ -564,16 +565,16 @@ test('another material is typed in its own field, and then the list has the focu
 		await select(page, [id]);
 		await page.locator('.topbar').getByRole('button', { name: /material/i }).first().click();
 		const add = page.locator('.page').getByRole('button', { name: 'Add another material' });
-		const at = () => page.evaluate(() => document.activeElement?.tagName);
-		for (const last of ['Escape', 'Enter']) {
+		const at = () => page.evaluate(() => document.activeElement?.textContent?.trim());
+		for (const [last, next] of [['Escape', 'Add another material'], ['Enter', 'Change']]) {
 			await add.click();
 			await page.keyboard.type(`${name}x`);
 			await page.keyboard.press('Backspace');
-			assert.equal(await page.locator('.page input[type="text"]').first().inputValue(), name);
+			assert.equal(await page.locator('.page').getByRole('textbox', { name: 'Add another material' }).inputValue(), name);
 			await page.keyboard.press(last);
-			await add.waitFor();
+			await page.locator('.page').getByRole('button', { name: next }).waitFor();
 			await page.waitForTimeout(300);
-			assert.equal(await at(), 'SELECT', `after ${last}`);
+			assert.equal(await at(), next, `after ${last}`);
 		}
 		await page.keyboard.press('Backspace');
 		await page.waitForTimeout(300);

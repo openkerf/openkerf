@@ -256,6 +256,39 @@ function settingKind(preset: Preset): KnownSetting['kind'] {
 const SETTING_RANK: Record<KnownSetting['kind'], number> = { tested: 0, own: 1, starting: 2 };
 
 /**
+ * The setting that belongs to this kind of layer on this sheet, or `null`.
+ *
+ * The server asks the same (`sheet_settings.py`), for the layers it makes; both keep to
+ * `api/tests/known_settings.json`.
+ */
+export function settingFor(
+	type: string,
+	sheet: { material_id: number | null; thickness_mm: number | null } | null,
+	machine: number | null,
+	presets: Preset[]
+): Omit<KnownSetting, 'inUse'> | null {
+	if (machine === null || !sheet || sheet.material_id == null || sheet.thickness_mm == null) return null;
+	const thickness = sheet.thickness_mm;
+	return (
+		presets
+		.filter(
+			(p) =>
+				p.material_id === sheet.material_id &&
+				p.machine_id === machine &&
+				p.thickness_mm != null &&
+				Math.abs(p.thickness_mm - thickness) <= 0.01 + 1e-9 &&
+				(OPERATION_LAYER[p.operation] ?? []).includes(type)
+		)
+		.map((preset) => ({ preset, kind: settingKind(preset) }))
+		.sort(
+			(a, b) =>
+				SETTING_RANK[a.kind] - SETTING_RANK[b.kind] ||
+				(b.preset.last_used_at ?? '').localeCompare(a.preset.last_used_at ?? '')
+		)[0] ?? null
+	);
+}
+
+/**
  * What the library knows for this layer on this sheet, or `null`.
  *
  * Strict on purpose. The line that shows it says "Tested on this material", so a setting
@@ -275,23 +308,7 @@ export function knownSetting(
 	machine: number | null,
 	presets: Preset[]
 ): KnownSetting | null {
-	if (machine === null || !sheet || sheet.material_id == null || sheet.thickness_mm == null) return null;
-	const thickness = sheet.thickness_mm;
-	const found = presets
-		.filter(
-			(p) =>
-				p.material_id === sheet.material_id &&
-				p.machine_id === machine &&
-				p.thickness_mm != null &&
-				Math.abs(p.thickness_mm - thickness) <= 0.01 + 1e-9 &&
-				(OPERATION_LAYER[p.operation] ?? []).includes(layer.type)
-		)
-		.map((preset) => ({ preset, kind: settingKind(preset) }))
-		.sort(
-			(a, b) =>
-				SETTING_RANK[a.kind] - SETTING_RANK[b.kind] ||
-				(b.preset.last_used_at ?? '').localeCompare(a.preset.last_used_at ?? '')
-		)[0];
+	const found = settingFor(layer.type, sheet, machine, presets);
 	if (!found) return null;
 	const { preset } = found;
 	const inUse =

@@ -75,6 +75,19 @@ SETTING_LAYERS = {
 }
 
 
+def fill_dpi(interval_mm) -> int:
+    """The DPI a line spacing gives a layer, or the refusal when no layer can burn it."""
+    dpi = interval_to_dpi(interval_mm)
+    if not 10 <= dpi <= 2000:
+        raise DesignError(
+            f"A layer cannot burn a line spacing of {float(interval_mm):g} mm. "
+            "Change it in this setting to a value between 0.013 and 2.5 mm.",
+            code="layer.intervalRange",
+            values={"interval": float(interval_mm)},
+        )
+    return dpi
+
+
 def interval_to_dpi(interval_mm) -> int:
     """
     The line spacing in the engine's own word for it: 0.1 mm is 254 dpi.
@@ -450,16 +463,9 @@ class DesignEditor:
         """
         operation = self._operation(operation_id)
         if interval_mm and str(operation.type) in FILLS_AN_AREA:
-            dpi = interval_to_dpi(interval_mm)
             # Before anything is written: a refusal halfway would leave the speed of one
             # setting beside the DPI of another.
-            if not 10 <= dpi <= 2000:
-                raise DesignError(
-                    f"A layer cannot burn a line spacing of {float(interval_mm):g} mm. "
-                    "Change it in this setting to a value between 0.013 and 2.5 mm.",
-                    code="layer.intervalRange",
-                    values={"interval": float(interval_mm)},
-                )
+            dpi = fill_dpi(interval_mm)
         applied = {}
         with self.elements.undoscope("Apply preset"):
             if speed is not None:

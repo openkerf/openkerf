@@ -35,7 +35,7 @@ from .focus import FocusBoard
 from .plating import Plating
 from .printcut import PrintCut
 from .drawing import Drawing
-from .edits import DesignEditor, DesignError
+from .edits import FILLS_AN_AREA, DesignEditor, DesignError, fill_dpi
 from .images import Images
 from .library import BUNDLE_SUFFIX, Library, LibraryError, default_path
 from .camera import Camera
@@ -63,6 +63,7 @@ from .series import (
     rows_from_numbers,
     rows_in,
 )
+from . import sheet_settings
 from .sheets import Sheets
 from .svgtext import outline_texts
 from .starter import Starter
@@ -125,6 +126,24 @@ INSTANCE_ID = uuid.uuid4().hex
 #: its own, adding it here is the whole change instead of a 500 out of whichever helper
 #: was forgotten.
 OUR_REFUSALS = (MachineError, DesignError, LibraryError)
+
+
+def says_how_it_burns(path: Path) -> bool:
+    """
+    Does this file bring speeds and powers of its own?
+
+    A picture and a drawing do not: the numbers their layers get are the engine's. A file
+    from another laser program does, and an SVG when MeerK40t wrote it, with its operations.
+    """
+    suffix = path.suffix.lower()
+    if suffix == ".svg":
+        try:
+            return b'type="op ' in path.read_bytes()
+        except OSError:
+            return True
+    return suffix in (
+        ".rd", ".egv", ".gcode", ".gc", ".nc", ".lbrn", ".lbrn2", ".ezd", ".xcs"
+    )
 
 
 def refuse(e, status: int = 409):
@@ -430,6 +449,9 @@ class ApiServer:
         self.drawing.color_memory = lambda colour: self.palette.recall(
             self._palette_machine()[0], colour
         )
+        # The material on the sheet goes before that: see `sheet_settings`.
+        self.drawing.setting_for = self._setting_for
+        self.drawing.use_setting = self._put_setting
         # Gap J12: the zero point lives on the machine (machine.py) and decides where the
         # work lands. One source, two readers — the pre-flight and the spooling.
         self.drawing.origin = self.motion.origin
@@ -543,6 +565,69 @@ class ApiServer:
             )
         except Exception:
             return
+
+    def _settings_here(self) -> tuple[dict | None, int | None, list[dict]]:
+        """What `sheet_settings` asks: the sheet, the machine and its settings."""
+        sheet, profile = self._active_sheet(), self._active_profile()
+        if not profile or not sheet or sheet.get("material_id") is None:
+            return sheet, None, []
+        presets = self.library.presets(sheet["material_id"], machine_id=profile["id"])
+        return sheet, profile["id"], presets
+
+    def _setting_for(self, layer_type: str) -> dict | None:
+        return sheet_settings.setting_for(layer_type, *self._settings_here())
+
+    def _put_setting(self, operation_id: str, preset: dict) -> dict:
+        """
+        A setting of the library on a layer, with a note of where the numbers came from.
+
+        Without that note the check before burning has to guess the origin from the values,
+        and then a setting for another material cannot be seen.
+        """
+        result = self.editor.apply_settings(
+            operation_id,
+            speed=preset["speed_mm_s"],
+            power_percent=preset["power_percent"],
+            passes=preset["passes"],
+            interval_mm=preset["interval_mm"],
+        )
+        self.provenance.record(self.sheets.active_id, operation_id, preset)
+        return result
+
+    def _use_material(self) -> dict:
+        """What the library knows for this sheet, on every layer it knows something for."""
+        sheet, machine, presets = self._settings_here()
+        if not sheet or sheet.get("material_id") is None or sheet.get("thickness_mm") is None:
+            raise DesignError(
+                "This sheet has no material and thickness yet. Fill them in first.",
+                code="material.notFilled",
+            )
+        todo, already, without = [], [], []
+        for operation in self.drawing.layers_in_the_list():
+            preset = sheet_settings.setting_for(operation.type, sheet, machine, presets)
+            if preset is None:
+                without.append(operation.id)
+            elif sheet_settings.in_use(operation, preset):
+                already.append(operation.id)
+                self.provenance.record(self.sheets.active_id, operation.id, preset)
+            else:
+                # Refused before the first layer changes, not with half of them done.
+                if preset["interval_mm"] and operation.type in FILLS_AN_AREA:
+                    fill_dpi(preset["interval_mm"])
+                todo.append((operation.id, preset))
+        if not todo and not already:
+            raise DesignError(
+                "The library has no settings for these layers on this material and "
+                "thickness. Make a test grid to find them.",
+                code="material.noSettings",
+            )
+        # Only with something to do: an empty step would take the next undo for nothing.
+        if todo:
+            with self.kernel.elements.undoscope("Use material settings"):
+                for operation_id, preset in todo:
+                    self._put_setting(operation_id, preset)
+                    self.library.touch_preset(preset["id"])
+        return {"changed": [i for i, _ in todo], "already": already, "without": without}
 
     def _rotary_state(self, sheet=None):
         """
@@ -1039,7 +1124,9 @@ class ApiServer:
             self.drawing.dissolve_colour_groups(before_nodes)
             # One layer per new shape, and the user's layers reused rather than doubled
             # by the engine's classification (see `Drawing.settle_import`).
-            settled = self.drawing.settle_import(before_ops, before_nodes)
+            settled = self.drawing.settle_import(
+                before_ops, before_nodes, says_how_it_burns(target)
+            )
             if as_one:
                 self.drawing.one_group(
                     [n for n in self.kernel.elements.elems() if id(n) not in before_nodes]
@@ -2088,11 +2175,37 @@ class ApiServer:
             """
             key, name = self._palette_machine()
             remembered = self.palette.all(key)
+            here = self._settings_here()
+
+            def starts_at(colour, kind=None):
+                """
+                What a new layer of this colour gets.
+
+                `Drawing.layer_for_color` for a selection: the kind the colour had last,
+                or a cut. A line that is drawn goes in an engrave layer: the engine's rule.
+                """
+                last = remembered.get(colour)
+                kind = kind or str((last or {}).get("type") or "cut")
+                preset = sheet_settings.setting_for(f"op {kind}", *here)
+                if preset is None:
+                    return last
+                return {
+                    "type": kind,
+                    "speed_mm_s": preset["speed_mm_s"],
+                    "power_percent": preset["power_percent"],
+                    "from_material": True,
+                    "worth": sheet_settings.worth(preset),
+                }
+
             return {
                 "machine": {"key": key, "name": name},
                 "default_color": self.drawing.default_color(),
                 "colors": [
-                    {"color": colour.lower(), "memory": remembered.get(colour.lower())}
+                    {
+                        "color": colour.lower(),
+                        "memory": starts_at(colour.lower()),
+                        "drawn": starts_at(colour.lower(), "engrave"),
+                    }
                     for colour in self.drawing.PALETTE
                 ],
             }
@@ -2115,11 +2228,19 @@ class ApiServer:
                 memory = self.palette.recall(key, colour)
                 if ids:
                     result = self.drawing.paint(ids, colour, memory)
-                    self._remember_layer(result["operation_id"])
+                    # What the material gave a new layer is no habit: on acrylic the strip
+                    # offered the cut of birch as "last used".
+                    if not result["from_material"]:
+                        self._remember_layer(result["operation_id"])
                     return result
                 return {**self.drawing.set_default_color(colour), "operation_id": None}
 
             return manage(run)
+
+        @app.post("/api/design/use-material", dependencies=write)
+        def use_material():
+            """The settings of the material on this sheet, on all layers in one step."""
+            return manage(self._use_material)
 
         @app.get("/api/design/capabilities")
         def design_capabilities():
@@ -2393,6 +2514,58 @@ class ApiServer:
             rather than a refusal: that is a normal state, not a fault.
             """
             return self.starter.offer(self._active_profile())
+
+        @app.get("/api/library/starter/materials")
+        def starter_materials():
+            """
+            The common materials there are starting values for, for this machine.
+
+            Out of what is on this computer, so the question "what is in the laser?" never
+            waits for the network.
+            """
+            return manage(self.starter.materials, self._active_profile())
+
+        @app.post("/api/library/starter/take", dependencies=write, status_code=201)
+        def take_starter_material(body: dict):
+            """
+            The starting values of one material into the library, for this machine.
+
+            Answers with the material and the batch: `DELETE /api/library/imports/{batch}`
+            takes it back.
+            """
+            def run():
+                profile = self._active_profile()
+                name = str(body.get("material") or "")
+                # What the reader calls it: the catalogue has its names in Dutch.
+                called = str(body.get("name") or "").strip()
+                staged = self.starter.stage_material(
+                    profile, self._upload_dir_for_stage(), name
+                )
+                bundle = self._upload_path(staged["bundle"])
+                try:
+                    done = self.library.import_bundle(
+                        bundle, "merge", None, "mine", staged["import_batch"]
+                    )
+                finally:
+                    bundle.unlink(missing_ok=True)
+                material = self.library.material_named(name, staged["synonyms"])
+                if (
+                    called
+                    and called != material["name"]
+                    and material["import_batch"] == staged["import_batch"]
+                    and (self.library.material_named(called) or material)["id"] == material["id"]
+                ):
+                    # Only a material this call made, and the old name stays findable.
+                    self.library.update_material(
+                        material["id"], name=called, synonyms=[name, *staged["synonyms"]]
+                    )
+                return {
+                    "material_id": material["id"],
+                    "added": done["presets"]["added"],
+                    "import_batch": staged["import_batch"],
+                }
+
+            return manage(run)
 
         @app.post("/api/library/starter/dismiss", dependencies=write)
         def dismiss_starter(body: dict | None = None):
@@ -2676,20 +2849,10 @@ class ApiServer:
 
             def run():
                 preset = self.library.preset(preset_id)
-                result = self.editor.apply_settings(
-                    operation_id,
-                    speed=preset["speed_mm_s"],
-                    power_percent=preset["power_percent"],
-                    passes=preset["passes"],
-                    interval_mm=preset["interval_mm"],
-                )
+                result = self._put_setting(operation_id, preset)
                 # Only after a successful application: a failed attempt is not use, and
                 # "recently used" has to stay true.
                 self.library.touch_preset(preset_id)
-                # And remember *where* these numbers came from. Without that note the
-                # pre-flight has to guess the provenance from the values, and then a setting
-                # for another material cannot be seen.
-                self.provenance.record(self.sheets.active_id, operation_id, preset)
                 # And the palette remembers what this colour does now. That is something
                 # other than the provenance above: the memory carries no evidence, only the
                 # habit (see palette.py).
