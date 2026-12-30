@@ -160,6 +160,11 @@ afterwards came out evenly light.
 
 ### The setting your library knows
 
+A new layer starts with the setting of the material on the sheet, when your library has one
+for this kind of layer. A file that brings its own speeds and powers keeps those. After that
+the values are yours: choosing another material changes no layer by itself. **Use on {n}
+layers** on the page **What is in the laser?** does it for all of them at once.
+
 When the sheet has a material and a thickness, and your material library has a
 setting for exactly that — this machine, this material, this thickness, this kind of
 layer — it stands under the fields with **Use** behind it. The first words say how
@@ -355,12 +360,13 @@ work** when nothing is.
 To the right of the swatches the strip says what the colour you are pointing at
 means. Either the layer that carries it — its number and its name — with its speed
 and power and the word **in use**, or, when no layer has that colour yet, the
-figures it last had with the word **last used**. When there is nothing at all it
-says **nothing used yet**.
+figures a new layer would start with. When your library has a setting for the material on
+this sheet they carry the words **from the material**, or **not tested** when it is a starting
+value. **last used** means they are what the colour had last time. When there is nothing at all it says **nothing used yet**.
 
 That memory hangs on the machine and the colour: what you last set for red on
-this laser. Make a new layer in that colour and it starts from those numbers
-instead of blank.
+this laser. Make a new layer in that colour, on a sheet without settings for its material, and
+it starts from those numbers instead of blank.
 
 The memory is habit — what you last did. A setting from the material library is
 about a material and a thickness, and says where it came from. The strip never says

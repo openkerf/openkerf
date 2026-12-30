@@ -96,14 +96,52 @@ def _is_damaged(path: str) -> bool:
     return False
 
 
-def plan_seconds(items) -> tuple[float, int]:
+#: How hard a head brakes and pulls up at the end of a raster line, in mm/s².
+#:
+#: From the one raster timed on the KH-5030: a filled 20 × 10 mm at 150 mm/s took 77 s
+#: where the lines alone make 54 s. The fineness was not noted, but the size of the file was
+#: (12,177 bytes), and that fits 1000 dpi in one pass and 500 dpi in two: 394 lines both
+#: ways, so 58 ms per turn. One measurement, so a machine with another motor differs.
+LINE_END_ACCELERATION = 5200.0
+
+#: A galvo turns a mirror and not a head.
+GALVO = "balor"
+
+
+def turning_seconds(speed_mm_s, turns, device=None) -> float:
+    """
+    The time a head spends turning round at the ends of raster lines.
+
+    From full speed to a stand and back, so `2 v / a` each. The engine counts the lines and
+    not the turns, and on a fine raster that is a third of the time.
+    """
+    if GALVO in str(getattr(device, "registered_path", "") or ""):
+        return 0.0
+    try:
+        return max(0.0, 2.0 * float(speed_mm_s) / LINE_END_ACCELERATION * float(turns))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def raster_turning(item, device=None) -> float:
+    """`turning_seconds` of one piece of a plan; nothing for a piece that is no raster."""
+    if type(item).__name__ != "RasterCut":
+        return 0.0
+    lines = item.height if item.horizontal else item.width
+    # One way only: back again empty, so two turns for every line.
+    turns = lines if item.bidirectional else 2 * lines
+    return turning_seconds((item.settings or {}).get("speed"), turns, device)
+
+
+def plan_seconds(items, device=None) -> tuple[float, int]:
     """
     Burn time plus travel time of a built plan, and how many items it holds.
 
     `duration_cut` + `duration_travel` per item, the sum the exact estimate has always
     made (`Drawing._plan_estimate_locked`) and the one a Ruida job is timed against
     (`build_job_bytes`). An item without them — a `ConsoleOperation` such as a Z step —
-    adds nothing; one that breaks adds nothing rather than sinking the sum.
+    adds nothing; one that breaks adds nothing rather than sinking the sum. On top of that
+    the turns of a raster (`raster_turning`), which the engine leaves out.
     """
     seconds = 0.0
     pieces = 0
@@ -115,6 +153,9 @@ def plan_seconds(items) -> tuple[float, int]:
                     seconds += float(fn())
                 except Exception:
                     pass
+        flat = getattr(item, "flat", None)
+        for piece in flat() if callable(flat) else ():
+            seconds += raster_turning(piece, device)
         pieces += 1
     return seconds, pieces
 
@@ -536,7 +577,7 @@ class CommandRunner:
                 steps = list(plan.plan)
                 # Before the driver walks the plan: what the burn will take, from
                 # the plan itself.
-                seconds, _ = plan_seconds(steps)
+                seconds, _ = plan_seconds(steps, self.kernel.device)
                 driver = self._upload_driver_for(device)
                 job = LaserJob("upload", steps, driver=driver)
                 driver.job_start(job)

@@ -21,7 +21,8 @@ which machine it was made on, because that is what decides how far you may trust
 Two things in OpenKerf look like settings and are not.
 
 The colour memory in the layer panel is one. Each layer colour remembers what you last
-did with it on this machine, so the next layer in that colour starts from those numbers.
+did with it on this machine, so the next layer in that colour starts from those numbers, unless
+the library has a setting for the material on the sheet: that goes first.
 The colour strip under the bed marks those numbers **last used**, and hovering says what
 they are:
 
@@ -34,23 +35,44 @@ the machine is doing at this moment; the layer keeps its own setting.
 
 The library works best when the sheet knows what it is. In the top bar, beside the
 machine, sits the material chip — **Choose material** when nothing is filled in.
-It opens the page **Material of this sheet** in the panel on the right, which says:
+It opens the page **What is in the laser?** in the panel on the right, which says:
 
 > For {sheet}, {size}. Every sheet has its own material.
 
-Pick the material from the list, or use **Add another material** to add one. Thickness
-is a row of chips — 1, 2, 3, 4, 5, 6, 8 and 10 mm — plus the field **Another thickness in millimetres** for
-anything else. Tapping the chip that is already on switches it off again.
+**Your materials** is what the library holds, the last used one first. **Common materials**
+are the ones there are starting values for on a laser like yours and that your library does not
+hold yet. They are on this computer, so this works without a network. Picking one puts its
+settings in the library, marked as imported:
+
+> {n} starting values added to your library.
+
+with **Undo** behind it, as long as no other sheet lies on that material. A starting value you
+change becomes your own, and **Undo** leaves it. A material you already have settings for on this machine never gets
+others mixed in. As long as OpenKerf does not know the kind and power of your laser it asks for
+them here, because without those it cannot tell which values suit you. For a laser without any
+it says "There are no starting values for your laser yet. Add your material and burn a test grid."
+
+Thickness is a row of chips — 1, 2, 3, 4, 5, 6, 8 and 10 mm, and whatever else the material
+has settings for — plus the field **Another thickness in millimetres** for anything else. A
+dot marks a thickness with settings. Tapping the chip that is already on switches it off again.
+
+Underneath stand the **Settings for this sheet**, one for each kind of layer, with *tested*,
+*your own* or *not tested* behind them. When a value comes from a laser with another power than
+yours, the page says both:
+
+> Not tested, and meant for a laser of {theirs} W. Yours has {mine} W, so cuts may stop halfway. Try a scrap piece first.
+
+OpenKerf does not convert such a value. What a weaker laser needs depends on the material, and
+a number that looks worked out would be trusted more than it deserves.
+
+New layers start with these settings. **Use on {n} layers** puts them on the layers that are
+there already, and one undo takes that back.
 
 Everything here takes effect at once; the back arrow or Escape brings back the tab you came from.
 
-Underneath, the page counts what this buys you. With no material:
+With a material and a thickness but no settings:
 
-> Without a material the library shows everything, and OpenKerf cannot check whether settings fit this sheet.
-
-With a material but no settings for it:
-
-> No settings for this material yet. You make them with a test grid.
+> No settings for this material and thickness yet. You make them with a test grid.
 
 Leaving it empty is allowed. An offcut of unknown material should not need a name and a
 number before you can work.
@@ -225,7 +247,7 @@ precedence: **other material** and **other thickness**, spelled out under the ta
 *This setting is for {material}; this sheet is {material}.* and *This setting is for
 {n} mm; this sheet is {n} mm.*
 
-![The Burn tab in the check. Under the row "Material" reading "not entered for this sheet" stand a box "Cutting comes before engraving." with the button "Sort by burn order" and the line "3 layers have settings that are not tested. Try them on scrap first.", then a green "Prepare job 2:20" with a narrower arrow button joined to its right, a "Show cut path" button and the table of layers with their speed, power and passes and a Source column reading "not tested". Below the table a thumbnail of the sheet.](images/12-job-preflight.png)
+![The Burn tab in the check. Under the row "Material" reading "not entered for this sheet" stand a box "Cutting comes before engraving." with the button "Sort by burn order" and the line "3 layers have settings that are not tested. Try them on scrap first.", then a green "Prepare job 3:26" with a narrower arrow button joined to its right, a "Show cut path" button and the table of layers with their speed, power and passes and a Source column reading "not tested". Below the table a thumbnail of the sheet.](images/12-job-preflight.png)
 
 The summary underneath counts them:
 

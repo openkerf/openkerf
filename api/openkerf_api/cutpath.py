@@ -39,7 +39,7 @@ import hashlib
 import threading
 import time
 
-from .commands import PlanYielded
+from .commands import PlanYielded, raster_turning
 
 #: What we allow ourselves to plan, in segments x passes counted on the design.
 #:
@@ -418,10 +418,9 @@ class CutPath:
 
         The clock is the sum a running job counts against (`commands.plan_seconds`),
         split over the items (`_clock`). Not `CutCode.provide_statistics`: that takes 9 %
-        off every speed and adds 0.119 s per line of a raster. Against the one raster
-        timed on the KH-5030, a filled 20 × 10 mm at 150 mm/s that took 77 s, it says 111 s
-        at 1000 dpi and this sum 57 s. (The dpi was not noted; 1000 fits the size of the
-        file.) Both are off, this one by less, and two times for one job help nobody.
+        off every speed and adds 0.119 s per line of a raster, whatever the speed. Against
+        the one raster timed on the KH-5030, a filled 20 × 10 mm at 150 mm/s that took 77 s,
+        it says 111 s; this sum, with the turns in it, 77 s.
         """
         from meerk40t.core.cutcode.cutcode import CutCode
         from meerk40t.core.units import UNITS_PER_MM
@@ -464,7 +463,7 @@ class CutPath:
             if not items:
                 continue
             last = flat.provide_statistics(include_start=False)[-1]
-            for item, times in zip(items, self._clock(flat, items, clock)):
+            for item, times in zip(items, self._clock(flat, items, clock, self.kernel.device)):
                 step = self._step(item, times, mm, names, used)
                 if step is not None:
                     steps.append(step)
@@ -522,12 +521,12 @@ class CutPath:
             return (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 
     @staticmethod
-    def _clock(flat, items, start: float):
+    def _clock(flat, items, start: float, device=None):
         """
         When each item starts to travel, starts to burn and is done, in seconds.
 
-        The terms of `duration_travel` and `duration_cut` one by one, so the last moment is
-        their sum (`test_the_window_and_the_plan_name_one_time`).
+        The terms of `duration_travel`, `duration_cut` and `raster_turning` one by one, so the
+        last moment is their sum (`test_the_window_and_the_plan_name_one_time`).
         """
         from meerk40t.svgelements import Point
 
@@ -542,6 +541,7 @@ class CutPath:
                 "native_speed", settings.get("speed", 0) * settings.get("native_mm", 39.3701)
             )
             done = arrives + (item.length() / speed if speed else 0.0)
+            done += raster_turning(item, device)
             yield start, arrives, done
             start, before = done, item
 

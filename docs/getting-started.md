@@ -180,10 +180,34 @@ Out of the wizard: **Add another machine** or **To the design**.
 
 The work area opens with an empty bed, drawn to scale, with rulers in millimetres along
 the top and the left, and its size printed in the corner ("bed 500 × 300 mm"). In the
-middle it says "Empty bed" and, under that, "Add a design, open a project, or draw with
-the tools on the left.", with the two buttons **Open…** and **Add a design…**.
+middle it says "Empty bed" and, under that, "Choose what is in the laser first, then add a
+design or draw with the tools on the left.", with the buttons **Choose material**, **Open…**
+and **Add a design…**.
 
-![The empty work area: the tool rail on the left, the action bar and the sheet bar above the bed, the bed drawn with millimetre rulers, and the words "Empty bed" in the middle with the buttons Open… and Add a design….](images/05-canvas-empty.png)
+![The empty work area: the tool rail on the left, the action bar and the sheet bar above the bed, the bed drawn with millimetre rulers, and the words "Empty bed" in the middle with the buttons Choose material, Open… and Add a design…. In the panel on the right the question "What is in the laser?" with four materials to choose from.](images/05-canvas-empty.png)
+
+### What is in the laser?
+
+That is the first question, because the answer gives your layers their speed and power. The
+panel on the right asks it on an empty bed, and so does **Choose material** beside the machine
+name. Both lead to the page **What is in the laser?**:
+
+1. **Pick the material.** What is in your own library stands first. Under **Common
+   materials** are the ones OpenKerf has starting values for on a laser like yours; picking
+   one puts those values in your library, and **Undo** takes them out again. Is yours not
+   there, press **Add another material**.
+2. **Pick the thickness.** A dot marks the thicknesses that have settings.
+
+Under **Settings for this sheet** you then see what the library has for cutting, for lines and
+for areas, and what each is worth: *tested*, *your own* or *not tested*. A starting value is
+always *not tested*. It was made on another laser, and when that one is stronger or weaker
+than yours the page says so. Try it on a scrap piece first, or press **Make a test grid**.
+
+Everything you draw or add after that starts with these settings. Layers that were there
+already keep their own values until you press **Use on {n} layers**. One undo takes that back.
+
+You may skip all this. "New layers get their speed and power from it. You can also draw first
+and choose later."
 
 A **sheet** is the sheet you put in the machine, and a project can hold several. The
 bar above the bed has one tab per sheet with its name and its size; the **+**
@@ -199,16 +223,9 @@ shapes-outside-the-sheet warnings are measured against.
 Sheets in full — their settings, moving work between them, what happens when you
 remove one — are in [The bed](canvas.md#sheets).
 
-The material is chosen once, in the top bar. The chip beside the machine name
-reads **Choose material** while nothing is filled in; clicking it opens the page
-"Material of this sheet" in the panel on the right. It states what it applies to — "For {sheet}, {size}.
-Every sheet has its own material." — and takes a material and a thickness in
-millimetres.
-
-Fill it in. Without it, "Without a material the library shows everything, and
-OpenKerf cannot check whether settings fit this sheet." If the library has
-nothing for that material yet it says so: "No settings for this material yet.
-You make them with a test grid."
+The material belongs to the sheet: "For {sheet}, {size}. Every sheet has its own material."
+Two sheets of the same project can be birch and acrylic. Without one, "Without a material the
+library shows everything, and OpenKerf cannot check whether settings fit this sheet."
 
 ## Getting a design onto the bed
 
@@ -362,7 +379,7 @@ again.
 **Prepare job**, the one filled button on that tab, does not start anything. It
 arms the job — see "Burning" below.
 
-![The Burn tab: the row "Material" reading "not entered for this sheet", a box "Cutting comes before engraving." with the button "Sort by burn order", the line "3 layers have settings that are not tested. Try them on scrap first.", then the filled "Prepare job 2:20" with a plain arrow button joined to its right-hand end, and under it a "Show cut path" button, the table of layers with mm/s, %, passes and source, and a small picture of the sheet with "Sheet 1 500 × 300 mm" and "work 295 × 176 mm" under it](images/12-job-preflight.png)
+![The Burn tab: the row "Material" reading "not entered for this sheet", a box "Cutting comes before engraving." with the button "Sort by burn order", the line "3 layers have settings that are not tested. Try them on scrap first.", then the filled "Prepare job 3:26" with a plain arrow button joined to its right-hand end, and under it a "Show cut path" button, the table of layers with mm/s, %, passes and source, and a small picture of the sheet with "Sheet 1 500 × 300 mm" and "work 295 × 176 mm" under it](images/12-job-preflight.png)
 
 From top to bottom it holds:
 

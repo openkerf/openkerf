@@ -63,11 +63,29 @@
 			const power = found.op.power == null ? null : Math.round(found.op.power / 10);
 			return `${i18n.number(found.op.speed)} mm/s${power == null ? '' : ` · ${power}%`}`;
 		}
-		const remembered = design.memoryFor(colour);
+		const remembered = design.startsWith(colour);
 		if (!remembered?.speed_mm_s) return null;
 		return `${i18n.number(remembered.speed_mm_s)} mm/s${
 			remembered.power_percent == null ? '' : ` · ${Math.round(remembered.power_percent)}%`
 		}`;
+	}
+
+	const MOVE = {
+		starting: 'palette.move.starting',
+		material: 'palette.move.material',
+		remembered: 'palette.move.remembered'
+	} as const;
+	const NEW = {
+		starting: 'palette.new.starting',
+		material: 'palette.new.material',
+		remembered: 'palette.new.remembered'
+	} as const;
+
+	/** Where the numbers of a new layer come from: the material on the sheet, or the last time. */
+	function origin(colour: string): 'starting' | 'material' | 'remembered' {
+		const first = design.startsWith(colour);
+		if (!first?.from_material) return 'remembered';
+		return first.worth === 'starting' ? 'starting' : 'material';
 	}
 
 	/** One sentence saying what happens if you click here. */
@@ -83,8 +101,8 @@
 		}
 		if (figures)
 			return selection
-				? t('palette.move.remembered', { n: selection, values: figures })
-				: t('palette.new.remembered', { values: figures });
+				? t(MOVE[origin(colour)], { n: selection, values: figures })
+				: t(NEW[origin(colour)], { values: figures });
 		return selection ? t('palette.move.blank', { n: selection }) : t('palette.new.blank');
 	}
 
@@ -162,8 +180,12 @@
 				     mean "verified" and "extrapolated", and that is something else entirely. -->
 				<span
 					class="badge"
-					title={found ? t('palette.layerValues') : t('palette.memory')}
-				>{found ? t('palette.inUse') : t('palette.remembered')}</span>
+					title={found
+						? t('palette.layerValues')
+						: { starting: t('palette.starting.why'), material: t('palette.fromMaterial.why'), remembered: t('palette.memory') }[origin(shown)]}
+				>{found
+						? t('palette.inUse')
+						: { starting: t('preset.source.unmeasured'), material: t('palette.fromMaterial'), remembered: t('palette.remembered') }[origin(shown)]}</span>
 			{:else}
 				<span class="badge">{t('palette.nothingRemembered')}</span>
 			{/if}

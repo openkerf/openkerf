@@ -42,15 +42,15 @@ ever run past the foot of the panel, it stops at the bottom edge rather than
 scrolling away. Explanations that are reasons rather than instructions wait behind
 a **Why?** fold, so they do not push the buttons down on a tablet.
 
-![The Burn tab before a burn: the material row, the box "Cutting comes before engraving." with "Sort by burn order", the line about three layers with settings that are not tested, the filled "Prepare job 2:20" with its arrow, "Show cut path", the four layers with their settings — "Fine lines" as "switched off" — the drawing preview with the sheet and work sizes, and the collapsed "Control the machine" and "Messages from the machine".](images/12-job-preflight.png)
+![The Burn tab before a burn: the material row, the box "Cutting comes before engraving." with "Sort by burn order", the line about three layers with settings that are not tested, the filled "Prepare job 3:26" with its arrow, "Show cut path", the four layers with their settings — "Fine lines" as "switched off" — the drawing preview with the sheet and work sizes, and the collapsed "Control the machine" and "Messages from the machine".](images/12-job-preflight.png)
 
 ### Time, material and zero point
 
 **How long it takes** stands on the start button, under the warnings, and nowhere
-else: "Prepare job 2:20". After the first press it stands on **Start now** as well. It is the
+else: "Prepare job 3:26". After the first press it stands on **Start now** as well. It is the
 time of the cut plan itself: the same one the [cut path](#what-the-clock-does-and-does-not-promise)
 shows and the running job counts against. While OpenKerf works it out, the last known time stays where it is, at the contrast it
-always has, with a small ellipsis after it: "Prepare job 2:20…". The button keeps
+always has, with a small ellipsis after it: "Prepare job 3:26…". The button keeps
 its width through that, so nothing moves under your cursor, and a screen reader
 hears the sentence "Calculating the time…" Hiding the number made the button change
 width on every edit, and a second copy of it higher up the panel put the same
@@ -75,7 +75,7 @@ before it burns.
 **When it goes wrong.** If the estimate is slow the panel says: "Calculating the
 time takes a while for a big design. You can start without it." When a design is too big for
 the plan to be worked out beforehand, the time comes from the lengths and areas in the
-drawing and has a wave in front of it: "~2:20".
+drawing and has a wave in front of it: "~3:26".
 
 ### The layer table
 
@@ -419,8 +419,10 @@ its own words, in a fold headed **How exact is this?**:
 
 It is the same time as on the start button, and the one a running job counts against.
 
-What the sum leaves out is the time the head needs to turn at the end of each line of an
-area. So a job with a large filled area takes longer than it says.
+In an area the head turns at the end of every line, and on a fine one that is a third of
+the time. The sum counts those turns. How long one takes comes from a single burn that was
+timed on a KH-5030, so on another machine a large area can take longer or shorter. A
+corner in a line is not counted.
 
 This window is not free. It builds the whole cut plan, and on a heavy design that is seconds.
 The Burn tab has it built as soon as you open it, so it is often ready.
@@ -616,11 +618,10 @@ above.
   counts is packets.
 - **A burn slower than its estimate waits at 99%.** It is not called done until
   the machine says so (next point), and instead of "0:00 left" the time reads
-  "taking longer than the estimate of 1:17". On a raster that is the usual case:
-  the plan does not count the machine's turns at the end of each line. For
-  scale: a filled 20 × 10 mm at 150 mm/s and 1000 dpi estimates 57 s, and the
-  KH-5030 took 77 s over a raster of that size (its dpi was not noted), so the bar
-  may wait at 99% for a while.
+  "taking longer than the estimate of 1:17". The estimate counts the turns at the
+  end of each line of an area, with a figure from one burn that was timed: a filled
+  20 × 10 mm at 150 mm/s that took the KH-5030 77 s. A machine that brakes and
+  pulls up more slowly takes longer than it says.
 - **No alarm for a bar that stands still.** The alarm for a job that stops making
   progress watches counts the machine reports; this bar is a clock, and a clock
   waiting at 99% says nothing about the head. How a Ruida job ended — done,

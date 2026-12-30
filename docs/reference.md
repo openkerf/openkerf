@@ -508,7 +508,7 @@ The field is in the Burn tab, at the top, labelled "Access code", with the hint
 "The code is in the window OpenKerf runs in." Paste it, press Save, and the
 tools come to life.
 
-![The Burn tab with the job getting ready: the row "Material" reading "not entered for this sheet", a box "Cutting comes before engraving." with the button "Sort by burn order", the line "3 layers have settings that are not tested. Try them on scrap first.", a green "Prepare job 2:20" with a narrower arrow button joined to its right, a "Show cut path" button, the layer table with its speed, power and passes and, under those, a thumbnail of the sheet.](images/12-job-preflight.png)
+![The Burn tab with the job getting ready: the row "Material" reading "not entered for this sheet", a box "Cutting comes before engraving." with the button "Sort by burn order", the line "3 layers have settings that are not tested. Try them on scrap first.", a green "Prepare job 3:26" with a narrower arrow button joined to its right, a "Show cut path" button, the layer table with its speed, power and passes and, under those, a thumbnail of the sheet.](images/12-job-preflight.png)
 
 **When it goes wrong.** An access code OpenKerf does not accept turns the label into
 "This access code is not right" and the hint into "The right one is in the

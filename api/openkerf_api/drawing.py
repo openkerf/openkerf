@@ -17,7 +17,7 @@ from contextlib import contextmanager
 from copy import copy
 
 from . import effects
-from .commands import CommandRunner, plan_seconds
+from .commands import CommandRunner, plan_seconds, turning_seconds
 from .design import _xy, effects_only, operation_label, outermost_group, shapes_in
 from .edits import (
     FILLS_AN_AREA,
@@ -262,6 +262,10 @@ class Drawing:
         # What a palette colour did on this machine before (decision B2). The server
         # hangs the real memory in here; tested in isolation there is nothing.
         self.color_memory = lambda color: None
+        # The setting of the material in the machine, for a kind of layer; and what puts it
+        # on one. The server hangs both in here.
+        self.setting_for = lambda layer_type: None
+        self.use_setting = lambda operation_id, preset: None
         # The user's zero point (gap J12). The server hangs `MachineControl.origin` in
         # here; without it there is no zero point and nothing changes about where the work
         # goes.
@@ -494,7 +498,7 @@ class Drawing:
         if not keep:
             self._own_layer(node)
 
-    def settle_import(self, before_ops: set, before_nodes: set) -> dict:
+    def settle_import(self, before_ops: set, before_nodes: set, own_settings=True) -> dict:
         """
         Every shape a file brought in in exactly one layer, and no layer twice.
 
@@ -512,6 +516,9 @@ class Drawing:
         layer the import made and left empty goes. What still has no layer is classified
         once more, and what even then has none is reported by id — the canvas already
         draws such a shape as burning nothing.
+
+        `own_settings`: the file says how its layers burn. Otherwise the numbers of a layer
+        it made are the engine's, and the material on the sheet knows better.
         """
         ops = list(self.elements.ops())
         old = [
@@ -556,6 +563,11 @@ class Drawing:
         for op in fresh:
             if op.parent is not None and not op.children:
                 op.remove_node()
+        if not own_settings:
+            self.elements.validate_ids()
+            for op in fresh:
+                if op.parent is not None and str(op.type).startswith("op "):
+                    self.start_from_the_material(op)
         return {
             "unassigned": [
                 n.id for n in shapes if not self._layers_of(n) and not effects.wobbled(n)
@@ -641,6 +653,22 @@ class Drawing:
         return colour is not None and colour == normalise(
             str(getattr(existing, "color", "") or "")[:7]
         )
+
+    def start_from_the_material(self, operation) -> bool:
+        """
+        A new layer starts at what the library knows for the material on this sheet.
+
+        Before what its colour did last time: that is habit, and it may have been on
+        something else. A setting that cannot be put on it leaves the layer as it is.
+        """
+        try:
+            preset = self.setting_for(str(operation.type))
+            if preset is None:
+                return False
+            self.use_setting(operation.id, preset)
+        except DesignError:
+            return False
+        return True
 
     def _own_layer(self, node) -> None:
         """
@@ -2309,35 +2337,40 @@ class Drawing:
             # The console expects the engine's 0-1000 scale.
             parts += ["-p", f"{percent * 10:g}"]
 
+        from_material = False
         before = {id(o) for o in self.elements.ops()}
+        # All of it in one step: with the material's values outside, the first undo left the
+        # same layer at 10 mm/s and 100 %.
         with self.elements.undoscope("Add layer"):
             self.settle_colours()
             self.runner.run(" ".join(parts))
-        created = [o for o in self.elements.ops() if id(o) not in before]
-        if not created:
-            raise DesignError(
-                "OpenKerf could not make a layer. Try again.",
-                code="draw.noLayer",
+            created = [o for o in self.elements.ops() if id(o) not in before]
+            if not created:
+                raise DesignError(
+                    "OpenKerf could not make a layer. Try again.",
+                    code="draw.noLayer",
+                )
+            operation = created[0]
+            # A name you recognise, instead of "Cut defaultmm/s @default".
+            operation.label = str(label) if label else self.LAYER_NAMES.get(kind, kind)
+            # A colour of its own from the start. The engine gives raster layers black and
+            # dot layers transparent; as a layer colour those are both nothing — on the canvas
+            # *and* in the list you cannot see which layer you are looking at.
+            # A layer that takes no lines stays out of the palette: see `settle_colours`.
+            self._set_color(
+                operation,
+                self._next_color(self.EFFECT_COLOURS if kind in ("dots", "image") else None),
             )
-        operation = created[0]
-        # A name you recognise, instead of "Cut defaultmm/s @default".
-        operation.label = str(label) if label else self.LAYER_NAMES.get(kind, kind)
-        # A colour of its own from the start. The engine gives raster layers black and
-        # dot layers transparent; as a layer colour those are both nothing — on the canvas
-        # *and* in the list you cannot see which layer you are looking at.
-        # A layer that takes no lines stays out of the palette: see `settle_colours`.
-        self._set_color(
-            operation,
-            self._next_color(self.EFFECT_COLOURS if kind in ("dots", "image") else None),
-        )
-        # The engine sets passes to 0 for "not set". That reads as "cut zero times", and
-        # that is the number a laser operator looks at.
-        if not getattr(operation, "passes", 0):
-            operation.passes = 1
-        self.elements.validate_ids()
-        self.user_operations.add(operation.id)
+            # The engine sets passes to 0 for "not set". That reads as "cut zero times", and
+            # that is the number a laser operator looks at.
+            if not getattr(operation, "passes", 0):
+                operation.passes = 1
+            self.elements.validate_ids()
+            self.user_operations.add(operation.id)
+            if speed is None and power_percent is None:
+                from_material = self.start_from_the_material(operation)
         self._refresh()
-        return {"id": operation.id, "type": operation.type}
+        return {"id": operation.id, "type": operation.type, "from_material": from_material}
 
     # What you may still change about a grid layer.
     GRID_EDITABLE = {"output"}
@@ -2877,6 +2910,8 @@ class Drawing:
         kind = str(memory.get("type") or "cut")
         if kind not in OPERATIONS:
             kind = "cut"
+        if self.setting_for(f"op {kind}") is not None:
+            memory = {}
         made = self.create_operation(
             kind,
             speed=memory.get("speed_mm_s"),
@@ -2887,11 +2922,16 @@ class Drawing:
         # precisely the reason the layer exists.
         self._set_color(operation, wanted)
         self._refresh()
-        return {"id": operation.id, "type": operation.type, "created": True}
+        return {
+            "id": operation.id,
+            "type": operation.type,
+            "created": True,
+            "from_material": made["from_material"],
+        }
 
     def _seed_from_memory(self, before_ops: set) -> None:
         """
-        Putting a layer the classification creates itself onto the memory.
+        Putting a layer the classification creates itself onto the material or the memory.
 
         Whoever picks a palette colour and then draws has the engine make a layer — not
         us. Without this it starts at the factory setting, while the user has just chosen a
@@ -2912,6 +2952,8 @@ class Drawing:
                 if colour is None:
                     continue
                 self._set_color(op, colour)
+            if self.start_from_the_material(op):
+                continue
             try:
                 remembered = self.color_memory(colour) or {}
             except Exception:
@@ -2938,21 +2980,21 @@ class Drawing:
 
         wanted = self._valid_color(color)
         nodes = self._nodes(element_ids)
-        layer = self.layer_for_color(wanted, memory)
-        operation = self._operation(layer["id"])
-        # What this layer cannot hold stays where it is. It used to leave its own layer and
-        # was in none after that: an outline sent to a photo layer burned nothing.
-        takes = getattr(operation, "_allowed_elements", ())
-        nodes = [node for node in nodes if node.type in takes]
-        if not nodes:
-            raise DesignError(
-                "This layer cannot hold these shapes, so nothing was changed. Dots "
-                "takes only points; Cut and Line engrave take no images. Choose "
-                "another layer.",
-                code="layer.takesOnly",
-            )
-
         with self.elements.undoscope("Move to layer"):
+            layer = self.layer_for_color(wanted, memory)
+            operation = self._operation(layer["id"])
+            # What this layer cannot hold stays where it is. It used to leave its own layer and
+            # was in none after that: an outline sent to a photo layer burned nothing.
+            takes = getattr(operation, "_allowed_elements", ())
+            nodes = [node for node in nodes if node.type in takes]
+            if not nodes:
+                raise DesignError(
+                    "This layer cannot hold these shapes, so nothing was changed. Dots "
+                    "takes only points; Cut and Line engrave take no images. Choose "
+                    "another layer.",
+                    code="layer.takesOnly",
+                )
+
             through = self._effects_to(nodes, operation)
             for node in nodes:
                 effects.leave_layers(node)
@@ -2968,6 +3010,7 @@ class Drawing:
         return {
             "operation_id": operation.id,
             "created": layer["created"],
+            "from_material": layer.get("from_material", False),
             "ids": [n.id for n in nodes],
         }
 
@@ -3471,6 +3514,10 @@ class Drawing:
             key=lambda one: min(colour_distance(one, other) for other in used),
         )
 
+    def layers_in_the_list(self) -> list:
+        """The layers somebody sees and may change: no test board, no empty reserve."""
+        return [op for op in self._shown_layers() if not self._is_board_layer(op)]
+
     def _shown_layers(self) -> list:
         # The boards once, and not per layer: with 100 squares on the bed and 32 boards in the
         # library that took 205 ms after every change.
@@ -3944,7 +3991,7 @@ class Drawing:
         planner = getattr(self.kernel, "planner", None)
         try:
             plan = getattr(planner, "default_plan", None)
-            return plan_seconds(getattr(plan, "plan", []))
+            return plan_seconds(getattr(plan, "plan", []), self.kernel.device)
         finally:
             self.runner.run("plan clear")
 
@@ -3985,8 +4032,9 @@ class Drawing:
             if not speed or speed <= 0:
                 continue
             if kind in ("op raster", "op image"):
-                burn_mm = self._scan_mm(operation, shapes)
+                burn_mm, turns = self._scan_mm(operation, shapes)
                 travel_mm = 0.0
+                seconds += passes * turning_seconds(speed, turns, self.kernel.device)
             else:
                 burn_mm = sum(self._length_mm(node) for node in shapes)
                 travel_mm = self._travel_mm(shapes)
@@ -4119,9 +4167,9 @@ class Drawing:
         return travel
 
     @staticmethod
-    def _scan_mm(operation, nodes) -> float:
+    def _scan_mm(operation, nodes) -> tuple[float, float]:
         """
-        How many millimetres the head travels to raster this layer.
+        How many millimetres the head travels to raster this layer, and how often it turns.
 
         Line by line across every shape, with the line spacing from the dpi and the
         overscan on both sides. One-way traffic doubles it: then the head drives back empty
@@ -4148,7 +4196,7 @@ class Drawing:
             except Exception:
                 overscan_mm = 0.0
 
-        scan = 0.0
+        scan = turns = 0.0
         for node in nodes:
             bounds = getattr(node, "bounds", None)
             if not bounds:
@@ -4157,9 +4205,10 @@ class Drawing:
             height = (bounds[3] - bounds[1]) / UNITS_PER_MM
             lines = max(1.0, height / step_mm)
             scan += lines * (width + 2 * overscan_mm)
+            turns += lines
         if not getattr(operation, "bidirectional", True):
-            scan *= 2
-        return scan
+            return scan * 2, turns * 2
+        return scan, turns
 
     def job_layers(
         self, library=None, provenance=None, sheet=None, machine_id=None

@@ -37,6 +37,7 @@
 		startOff,
 		onOpenProject,
 		onAddDesign,
+		onMaterial,
 		onPointerMm,
 		device,
 		design,
@@ -68,6 +69,8 @@
 		startOff?: string;
 		onOpenProject?: () => void;
 		onAddDesign?: () => void;
+		/** Only while the sheet has no material: that is where an empty bed starts. */
+		onMaterial?: () => void;
 		/** Where the pointer is, in mm on the bed. `null` when it is gone. */
 		onPointerMm?: (point: { x: number; y: number } | null) => void;
 		device: Device | null;
@@ -2061,11 +2064,14 @@
 				<div class="blank">
 					<div class="words">
 						<h2>{t('canvas.empty.title')}</h2>
-						<p>{t('canvas.empty.body')}</p>
+						<p>{onMaterial ? t('canvas.empty.material') : t('canvas.empty.body')}</p>
 					</div>
 					<!-- The two ways in without drawing. Buttons and not a sentence about a menu:
 					     which menu holds them differs per screen width. -->
 					<div class="ways" class:drawing={!selectTool}>
+						{#if onMaterial}
+							<button class="btn choose-material" onclick={onMaterial}>{t('topbar.material.choose')}</button>
+						{/if}
 						<button class="btn open-project" disabled={Boolean(startOff)} title={startOff} onclick={onOpenProject}>{t('topbar.project.open')}</button>
 						<button class="btn add-design" disabled={Boolean(startOff)} title={startOff ?? t('topbar.add.title')} onclick={onAddDesign}>{t('topbar.add')}</button>
 					</div>

@@ -179,6 +179,11 @@ class Presetariat:
         self._write_cache(payload)
         return self._present(payload, stale=False, error=None)
 
+    def at_hand(self) -> dict:
+        """The catalogue without the network: the copy on this computer, or the seed."""
+        payload = self._read_cache() or self._seed()
+        return self._present(payload or {"presets": []}, stale=True, error=None)
+
     def _seed(self) -> dict | None:
         """
         The starting points that ship inside this package.
@@ -263,9 +268,10 @@ class Presetariat:
         material: str | None = None,
         operation: str | None = None,
         refresh: bool = False,
+        at_hand: bool = False,
     ) -> dict:
         """
-        The catalogue as it is relevant for this machine.
+        The catalogue as it is relevant for this machine. `at_hand`: without the network.
 
         Filtering on the machine is not cosmetics: letting a 40 W diode's settings
         loose on a 100 W CO2 produces nonsense. The rule itself is in `matching.py`,
@@ -277,7 +283,7 @@ class Presetariat:
         comes back with `power_unmatched: true` so the interface can say which promise
         it is making; a row that matched on both is the stronger claim and looks it.
         """
-        catalogue = self.catalogue(refresh=refresh)
+        catalogue = self.at_hand() if at_hand else self.catalogue(refresh=refresh)
         presets = list(catalogue["presets"])
         profile = self._machine(machine_id) if machine_id is not None else None
         # `.get` and not `["starter_state"]`: the column arrives with the machine

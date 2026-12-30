@@ -76,8 +76,11 @@
 		bridgeRevision = 0,
 		bed = null,
 		series = null,
-		applied = 0
+		applied = 0,
+		start
 	}: {
+		/** What comes first on an empty bed. */
+		start?: import('svelte').Snippet;
 		/** The sheet's size in millimetres; see `needsTiles`. */
 		sheet?: { width: number; height: number } | null;
 		design: DesignStore;
@@ -647,6 +650,7 @@
      (Message.svelte), because you draw from the tool rail, the right-click menu and
      the text window, and none of those needs this panel to be open. -->
 {#if elements.length === 0}
+	{@render start?.()}
 	<div class="section">
 		<!-- This used to say "Use 'Load design…' in the Job tab". That button does
 		     not exist and never has (repo-wide grep: this line was the only place

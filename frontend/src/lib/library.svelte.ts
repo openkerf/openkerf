@@ -8,6 +8,7 @@
  */
 
 import { apiError, keep, noAnswer, t } from './i18n/core.ts';
+import type { CommonMaterial } from './materials.ts';
 
 export type Material = { id: number; name: string; synonyms: string[] };
 
@@ -303,9 +304,18 @@ export type ActiveMachine = {
 	device_path: string | null;
 	has_z: number;
 	has_autofocus: number;
+	laser_type?: string | null;
+	power_watt?: number | null;
 };
 
 export class LibraryStore {
+	/** The starting values that came with the last chosen material, to take back. */
+	taken = $state<{ sheet: string; before: number | null; added: number; batch: string } | null>(null);
+	/**
+	 * The common materials there are starting values for, from this computer and not from the
+	 * network. `known` is false as long as the kind or the power of this laser is not filled in.
+	 */
+	common = $state<{ known: boolean; materials: CommonMaterial[] }>({ known: true, materials: [] });
 	materials = $state<Material[]>([]);
 	presets = $state<Preset[]>([]);
 	machines = $state<MachineProfile[]>([]);
@@ -360,7 +370,7 @@ export class LibraryStore {
 
 	async load() {
 		const all = this.onlyThisMachine ? '' : '?all_machines=true';
-		const [materials, presets, machines, active, starter] = await Promise.all([
+		const [materials, presets, machines, active, starter, common] = await Promise.all([
 			this.#request('/api/library/materials'),
 			this.#request(`/api/library/presets${all}`),
 			this.#request('/api/library/machines'),
@@ -369,24 +379,37 @@ export class LibraryStore {
 			this.#request('/api/library/active-machine'),
 			// Counts, not rows, and no network: this is what decides whether the
 			// window says anything about settings that hang off no machine.
-			this.#request('/api/library/starter')
+			this.#request('/api/library/starter'),
+			this.#request('/api/library/starter/materials')
 		]);
 		if (materials) this.materials = materials;
 		if (presets) this.presets = presets;
 		if (machines) this.machines = machines;
 		this.coverage = starter?.coverage ?? null;
+		if (common) this.common = common;
 		this.activeMachine = active ?? null;
 		// A failed 409 must not stay behind as an error message.
 		if (!active) this.error = null;
 		// Nor must the counts: they are an extra on top of this window, and the four
 		// reads above are the window itself. An engine that does not answer this route
 		// should cost the reader one strip, not a red banner over a library that loaded.
-		if (!starter && materials && presets && machines) this.error = null;
+		if ((!starter || !common) && materials && presets && machines) this.error = null;
 	}
 
 	async toggleScope() {
 		this.onlyThisMachine = !this.onlyThisMachine;
 		await this.load();
+	}
+
+	/** The starting values of one material into the library, under the name on the screen. */
+	async takeStarters(material: string, name: string) {
+		const taken = await this.#request('/api/library/starter/take', {
+			method: 'POST',
+			headers: this.#headers(true),
+			body: JSON.stringify({ material, name })
+		});
+		if (taken) await this.load();
+		return taken as { material_id: number; added: number; import_batch: string } | null;
 	}
 
 	async addMaterial(name: string) {

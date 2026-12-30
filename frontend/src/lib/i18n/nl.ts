@@ -523,7 +523,7 @@ export const nl: Catalogue = {
 
 	// ── Venstertitels ─────────────────────────────────────────────────────────
 	'notifications.title': 'Meldingen',
-	'sheetMaterial.title': 'Materiaal van dit vel',
+	'sheetMaterial.title': 'Wat ligt er in de laser?',
 	'library.title': 'Materiaalbibliotheek',
 	'testgrid.title': 'Testraster',
 	'testgrid.views': 'Wat wil je doen?',
@@ -575,6 +575,8 @@ export const nl: Catalogue = {
 	'canvas.guide.sheetedge': 'rand van het vel',
 	'canvas.guide.velmidden': 'midden van het vel',
 	'canvas.bedSize': 'bed {width} × {height} mm',
+	'canvas.empty.material':
+		'Kies eerst wat er in de laser ligt. Voeg daarna een ontwerp toe of teken met het gereedschap links.',
 	'canvas.empty.body':
 		'Voeg een ontwerp toe, open een project, of teken met het gereedschap links.',
 	'canvas.deeper': 'Vorm {index} van {total} onder de aanwijzer. Alt+klik selecteert de volgende.',
@@ -618,6 +620,8 @@ export const nl: Catalogue = {
 	// ── Layer palette ─────────────────────────────────────────────────────────────
 	'palette.new.blank': 'Wat je hierna tekent krijgt deze kleur. Er is nog geen laag.',
 	'palette.new.remembered': 'Wat je hierna tekent krijgt deze kleur en de laatste waarden: {values}.',
+	'palette.new.material': 'Nieuw werk krijgt deze kleur en de instellingen van het materiaal: {values}.',
+	'palette.new.starting': 'Nieuw werk krijgt deze kleur en ongeteste startwaarden: {values}.',
 	'palette.new.layer': 'Wat je hierna tekent komt op {layer}.',
 	'palette.move.blank': {
 		one: 'Zet de selectie op een nieuwe laag in deze kleur.',
@@ -632,7 +636,18 @@ export const nl: Catalogue = {
 		other: 'Zet {n} vormen op {layer}.'
 	},
 	'palette.noLayerYet': 'nog geen laag',
+	'palette.move.material': {
+		one: 'Zet de selectie op een nieuwe laag met de materiaalinstellingen: {values}.',
+		other: 'Zet {n} vormen op een nieuwe laag met de materiaalinstellingen: {values}.'
+	},
+	'palette.move.starting': {
+		one: 'Zet de selectie op een nieuwe laag met ongeteste startwaarden: {values}.',
+		other: 'Zet {n} vormen op een nieuwe laag met ongeteste startwaarden: {values}.'
+	},
+	'palette.starting.why': 'Startwaarden voor dit materiaal, nooit op jouw laser getest',
 	'palette.remembered': 'laatst gebruikt',
+	'palette.fromMaterial': 'van het materiaal',
+	'palette.fromMaterial.why': 'Wat de bibliotheek heeft voor het materiaal op dit vel',
 	'palette.aria': 'Laagkleuren',
 	'palette.forNewWork': 'Kleur voor nieuw werk',
 	'palette.selectionToLayer': 'Selectie naar laag',
@@ -2241,22 +2256,67 @@ export const nl: Catalogue = {
 
 	// ── Sheet material ────────────────────────────────────────────────────────────
 	'sheetMat.applies': 'Voor {sheet}, {size}. Elk vel heeft zijn eigen materiaal.',
-	'sheetMat.notFilled': 'Niet ingevuld',
 	'sheetMat.add': 'Toevoegen',
 	'sheetMat.notListed': 'Ander materiaal toevoegen',
 	'sheetMat.thickness': 'Dikte in millimeter',
 	'sheetMat.otherAria': 'Andere dikte in millimeter',
 	'sheetMat.noMaterial':
 		'Zonder materiaal toont de bibliotheek alles, en kan OpenKerf niet controleren of instellingen bij dit vel passen.',
-	'sheetMat.noPresets': 'Nog geen instellingen voor dit materiaal. Je maakt ze met een testraster.',
-	'sheetMat.presets': {
-		one: 'De bibliotheek heeft 1 instelling voor dit materiaal.',
-		other: 'De bibliotheek heeft {n} instellingen voor dit materiaal.'
+	'material.castAcrylic': 'Acrylaat (gegoten)',
+	'material.extrudedAcrylic': 'Acrylaat (geëxtrudeerd)',
+	'material.birch': 'Berkentriplex',
+	'material.aluminium': 'Geanodiseerd aluminium',
+	'material.glass': 'Glas',
+	'material.card': 'Karton',
+	'material.cork': 'Kurk',
+	'material.leather': 'Leer (plantaardig gelooid)',
+	'material.mdf': 'MDF',
+	'material.oak': 'Massief eiken',
+	'material.paper': 'Papier',
+	'material.poplar': 'Populieren triplex',
+	'material.rubber': 'Rubber (lasergraveerbaar)',
+	'material.slate': 'Steen (leisteen)',
+	'material.felt': 'Vilt (wol)',
+	'sheetMat.why': 'Nieuwe lagen krijgen hiervan hun snelheid en vermogen. Je kunt ook eerst tekenen en later kiezen.',
+	'sheetMat.more': 'Alle materialen',
+	'sheetMat.mine': 'Jouw materialen',
+	'sheetMat.common': 'Veelgebruikte materialen',
+	'sheetMat.common.note': 'Deze hebben startwaarden. Niemand heeft ze op jouw laser getest.',
+	'sheetMat.find': 'Zoek een materiaal',
+	'sheetMat.noMatch': 'Geen materiaal met die naam. Je kunt het zelf toevoegen.',
+	'sheetMat.none': 'Geen materiaal kiezen',
+	'sheetMat.askLaser': 'Vertel welke laser je hebt, dan zie je materialen met startwaarden die erbij passen.',
+	'sheetMat.askLaser.save': 'Materialen tonen',
+	'sheetMat.askLaser.both': 'Vul eerst de soort laser en het vermogen in',
+	'sheetMat.noCommon': 'Voor jouw laser zijn er nog geen startwaarden. Voeg je materiaal toe en brand een testraster.',
+	'sheetMat.took': {
+		one: '1 startwaarde toegevoegd aan je bibliotheek.',
+		other: '{n} startwaarden toegevoegd aan je bibliotheek.'
 	},
-	'sheetMat.presetsAround': {
-		one: 'De bibliotheek heeft 1 instelling voor dit materiaal rond {thickness} mm.',
-		other: 'De bibliotheek heeft {n} instellingen voor dit materiaal rond {thickness} mm.'
+	'sheetMat.noPresets':
+		'Nog geen instellingen voor dit materiaal en deze dikte. Je maakt ze met een testraster.',
+	'sheetMat.pickThickness': 'Kies ook de dikte. Instellingen horen bij één dikte.',
+	'sheetMat.hasSettings': 'Er zijn instellingen voor {thickness} mm',
+	'sheetMat.dot': 'Met instellingen in je bibliotheek',
+	'sheetMat.settings': 'Instellingen voor dit vel',
+	'sheetMat.kindNone': 'Nog geen instelling',
+	'sheetMat.own': 'van jezelf',
+	'sheetMat.passes': {
+		one: '1 keer',
+		other: '{n} keer'
 	},
+	'sheetMat.untested': 'Niet getest op jouw laser. Probeer deze waarden eerst op een reststuk.',
+	'sheetMat.stronger': 
+		'Niet getest, en bedoeld voor een laser van {theirs} W. De jouwe heeft {mine} W: een snede gaat misschien niet door. Probeer eerst een reststuk.',
+	'sheetMat.weaker': 
+		'Niet getest, en bedoeld voor een laser van {theirs} W. De jouwe heeft {mine} W: het brandt misschien te diep. Probeer eerst een reststuk.',
+	'sheetMat.use': {
+		one: 'Gebruik op 1 laag',
+		other: 'Gebruik op {n} lagen'
+	},
+	'sheetMat.inUse': 'Je lagen hebben deze instellingen.',
+	'sheetMat.newLayers': 'Nieuwe lagen beginnen met deze instellingen.',
+
 
 	// ── Sheet tabs ────────────────────────────────────────────────────────────────
 	'sheets.elements': {
@@ -2720,6 +2780,10 @@ export const nl: Catalogue = {
 	'api.library.starter.noMachine': 'Er is geen actieve machine om instellingen voor op te halen. Kies eerst een machine.',
 	'api.library.starter.dismissNoMachine': 'Er is geen actieve machine, dus er is geen aanbod om te sluiten.',
 	'api.library.starter.alreadyHere': '{machine} heeft de gekozen instellingen al.',
+	'api.material.notFilled': 'Dit vel heeft nog geen materiaal en dikte. Vul die eerst in.',
+	'api.material.noSettings':
+		'De bibliotheek heeft voor deze lagen geen instellingen op dit materiaal en deze dikte. Maak een testraster om ze te vinden.',
+	'api.library.starter.noMaterial': 'Voor dit materiaal zijn er geen startwaarden. Brand een testraster om je eigen instellingen te vinden.',
 	'api.library.starter.nothingSuits': 'De gedeelde catalogus heeft nog geen instellingen voor {machine}. Brand een testraster om je eigen instellingen te vinden.',
 	'api.library.starter.notEmpty': '{machine} heeft al eigen instellingen. Startwaarden zijn alleen voor een machine zonder.',
 	'api.library.material.nameTaken': 'Er is al een materiaal dat “{name}” heet. Voeg de twee samen, of kies een andere naam.',

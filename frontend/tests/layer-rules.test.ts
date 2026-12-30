@@ -284,6 +284,9 @@ const BOARD_OR_SNAP = [
 	'source.verified',
 	'source.changed',
 	'sheetMat.noPresets',
+	'sheetMat.noCommon',
+	'api.material.noSettings',
+	'api.library.starter.noMaterial',
 	'starter.', // starting values against values burned on a board
 	'ux.grid.', // the test-grid window as well
 	'job.grid.', // the Burn tab, about the test grid on its way through the machine
