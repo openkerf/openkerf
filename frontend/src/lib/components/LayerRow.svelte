@@ -85,6 +85,8 @@
 		if (many) return t('panel.row.passes', { kind, n: passes });
 		return plain ? kind : t(kindKey(op.type));
 	});
+	/** Only the kind stands there: a long name may take that line. "Off" and "hidden" stay. */
+	let roomForName = $derived(!unnamed(op) && second === t(kindKey(op.type)));
 
 	let speed = $derived(op.speed === null ? '—' : i18n.plain(op.speed));
 	// 0–1000 in the engine, per cent on the screen.
@@ -137,6 +139,7 @@
 
 	<button
 		class="name"
+		class:long={roomForName}
 		data-col="name"
 		aria-current={chosen ? 'true' : undefined}
 		title={label}
@@ -221,9 +224,13 @@
 	}
 	.name {
 		display: grid;
-		align-content: center;
 		min-width: 0;
-		height: 100%;
+		/* Two lines and no more: a long name takes the place of the small line under it, which
+		   the edit area says as well. A higher row showed 3 layers on a tablet and not 5. */
+		align-content: start;
+		min-height: 0;
+		max-height: calc(2 * 1.3em);
+		overflow: hidden;
 		text-align: left;
 	}
 	.name::after {
@@ -244,6 +251,15 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	/* Two lines: "Outline with hanging holes" and "Outline without" were both "Outline wit…". */
+	.long .label {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	.label {
 		font-weight: 500;

@@ -36,7 +36,7 @@
 	<a class="btn" href="/">{t('setup.backToWorkArea')}</a>
 </header>
 
-<main class:narrow>
+<main>
 	{#if current >= 0}
 	<nav class="steps" aria-label={t('setup.progress')}>
 		<!-- Five pills without a count do not say how far you are; when they wrap, the
@@ -59,7 +59,7 @@
 	<!-- The steps sat as bare text in an empty window: at 1440 by 900 two thirds of the
 	     screen was nothing. A card makes it a screen rather than a document. Inside it
 	     a step uses `.card.inset` for a block of its own — never a second card. -->
-	<div class="card sheetcard">
+	<div class="card sheetcard" class:narrow>
 		{@render children()}
 	</div>
 </main>
@@ -96,7 +96,9 @@
 		width: 100%;
 		margin: 0 auto;
 	}
-	main.narrow {
+	/* The card, and not the page: the steps above it stay where they were, or every
+	   *Next* made them jump 170 px. */
+	.sheetcard.narrow {
 		max-width: 560px;
 	}
 	.sheetcard {

@@ -118,6 +118,10 @@ export const en = {
 	'versions.empty': 'OpenKerf keeps one while you work, and each time you press Save.',
 	'versions.restore': 'Restore this version',
 	'versions.copy': 'Open as a copy',
+	'projects.emptied':
+		'The project without a name was empty, so it is no longer in the list. Its last drawing is kept.',
+	'projects.emptied.drop': 'Remove the drawing',
+	'projects.emptied.back': 'Put the drawing back',
 	'versions.restored': 'The version of {when} is back. What you had is under Previous versions.',
 
 	'topbar.add': 'Add a design…',
@@ -2058,8 +2062,6 @@ export const en = {
 	'setup.head.done': 'Done · OpenKerf',
 	'setup.gone': 'This machine is not here any more',
 	'setup.gone.path': 'There is no machine called “{path}”.',
-	'setup.gone.noPath': 'No machine was chosen.',
-	'setup.gone.bookmark': 'You may have used an old bookmark.',
 	'setup.firstJob': 'Press Show outline before your first job. The head moves without burning, so you see if it goes right.',
 	'setup.sheetFits': 'Make your sheet as large as this bed?',
 	'setup.sheetFits.body': 'Your sheet is {sheet}, the bed of {machine} is {bed}.',

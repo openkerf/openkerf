@@ -130,6 +130,9 @@ class Projects:
         self._kept_at = 0.0
         self._was_filled = False
         self._peeked: dict = {}
+        #: What puts back the drawings of untitled projects that were emptied and left; the
+        #: last one at the end.
+        self._emptied: list[str] = []
         #: Whether the safety copy of the version before this one has had its place.
         self._adopted = False
         sheets.on_switch = self.remember
@@ -303,7 +306,10 @@ class Projects:
                 saved = self._entry(self._path(name))["saved_at"]
             except FileNotFoundError:
                 pass
-        return {"name": name, "saved_at": saved, "untitled": self.untitled}
+        return {
+            "name": name, "saved_at": saved, "untitled": self.untitled,
+            "emptied": self._emptied[-1] if self._emptied else None,
+        }
 
     @property
     def untitled(self) -> bool:
@@ -499,24 +505,49 @@ class Projects:
             ) from e
 
     def _empty_untitled(self) -> str | None:
-        """
-        The open project when nothing in it is worth a place in the list.
-
-        Emptied is not the same as empty: a version with shapes in it is the way back from
-        "select all, delete", and that goes with the project.
-        """
+        """The open project when it has no name and nothing in it: no place in the list."""
         if self.current is None or not self.untitled or self.sheets.filled():
             return None
-        for version in self.versions.list(self.current):
-            held = _sheets_in(self.versions.path(self.current, version["id"]))
-            if any(_shapes_in(svg) is not None for svg in held.values()):
-                return None
         return self.current
 
+    def _last_drawing(self, name: str) -> Path | None:
+        """The last version of it with a shape in it."""
+        for version in self.versions.list(name):
+            path = self.versions.path(name, version["id"])
+            if any(_shapes_in(svg) is not None for svg in _sheets_in(path).values()):
+                return path
+        return None
+
     def _drop(self, name: str | None) -> None:
-        if name is not None:
-            self._path(name).unlink(missing_ok=True)
-            self.versions.forget(name)
+        """
+        An empty project without a name out of the list.
+
+        Emptied is not the same as empty: "select all, delete" needs a way back. So a project
+        with a drawing in its versions goes where a deleted one goes, and its file is that
+        drawing from then on: what is put back is the drawing and not the empty bed. It waits
+        there until somebody says what to do with it, also through a restart.
+        """
+        if name is None:
+            return
+        try:
+            drawing = self._last_drawing(name)
+            if drawing is None:
+                self._path(name).unlink(missing_ok=True)
+                self.versions.forget(name)
+                return
+            self._place(drawing, self._path(name))
+            self._emptied.append(self._put_away(name, "open", "emptied"))
+        except OSError:
+            # Then it stays in the list. The other work is on the bed already, and what
+            # comes after this makes that a project.
+            pass
+
+    def _still_emptied(self) -> list[str]:
+        """The drawings that wait since before this start, the last one at the end."""
+        marks = sorted(
+            (self.folder / ".removed").glob("*/emptied"), key=lambda m: m.stat().st_mtime_ns
+        )
+        return [m.parent.name for m in marks if any(m.parent.glob(f"*{SUFFIX}"))]
 
     def _opened(self, path: Path, revision: int, same_work: bool = False) -> None:
         """
@@ -816,19 +847,26 @@ class Projects:
                 self._settle()
             path = self._known(raw)
             name = self._name_of(path)
-            token = secrets.token_hex(8)
-            box = self.folder / ".removed" / token
-            box.mkdir(parents=True)
-            path.rename(box / f"{name}{SUFFIX}")
-            history = self.versions._of(name)
-            if history.is_dir():
-                history.rename(box / "versions")
+            token = self._put_away(name, *(["open"] if open_one else []))
             if open_one:
-                (box / "open").touch()
                 self._empty()
                 self.on_empty()
                 self.remember()
             return token
+
+    def _put_away(self, name: str, *marks: str) -> str:
+        """Out of the list with its versions, until the next start; hands back the token."""
+        token = secrets.token_hex(8)
+        box = self.folder / ".removed" / token
+        box.mkdir(parents=True)
+        # First what it is, then the work: broken off halfway it is still known as that.
+        for mark in marks:
+            (box / mark).touch()
+        self._path(name).rename(box / f"{name}{SUFFIX}")
+        history = self.versions._of(name)
+        if history.is_dir():
+            history.rename(box / "versions")
+        return token
 
     def _box(self, token: str) -> Path:
         box = self.folder / ".removed" / token
@@ -853,6 +891,8 @@ class Projects:
                 (box / "versions").rename(self.versions._of(name))
             was_open = (box / "open").exists()
             shutil.rmtree(box, ignore_errors=True)
+            if token in self._emptied:
+                self._emptied.remove(token)
             if was_open and self.current is None and not self.sheets.filled():
                 self.open(name)
             return self._entry(target)
@@ -860,6 +900,8 @@ class Projects:
     def delete_for_good(self, token: str) -> None:
         with self.lock:
             shutil.rmtree(self._box(token), ignore_errors=True)
+            if token in self._emptied:
+                self._emptied.remove(token)
 
     # ------------------------------------------------------------------ versions
     def history(self, raw: str) -> list[dict]:
@@ -928,7 +970,10 @@ class Projects:
         done already.
         """
         with self.lock:
-            shutil.rmtree(self.folder / ".removed", ignore_errors=True)
+            self._emptied = self._still_emptied()
+            for box in (self.folder / ".removed").glob("*"):
+                if box.name not in self._emptied:
+                    shutil.rmtree(box, ignore_errors=True)
             for left in self.folder.glob(".saving-*") if self.folder.is_dir() else ():
                 left.unlink(missing_ok=True)
             if any(True for _ in self.drawing.elements.elems()):
@@ -970,7 +1015,8 @@ class Projects:
             self.sheets.activate(sheet)
             self.document.clean(self.document.revision)
         leaving = self._empty_untitled()
-        if leaving is not None:
+        # Emptied just before the stop: open as it was, with its versions.
+        if leaving is not None and self._last_drawing(leaving) is None:
             self._empty()
             self._drop(leaving)
             return None
@@ -1048,7 +1094,8 @@ class Projects:
         """Before the process ends: written, and nothing empty left in the list."""
         with self.lock:
             leaving = self._empty_untitled()
-            if leaving is not None:
+            # What can be put back is gone after a start, so an emptied one stays open.
+            if leaving is not None and self._last_drawing(leaving) is None:
                 self._drop(leaving)
                 self.current = None
                 self.remember()

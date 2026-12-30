@@ -109,6 +109,10 @@ export const nl: Catalogue = {
 		'OpenKerf bewaart er een terwijl je werkt, en elke keer dat je op Opslaan drukt.',
 	'versions.restore': 'Deze versie terugzetten',
 	'versions.copy': 'Openen als kopie',
+	'projects.emptied':
+		'Het project zonder naam was leeg en staat niet meer in de lijst. De laatste tekening is bewaard.',
+	'projects.emptied.drop': 'Tekening verwijderen',
+	'projects.emptied.back': 'Tekening terugzetten',
 	'versions.restored': 'De versie van {when} is terug. Wat je had, staat onder Vorige versies.',
 
 	'topbar.add': 'Ontwerp toevoegen…',
@@ -1991,8 +1995,6 @@ export const nl: Catalogue = {
 	'setup.head.done': 'Klaar · OpenKerf',
 	'setup.gone': 'Deze machine is er niet meer',
 	'setup.gone.path': 'Er is geen machine met de naam “{path}”.',
-	'setup.gone.noPath': 'Er is geen machine gekozen.',
-	'setup.gone.bookmark': 'Misschien gebruikte je een oude bladwijzer.',
 	'setup.firstJob': 'Druk voor je eerste opdracht op Omtrek tonen. De kop beweegt zonder te branden, zodat je ziet of het klopt.',
 	'setup.sheetFits': 'Je vel even groot maken als dit bed?',
 	'setup.sheetFits.body': 'Je vel is {sheet}, het bed van {machine} is {bed}.',

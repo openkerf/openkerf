@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { passHeight } from '$lib/room';
 	/**
 	 * What you see when the server drops out.
 	 *
@@ -57,26 +58,7 @@
 	 */
 	let card = $state<HTMLElement | null>(null);
 	$effect(() => {
-		const root = document.documentElement;
-		if (!card) {
-			root.style.removeProperty('--notice-column');
-			return;
-		}
-		// Height plus the gap in one number: then the alarm has nothing to add to it
-		// and no half a variable can be left behind.
-		const measure = () =>
-			root.style.setProperty(
-				'--notice-column',
-				`calc(${Math.ceil(card!.offsetHeight)}px + var(--space-2))`
-			);
-		measure();
-		// The height changes with the text ("3 min already") and with the window width.
-		const watch = new ResizeObserver(measure);
-		watch.observe(card);
-		return () => {
-			watch.disconnect();
-			root.style.removeProperty('--notice-column');
-		};
+		if (card) return passHeight(card, '--notice-column');
 	});
 </script>
 

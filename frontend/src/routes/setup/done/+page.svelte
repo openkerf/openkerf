@@ -104,11 +104,9 @@
 
 <section class="setup">
 	{#if loaded && !machine}
-		<h1 class="title">{t('setup.gone')}</h1>
-		<p>
-			{machinePath ? t('setup.gone.path', { path: machinePath }) : t('setup.gone.noPath')}
-			{t('setup.gone.bookmark')}
-		</p>
+		<!-- Without one in the address: the same words as the step before this. -->
+		<h1 class="title">{machinePath ? t('setup.gone') : t('setup.noMachine')}</h1>
+		<p>{machinePath ? t('setup.gone.path', { path: machinePath }) : t('setup.noMachine.body')}</p>
 		<div class="ask-actions">
 			<a class="btn primary" href="/setup">{t('setup.toOverview')}</a>
 		</div>

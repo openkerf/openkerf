@@ -171,6 +171,12 @@ import { SeriesStore } from '$lib/series.svelte';
 		document.documentElement.style.setProperty('--topedge-height', `${topEdgeHeight}px`);
 		return () => document.documentElement.style.removeProperty('--topedge-height');
 	});
+	/** What the panel takes of the window: a message stays beside it. Zero when it is folded in. */
+	let panelRoom = $state(0);
+	$effect(() => {
+		document.documentElement.style.setProperty('--panel-room', `${panelRoom}px`);
+		return () => document.documentElement.style.removeProperty('--panel-room');
+	});
 	/** The material the test grid dialog opens with, when you jump there from the
 	    library. */
 	let gridMaterial = $state<number | null>(null);
@@ -1804,6 +1810,15 @@ import { SeriesStore } from '$lib/series.svelte';
 				<button class="link" onclick={() => (projects.wentBack = null)}>{t('common.close')}</button>
 			</Notice>
 		{/if}
+		{#if projects.current?.emptied && canEdit}
+			<Notice tone="info" live class="emptied">
+				<span>{t('projects.emptied')}</span>
+				<button class="link" onclick={() => projects.putBack()}
+					>{t('projects.emptied.back')}</button
+				>
+				<button class="link" onclick={() => projects.throwAway()}>{t('projects.emptied.drop')}</button>
+			</Notice>
+		{/if}
 		{#if projects.failed}
 			<Notice tone="danger" live class="not-saved">
 				<span>{t('keeping.failed.notice', { reason: projects.trouble ?? '' })}</span>
@@ -1946,7 +1961,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		<span class="vw">{panelOpen ? t('panel.collapse') : t('panel.expand')}</span>
 	</button>
 {/if}
-<aside class="panel" class:job-panel={tab === 'job'} class:gone={tablet && !panelOpen} aria-label={t('panel.aria')}>
+<aside class="panel" bind:offsetWidth={panelRoom} class:job-panel={tab === 'job'} class:gone={tablet && !panelOpen} aria-label={t('panel.aria')}>
 		<!-- The bell is in the same row but outside the tablist: according to ARIA a
 		     tablist may only contain tabs, and axe otherwise counted the bell as a
 		     missing child (aria-required-children). -->

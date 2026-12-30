@@ -69,6 +69,9 @@ the kind:
 - **Area, empty** — there is no shape in it, so it will do nothing;
 - **Cut, hidden** — it burns, but you do not see it on the bed.
 
+A long name goes on over that line when it only holds the kind. What is special about the
+layer always stays in sight.
+
 A layer you have not named goes by its kind: **Cut**, **Engrave lines**, in your own
 language. Under that name stands the number of shapes in it. As soon as you type a
 name, that name stays as you typed it.

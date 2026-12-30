@@ -347,12 +347,71 @@ def test_an_emptied_untitled_project_keeps_its_way_back(kernel, client, server, 
     again = restart(kernel, server, tmp_path)
     assert names(again) == ["Untitled"]
     with TestClient(again.build_app()) as c:
+        # Left for other work it is no card of an empty bed in the list; its drawing comes back.
         c.post("/api/project/new")
-        assert names(again) == ["Untitled"]
-        c.post("/api/projects/Untitled/open")
-        newest = c.get("/api/projects/Untitled/versions").json()[0]["id"]
-        c.post(f"/api/projects/Untitled/versions/{newest}/restore")
+        assert names(again) == []
+        undo = again.projects.state()["emptied"]
+        assert c.post(f"/api/project/removed/{undo}").json()["current"] is True
         assert len(c.get("/api/design").json()["elements"]) == 8
+        assert names(again) == ["Untitled"]
+        assert c.get("/api/projects/Untitled/versions").json()
+        assert again.projects.state()["emptied"] is None
+
+
+def test_the_drawing_of_an_emptied_project_comes_back_beside_other_work(client, server):
+    rect(client)
+    client.post("/api/projects/One")
+    client.post("/api/project/new")
+    rect(client)
+    server.keeper.save_now()
+    client.post("/api/design/clear")
+    server.keeper.save_now()
+    client.post("/api/projects/One/open")
+    assert names(server) == ["One"]
+    client.post(f"/api/project/removed/{server.projects.state()['emptied']}")
+    assert sorted(names(server)) == ["One", "Untitled"]
+    assert server.projects.current == "One"
+    client.post("/api/projects/Untitled/open")
+    assert len(client.get("/api/design").json()["elements"]) == 1
+
+
+def emptied_one(client, server, x):
+    rect(client, x)
+    server.keeper.save_now()
+    client.post("/api/design/clear")
+    server.keeper.save_now()
+    client.post("/api/project/new")
+
+
+def test_two_emptied_projects_both_come_back_also_after_a_restart(kernel, client, server, tmp_path):
+    """With one place to remember it, the first drawing could not be reached any more."""
+    emptied_one(client, server, 10)
+    emptied_one(client, server, 50)
+    again = restart(kernel, server, tmp_path)
+    with TestClient(again.build_app()) as c:
+        left = []
+        for _ in range(2):
+            undo = again.projects.state()["emptied"]
+            name = c.post(f"/api/project/removed/{undo}").json()["name"]
+            c.post(f"/api/projects/{name}/open")
+            left.append(round(c.get("/api/design").json()["elements"][0]["bounds"][0]))
+        assert len(set(left)) == 2 and left[0] > left[1]
+        assert again.projects.state()["emptied"] is None
+
+
+def test_an_emptied_project_that_cannot_be_put_away_stays_in_the_list(client, server, monkeypatch):
+    """The disk is full: *New* answered 500 with the bed empty already."""
+    rect(client)
+    server.keeper.save_now()
+    client.post("/api/design/clear")
+    server.keeper.save_now()
+
+    def full(*args):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(server.projects, "_put_away", full)
+    assert client.post("/api/project/new").status_code == 200
+    assert names(server) == ["Untitled"]
 
 
 def test_a_named_project_that_is_emptied_is_kept(client, server, clock):

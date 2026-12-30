@@ -88,6 +88,12 @@ class Provenance:
         if data.pop(sheet_id, None) is not None:
             self._write(data)
 
+    def forget_layer(self, sheet_id: str | None, operation_id: str) -> None:
+        """The next layer can get the id of one that is gone, and is not that layer."""
+        data = self._read()
+        if data.get(sheet_id or "", {}).pop(operation_id, None) is not None:
+            self._write(data)
+
     def clear(self) -> None:
         """
         All the notes gone — on a new project.
@@ -98,6 +104,42 @@ class Provenance:
         provenance.
         """
         self.path.unlink(missing_ok=True)
+
+    # -------------------------------------------------------- the project file
+
+    BUNDLE_NAME = "notes.json"
+
+    def export_into(self, parts: dict, library: str | None) -> None:
+        """
+        The notes go with the project they are about.
+
+        They lay beside the library only, one file for every project. Measured: a new
+        project, and the one before had lost its notes for good; and opening B after A
+        found the notes of A under the same sheet and layer names.
+        """
+        parts[self.BUNDLE_NAME] = json.dumps(
+            {"library": library, "sheets": self._read()}, indent=1, ensure_ascii=False
+        ).encode()
+
+    def import_from(self, bundle, library: str | None) -> None:
+        """
+        The notes of the project that is opened, and of no other.
+
+        A note names a setting by its number in the library, so in another library it would
+        be about something else: from there none are taken. A file from before the notes were
+        in it has none, and gets none, after a restart either: what lies here can be about the
+        project before it, and the next save would write that into this one for good.
+        """
+        try:
+            theirs = json.loads(bundle.read(self.BUNDLE_NAME))
+            sheets = theirs["sheets"] if library and theirs["library"] == library else {}
+            whole = all(isinstance(n, dict) for sheet in sheets.values() for n in sheet.values())
+        except (AttributeError, KeyError, ValueError, TypeError):
+            sheets, whole = {}, False
+        if sheets and whole:
+            self._write(sheets)
+        else:
+            self.clear()
 
     # ------------------------------------------------------------ opzoeken
 

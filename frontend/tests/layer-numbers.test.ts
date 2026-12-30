@@ -31,9 +31,31 @@ test('two shapes with the same corner have their numbers beside each other', () 
 	assert.ok(placed.every((one) => one.y === placed[0].y));
 });
 
-test('the same number in the same place stays one number', () => {
-	const [a, b] = placeNumbers([shape(1, 50, 60, 90, 100), shape(1, 50, 60, 70, 80)], room);
-	assert.equal(a.x, b.x);
+test('one number speaks for its neighbours of the same layer', () => {
+	// Four rows of six, 45 px apart: there were 24 numbers.
+	const heap = Array.from({ length: 24 }, (_, i) => {
+		const [x, y] = [50 + (i % 6) * 22.5, 60 + Math.floor(i / 6) * 22.5];
+		return shape(1, x, y, x + 18, y + 18);
+	});
+	const placed = placeNumbers(heap, room);
+	assert.ok(placed.length >= 2 && placed.length <= 8, String(placed.length));
+	// Another layer in between has its own.
+	assert.ok(placeNumbers([...heap, shape(2, 95, 82.5, 113, 100.5)], room).some((one) => one.number === 2));
+});
+
+test('a selected shape has its number, whatever stands beside it', () => {
+	const near = [shape(1, 50, 60, 68, 78), { ...shape(1, 72, 60, 90, 78), chosen: true }];
+	const placed = placeNumbers(near, room);
+	assert.deepEqual(placed.map((one) => one.box[0]), [72]);
+});
+
+test('a number does not stand through the line of the shape above', () => {
+	const above = shape(1, 50, 60, 68, 78);
+	const [, at] = placeNumbers([above, shape(2, 50, 80, 68, 98)], room);
+	assert.ok(at.y > 80 && ink(at)[1] > 80, JSON.stringify(at));
+	// Within a shape that lies around it there is no line to cross.
+	const [, inside] = placeNumbers([shape(1, 20, 20, 200, 200), shape(2, 80, 80, 98, 98)], room);
+	assert.equal(inside.y, 78.5);
 });
 
 test('at the edges of the bed it stays on the bed', () => {
@@ -66,4 +88,14 @@ test('it makes way for the zero point', () => {
 test('a shape wholly off the bed keeps its number with it', () => {
 	const [at] = placeNumbers([shape(1, 10, -80, 60, -40)], room);
 	assert.equal(at.y, -81.5);
+});
+
+test('a number out of sight does not speak for the shapes that are in sight', () => {
+	const pair = [shape(1, 50, 60, 68, 78), shape(1, 72, 60, 90, 78)];
+	assert.equal(placeNumbers(pair, room)[0].box[0], 50);
+	const placed = placeNumbers(pair, { ...room, view: [60, 0, 300, 200] });
+	assert.deepEqual(placed.map((one) => one.box[0]), [72]);
+	// Under the ruler there is no room above: inside.
+	const [at] = placeNumbers(pair, { ...room, view: [0, 59, 300, 200] });
+	assert.ok(at.y > 60);
 });

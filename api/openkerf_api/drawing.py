@@ -284,6 +284,8 @@ class Drawing:
         # that builds a bare `Drawing` therefore keeps working, and so does an OpenKerf
         # embedded somewhere that never wires a series up.
         self.series = None
+        #: Where the numbers of a layer came from (`provenance.py`); in the project file too.
+        self.provenance = None
 
     @property
     def elements(self):
@@ -4494,6 +4496,8 @@ class Drawing:
         }
         if self.series is not None:
             self.series.export_into(parts)
+        if self.provenance is not None:
+            self.provenance.export_into(parts, library.uid())
         if sheets is not None:
             index = sheets.export_into(parts, design)
             parts["sheets.json"] = json.dumps(
@@ -4602,6 +4606,8 @@ class Drawing:
                     self.user_operations.add(operation.id)
             self._refresh()
             added = self._merge_library(context, library)
+            if self.provenance is not None:
+                self.provenance.import_from(bundle, library.uid())
 
             # Inside the bundle and last, for the reason in the docstring: what this one
             # refuses is only the list, and then everything else is in.
