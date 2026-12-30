@@ -213,14 +213,3 @@ export function snapPoint(
 	if (y) guides.push(y.guide);
 	return { x: point.x + (x?.delta ?? 0), y: point.y + (y?.delta ?? 0), guides };
 }
-
-/** The word beside a guide line. Short, because it sits on the workpiece. */
-export const SNAP_LABEL: Record<SnapKind, string> = {
-	grid: 'grid',
-	edge: 'edge',
-	centre: 'centre',
-	bededge: 'bededge',
-	bedmidden: 'bedmidden',
-	sheetedge: 'sheetedge',
-	velmidden: 'velmidden'
-};

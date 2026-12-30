@@ -115,8 +115,8 @@ def exchanges_the_work(method: str, path: str) -> str | None:
 class Document:
     def __init__(self):
         #: Held by whatever needs the work as a whole to stand still: writing it to its
-        #: file, putting other work in its place, switching sheets, and shifting the
-        #: drawing aside while a plan is built. Edits do not take it — a save never holds
+        #: file, putting other work in its place, switching sheets, and copying the
+        #: drawing into a plan. Edits do not take it — a save never holds
         #: up a drag; the revision tells whether one came in meanwhile. What keeps an edit
         #: out while other work comes on the bed is the gate, and not this lock.
         self.lock = threading.RLock()
@@ -139,6 +139,8 @@ class Document:
         from .gate import Gate  # it needs the lists above
 
         self.gate = Gate()
+        #: Whatever has to be put right after a change; `ApiServer` fills it in.
+        self.settle = lambda: None
         #: Called after every change, on the thread that made it (`Keeper.changed`).
         self.on_change = None
         self._count = threading.Lock()

@@ -664,8 +664,8 @@
 		<h2 class="label-section section-label">{t('panel.selection')}</h2>
 		<div class="selected">
 			<div class="head">
-				<span class="name" title={selectionName(chosen)}>
-					{selectionName(chosen)}
+				<span class="name" title={selectionName(chosen, design.entered)}>
+					{selectionName(chosen, design.entered)}
 				</span>
 				<button class="link clear" onclick={() => design.select(null)}>{t('panel.clear')}</button>
 			</div>

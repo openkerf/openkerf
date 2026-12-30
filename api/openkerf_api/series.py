@@ -2286,7 +2286,8 @@ class Series:
         overrun = OverrunMutator(self.elements, first=not done)
         self.runner.start_job(
             f"Series {index + 1} of {len(burns)}",
-            mutators=[*list(mutators), overrun],
+            # Before the placing: see `start_job` in `server.py`.
+            mutators=[overrun, *mutators],
         )
         run["done"] = ranges_of(done | set(rows))
         data["run"] = run

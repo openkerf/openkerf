@@ -28,7 +28,7 @@ them in turn.
 ## What it does to the job
 
 Nothing to your drawing. The pose is applied once while the plan is being built,
-on the same seam the zero point and the rotary use (`Drawing.shifted`,
+on the same seam the zero point and the rotary use (`Drawing.shift_in_plan`,
 `rotary_applied`), through `tiling.pose_matrix` — the very matrix a tile uses. What
 is on screen stays where you drew it, which is what you want: the sheet moves, your
 design does not.

@@ -884,8 +884,11 @@ class CommandRunner:
         root.setting(bool, "opt_merge_ops", True)
         root.setting(bool, "opt_merge_passes", True)
         eerder = (root.opt_merge_ops, root.opt_merge_passes)
-        root.opt_merge_ops = False
-        root.opt_merge_passes = False
+        # A step that only moves the work leaves nothing to glue wrongly, and a job with a
+        # zero point burns in the order it would burn in without one.
+        if post or not all(getattr(one, "only_moves", False) for one in mutators):
+            root.opt_merge_ops = False
+            root.opt_merge_passes = False
         try:
             output = self.run(PLAN_COPY)
             self._apply_mutators(mutators)

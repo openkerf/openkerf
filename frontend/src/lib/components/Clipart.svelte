@@ -251,11 +251,19 @@
 	.grid {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+		align-items: start;
 		gap: var(--space-3);
 		max-height: 52vh;
 		overflow-y: auto;
 	}
-	figure { margin: 0; display: grid; gap: var(--space-1); }
+	/* No picture or licence text decides how wide its column is. */
+	figure {
+		margin: 0;
+		min-width: 0;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-1);
+	}
 	.pick {
 		position: relative;
 		display: grid;
@@ -270,7 +278,14 @@
 	/* Off is drained: the raised grey under a grey picture, nothing faded. */
 	.pick:disabled { background: var(--surface-2); cursor: not-allowed; }
 	.pick:disabled img { filter: grayscale(1); }
-	.pick img { max-width: 100%; max-height: 100%; object-fit: contain; }
+	/* Out of the flow: a large drawing stretched its square, up to 224 px in a cell of 128. */
+	.pick img {
+		position: absolute;
+		inset: var(--space-2);
+		width: calc(100% - 2 * var(--space-2));
+		height: calc(100% - 2 * var(--space-2));
+		object-fit: contain;
+	}
 	.busy {
 		position: absolute;
 		inset: 0;

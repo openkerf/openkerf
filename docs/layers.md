@@ -106,6 +106,10 @@ There are four ways, and they are not the same verb.
   not one of the ten — a file you import brings its own colours along. Those extra
   swatches sit at the end, so a layer in an imported colour keeps its own swatch
   with its layer number on it, and the ten stay where you learned them.
+  The layer of a photo, of filled areas or of points that comes with your work also gets
+  a colour from outside the ten: so a click on red keeps meaning a layer for lines. A
+  layer keeps its colour, whatever you add before it. A layer that cannot hold the
+  selected shapes refuses them, and they stay where they were.
 - **The edit area.** With something selected, the edit area has a button **Put
   selection in layer**. When the whole selection is already in it, the button reads
   **Take out the selection**. Putting in **moves**: the shapes leave the layers they

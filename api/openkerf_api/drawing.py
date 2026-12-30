@@ -13,12 +13,12 @@ red shape should land in the cut layer by itself.
 import colorsys
 import math
 import re
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from copy import copy
 
 from . import effects
 from .commands import CommandRunner, plan_seconds
-from .design import _xy, effects_only, operation_label, shapes_in
+from .design import _xy, effects_only, operation_label, outermost_group, shapes_in
 from .edits import (
     FILLS_AN_AREA,
     SETTING_LAYERS,
@@ -30,7 +30,7 @@ from .edits import (
     interval_to_dpi,
 )
 from .looking import LookingFonts, picture, wanted
-from .palette import normalise
+from .palette import LOOKS_THE_SAME, colour_distance, normalise
 from .picture import Photos
 from .refusals import fault, note
 from .series import require_known_columns
@@ -1387,6 +1387,20 @@ class Drawing:
         self._refresh()
         return {"grouped": [n.id for n in nodes]}
 
+    def one_group(self, nodes) -> None:
+        """
+        What came in from one file is one thing: a click takes all of it.
+
+        One shape out of it is a double-click away (`Canvas.svelte`), and *Ungroup* gives the
+        shapes, or the groups the file itself had, back.
+        """
+        shapes = [n for n in nodes if str(n.type).startswith("elem ") and n.parent is not None]
+        around = {id(outermost_group(node)) for node in shapes}
+        # One shape, or a file that already is one group.
+        if len(shapes) < 2 or (len(around) == 1 and outermost_group(shapes[0]) is not None):
+            return
+        self.gather(shapes)
+
     def gather(self, nodes) -> None:
         """One group round these shapes; a hatch or a wobble goes into it as a whole."""
         units = effects.with_their_effects(nodes)
@@ -1407,11 +1421,10 @@ class Drawing:
         nodes = self._nodes(element_ids, protect="ungrouped")
         groups = []
         for node in nodes:
-            parent = getattr(node, "parent", None)
-            while parent is not None and getattr(parent, "type", None) != "group":
-                parent = getattr(parent, "parent", None)
-            if parent is not None and parent not in groups:
-                groups.append(parent)
+            # The one a click takes; a group inside it is a step of its own.
+            group = outermost_group(node)
+            if group is not None and group not in groups:
+                groups.append(group)
         if not groups:
             raise DesignError(
                 "These shapes are not in a group.",
@@ -1997,11 +2010,15 @@ class Drawing:
         nodes = self._nodes(element_ids)
         before = {id(n) for n in self.elements.elems()}
         self.elements.set_emphasis(nodes)
-        with self.elements.undoscope("Duplicate"), self.copying(nodes):
-            self.runner.run("copy")
-        created = [n for n in self.elements.elems() if id(n) not in before]
-        if not created:
-            raise fault("The engine duplicated nothing.")
+        whole = self._whole_group(nodes)
+        with self.elements.undoscope("Duplicate"):
+            with self.copying(nodes):
+                self.runner.run("copy")
+            created = [n for n in self.elements.elems() if id(n) not in before]
+            if not created:
+                raise fault("The engine duplicated nothing.")
+            if whole:
+                self.one_group(created)
         # The engine copies the lock along with everything else, and then the copy of a
         # locked jig cannot be dragged into place — the opposite of what duplicating is
         # for. Measured before this line: duplicate a locked rectangle and the new one
@@ -2060,14 +2077,11 @@ class Drawing:
         copies a group expects a group back; whoever copies three separate shapes expects
         three separate shapes.
         """
-        units = effects.with_their_effects(nodes) or []
-        ouders = {id(p): p for n in units if (p := getattr(n, "parent", None)) is not None}
-        if len(ouders) != 1:
+        around = outermost_group(nodes[0]) if nodes else None
+        if around is None:
             return False
-        (ouder,) = ouders.values()
-        if getattr(ouder, "type", None) != "group":
-            return False
-        return len(list(ouder.children)) == len(units)
+        members = {id(n) for n in around.flat() if str(n.type).startswith("elem ")}
+        return members == {id(n) for n in nodes}
 
     def clipboard_copy(self, element_ids) -> dict:
         nodes = self._nodes(element_ids)
@@ -2297,7 +2311,7 @@ class Drawing:
 
         before = {id(o) for o in self.elements.ops()}
         with self.elements.undoscope("Add layer"):
-            self._ensure_colors()
+            self.settle_colours()
             self.runner.run(" ".join(parts))
         created = [o for o in self.elements.ops() if id(o) not in before]
         if not created:
@@ -2311,7 +2325,11 @@ class Drawing:
         # A colour of its own from the start. The engine gives raster layers black and
         # dot layers transparent; as a layer colour those are both nothing — on the canvas
         # *and* in the list you cannot see which layer you are looking at.
-        self._set_color(operation, self._next_color())
+        # A layer that takes no lines stays out of the palette: see `settle_colours`.
+        self._set_color(
+            operation,
+            self._next_color(self.EFFECT_COLOURS if kind in ("dots", "image") else None),
+        )
         # The engine sets passes to 0 for "not set". That reads as "cut zero times", and
         # that is the number a laser operator looks at.
         if not getattr(operation, "passes", 0):
@@ -2428,7 +2446,7 @@ class Drawing:
         "op cut": 4,
     }
 
-    def _plain_layer(self, node) -> bool:
+    def _plain_layer(self, node, cells=None) -> bool:
         """
         A layer as the user sees it.
 
@@ -2447,7 +2465,7 @@ class Drawing:
         """
         if not str(getattr(node, "type", "")).startswith("op "):
             return False
-        if self._is_grid_cell(node, getattr(node, "id", "") or ""):
+        if self._is_grid_cell(node, getattr(node, "id", "") or "", cells):
             return False
         # The same rule as in `DesignReader.snapshot`: shapes in it, or just created by
         # the user. If those two drift apart, the moving goes wrong again on layers nobody
@@ -2922,6 +2940,17 @@ class Drawing:
         nodes = self._nodes(element_ids)
         layer = self.layer_for_color(wanted, memory)
         operation = self._operation(layer["id"])
+        # What this layer cannot hold stays where it is. It used to leave its own layer and
+        # was in none after that: an outline sent to a photo layer burned nothing.
+        takes = getattr(operation, "_allowed_elements", ())
+        nodes = [node for node in nodes if node.type in takes]
+        if not nodes:
+            raise DesignError(
+                "This layer cannot hold these shapes, so nothing was changed. Dots "
+                "takes only points; Cut and Line engrave take no images. Choose "
+                "another layer.",
+                code="layer.takesOnly",
+            )
 
         with self.elements.undoscope("Move to layer"):
             through = self._effects_to(nodes, operation)
@@ -3416,26 +3445,80 @@ class Drawing:
                 return candidate
             step += 1
 
-    def _next_color(self) -> str:
-        """The first palette colour not in use yet, otherwise in order."""
-        ops = list(self.elements.ops())
-        used = {c for c in (self._usable_color(op) for op in ops) if c}
-        for candidate in self.PALETTE:
-            if candidate.lower() not in used:
+    def _next_color(self, first=None) -> str:
+        """
+        A palette colour that no layer on the screen has, nor one that looks like it.
+
+        Only the layers on the screen: the engine keeps over two hundred empty ones, and with
+        those counted the palette was always full and two layers got the same colour. Is it
+        full for real, then the colour that differs most from all of them.
+        """
+        return self._free_colour(
+            [c for c in (self._usable_color(op) for op in self._shown_layers()) if c], first
+        )
+
+    def _free_colour(self, used, first=None) -> str:
+        for candidate in first or self.PALETTE:
+            if all(colour_distance(candidate, one) >= LOOKS_THE_SAME for one in used):
                 return candidate
-        return self.PALETTE[len(ops) % len(self.PALETTE)]
+        spread = [
+            "#%02x%02x%02x" % tuple(round(255 * v) for v in colorsys.hls_to_rgb(h / 24, light, 0.7))
+            for light in (0.45, 0.3, 0.62)
+            for h in range(24)
+        ]
+        return max(
+            [*self.PALETTE, *spread],
+            key=lambda one: min(colour_distance(one, other) for other in used),
+        )
 
-    def _ensure_colors(self) -> None:
-        """
-        Give every layer without a usable colour one after all.
+    def _shown_layers(self) -> list:
+        # The boards once, and not per layer: with 100 squares on the bed and 32 boards in the
+        # library that took 205 ms after every change.
+        cells = self.grid_operations()
+        return [
+            op
+            for op in self.elements.ops()
+            if (op.children or op.id in self.user_operations) and self._plain_layer(op, cells)
+        ]
 
-        Without this a new layer collides with the default layer the engine created itself:
-        that one is transparent, so for it the frontend falls back on the first palette
-        colour — exactly the one we have just handed out.
+    def settle_colours(self) -> None:
         """
-        for op in list(self.elements.ops()):
-            if self._usable_color(op) is None:
-                self._set_color(op, self._next_color())
+        Give every layer on the screen a colour of its own, once, and leave it at that.
+
+        The engine makes a layer with a transparent or a black colour. The screen filled one
+        in by the place in the list, so it changed with every layer that came before it:
+        measured, a red line from a file was in a green layer, after a photo in a teal one
+        and after a point in a yellow one. After every change (`gate.Passing`) and on opening.
+
+        The colour under the transparency is kept: that is the one the lines were drawn in.
+        """
+        if not any(
+            (op.children or op.id in self.user_operations) and self._usable_color(op) is None
+            for op in self.elements.ops()
+            if str(op.type).startswith("op ")
+        ):
+            return
+        layers = self._shown_layers()
+        used = [c for c in map(self._usable_color, layers) if c]
+        left = []
+        for op in layers:
+            if self._usable_color(op) is not None:
+                continue
+            drawn = normalise(str(getattr(op, "color", "") or "")[:7])
+            # Two layers of one kind can have been made for one colour; the second one then
+            # gets another, or they could not be told apart.
+            if drawn in (None, "#000000", "#ffffff") or drawn in used:
+                left.append(op)
+                continue
+            self._set_color(op, drawn)
+            used.append(drawn)
+        # After those, so that none of them looks like a colour somebody drew in. Areas,
+        # photos and points stay out of the palette: a click on its red would otherwise put an
+        # outline in the layer of a photo, where it burns nothing, instead of in a cut layer.
+        for op in left:
+            lines = op.type in ("op cut", "op engrave")
+            self._set_color(op, self._free_colour(used, None if lines else self.EFFECT_COLOURS))
+            used.append(self._usable_color(op))
 
     @staticmethod
     def _set_color(operation, value) -> str:
@@ -3452,9 +3535,9 @@ class Drawing:
         operation.color = Color(text)
         return text
 
-    def _is_grid_cell(self, operation, operation_id: str) -> bool:
+    def _is_grid_cell(self, operation, operation_id: str, cells=None) -> bool:
         """The same verification as the snapshot: id and settings both have to match."""
-        cell = self.grid_operations().get(operation_id)
+        cell = (self.grid_operations() if cells is None else cells).get(operation_id)
         if not cell:
             return False
         try:
@@ -3595,46 +3678,14 @@ class Drawing:
 
     # ----------------------------------------------- user origin (J12)
 
-    @contextmanager
-    def shifted(self, origin):
-        """
-        Putting the whole design aside for a moment, while it goes into the machine.
-
-        This is the whole working of the zero point (gap J12): what you draw at 0,0 burns
-        at the zero point, and everything you drew around it moves along. The drawing
-        itself does not change — afterwards every shape is back at the coordinates that
-        were in the panel, because otherwise one press of start would move your design.
-
-        Deliberately not through the console command `translate`: that works in an undo
-        scope of its own, and then every start produces two steps in the undo history the
-        user never made. Moving the matrix directly is exactly what that command does,
-        without
-        die bijwerking.
-
-        The shift is undone in a `finally`: if the planning breaks, the design must not be
-        left behind shifted.
-        """
-        dx = float((origin or {}).get("x_mm") or 0.0)
-        dy = float((origin or {}).get("y_mm") or 0.0)
-        if not dx and not dy:
-            yield False
-            return
-        units = self._units_per_mm()
-        # Nobody may write the project file while the drawing stands aside; see
-        # `Document.aside`.
-        with self.set_aside():
-            verzet = self._verzet(dx * units, dy * units)
-            try:
-                yield True
-            finally:
-                self._verzet(-dx * units, -dy * units, verzet)
-
     def shift_in_plan(self, origin) -> list:
         """
-        The zero point as a step of the plan, for a plan that is only looked at.
+        The zero point as a step of the plan: what you draw at 0,0 burns at the zero point.
 
-        The same move as `shifted`, on the copies `plan copy` made. The drawing stays where
-        it is, so an edit, a save or a look at the bed meanwhile finds it in its own place.
+        On the copies `plan copy` made, and never on the drawing (gap J12). It did move the
+        drawing and put it back, and whoever looked meanwhile saw it in the wrong place: with
+        a zero point of 50 mm a shape at 10 mm was read at 60 during a start. The files
+        are the same byte for byte (40 random designs on a Ruida, old road against new).
         """
         dx = float((origin or {}).get("x_mm") or 0.0)
         dy = float((origin or {}).get("y_mm") or 0.0)
@@ -3654,23 +3705,18 @@ class Drawing:
                     seen.add(id(node))
                     copies.append(node)
                     stack.extend(getattr(node, "children", None) or [])
-                self._verzet(dx * units, dy * units, copies)
+                self._move_copies(dx * units, dy * units, copies)
             return list(steps)
 
+        shift.only_moves = True
         return [shift]
 
-    def set_aside(self):
-        """`Document.aside`, or nothing for a runner that keeps no document."""
-        document = getattr(self.runner, "document", None)
-        return document.aside() if document is not None else nullcontext()
-
-    def _verzet(self, dx: float, dy: float, nodes=None) -> list:
-        """Move every shape along by a fixed amount, in engine units."""
+    def _move_copies(self, dx: float, dy: float, nodes) -> None:
+        """Move these copies along by a fixed amount, in engine units."""
         from meerk40t.svgelements import Matrix
 
         matrix = Matrix.translate(dx, dy)
-        verzet = []
-        for node in list(nodes if nodes is not None else self.elements.elems()):
+        for node in nodes:
             try:
                 node.matrix *= matrix
                 node.translated(dx, dy)
@@ -3678,8 +3724,6 @@ class Drawing:
                 # A node without a matrix (they exist) we leave alone; it is then in its
                 # own place and we do not report that as an error.
                 continue
-            verzet.append(node)
-        return verzet
 
     def bounds_report(self, sheet=None, placed=True) -> dict:
         """

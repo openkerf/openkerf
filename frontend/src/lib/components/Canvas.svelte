@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { canPull, pullBox, pulledShape, pullEnd, type PullTool, type Spot } from '$lib/pulling';
 	import { sheetLabel } from '$lib/sheet-name';
 	import { currentJob, progressFromEstimate } from '$lib/api';
 	import type { Device } from '$lib/api';
@@ -26,7 +27,6 @@
 		surroundingTargets,
 		snapBox,
 		snapPoint,
-		SNAP_LABEL,
 		type SnapGuide
 	} from '$lib/snapping';
 	import { penPath, penPreview, HANDLE_THRESHOLD_PX, type PenPoint } from '$lib/pen';
@@ -470,7 +470,7 @@
 	);
 	let endpointDrag = $state<{ index: number } | null>(null);
 	let lineHandles = $derived.by(() => {
-		if (!selectedLine || !canEdit) return null;
+		if (!selectedLine || !canEdit || !selectTool) return null;
 		const live = endpointPreview ?? selectedLine;
 		return [
 			{ x: live.x1_mm, y: live.y1_mm },
@@ -978,6 +978,21 @@
 		return true;
 	}
 
+	/** A double-click on a shape in a group takes that one shape. */
+	function pickInGroup(event: MouseEvent) {
+		if (tool !== 'select') return false;
+		const stack = stackAt(event.clientX, event.clientY);
+		if (!stack.length || !design.enter(pickClicked(event, stack[0]))) return false;
+		event.preventDefault();
+		event.stopPropagation();
+		return true;
+	}
+
+	/** Enter or space: the shape or its group, and once more that one shape. */
+	function pickByKey(id: string) {
+		if (!design.isSelected(id) || !design.enter(id)) design.select(id);
+	}
+
 	/** The topmost text whose box holds this point. */
 	function textAround(at: { x: number; y: number }): string | null {
 		const per = design.design?.units_per_mm;
@@ -1002,9 +1017,51 @@
 		};
 	}
 
-	// A click places a shape of a fixed size; after that you drag or scale it. Dragging
-	// to draw comes together with the drag selection.
+	// A click places a shape of a fixed size; press and pull gives it the size you pull.
 	const DEFAULT_MM = 20;
+	/** From here on a press is a pull: on the screen, so it is the same at every zoom. */
+	const PULL_PX = 4;
+
+	/** The shape being pulled; `from` in mm, `start` where the press was on the screen. */
+	let pull = $state<{
+		tool: PullTool;
+		from: Spot;
+		end: Spot;
+		start: Spot;
+		pulled: boolean;
+	} | null>(null);
+	/** The press that just ended was a pull, so the click that follows it places nothing. */
+	let pullEnded = false;
+
+	function startPull(event: PointerEvent) {
+		if (!canPull(tool) || lineStart) return;
+		const from = snapped(pointerMm(event), event);
+		const start = { x: event.clientX, y: event.clientY };
+		pull = { tool, from, end: from, start, pulled: false };
+	}
+
+	function movePull(event: PointerEvent) {
+		if (!pull) return;
+		const far = Math.hypot(event.clientX - pull.start.x, event.clientY - pull.start.y);
+		if (!pull.pulled) {
+			if (far < PULL_PX) return;
+			// Only now, or a click would go to the bed instead of to what is under it. The
+			// pull goes on outside the bed.
+			(event.currentTarget as Element).setPointerCapture?.(event.pointerId);
+		}
+		const to = snapped(pointerMm(event), event);
+		pull = { ...pull, end: pullEnd(pull.tool, pull.from, to, event.shiftKey), pulled: true };
+	}
+
+	function endPull() {
+		const done = pull;
+		pull = null;
+		if (!done?.pulled) return;
+		pullEnded = true;
+		guides = [];
+		const shape = pulledShape(done.tool, done.from, done.end);
+		if (shape) onDrawn?.(shape);
+	}
 
 	// The first point of a line under construction, plus where the pointer is now for
 	// the preview.
@@ -1022,6 +1079,7 @@
 
 	$effect(() => {
 		if (tool !== 'line') lineStart = null;
+		pull = null;
 		// Switching tools leaves no guide line behind that no longer belongs to anything.
 		void tool;
 		guides = [];
@@ -1229,7 +1287,8 @@
 			path: element.image ? null : drawnAs(element).hit,
 			face: Boolean(element.image) || design.strokeFor(element).filled,
 			hidden: element.hidden || !design.strokeFor(element).visible,
-			group_id: element.group_id ?? null
+			// Inside a group its shapes are picked one by one.
+			group_id: element.group_id === design.entered ? null : (element.group_id ?? null)
 		};
 	}
 
@@ -1617,7 +1676,7 @@
 	 */
 	let guideLines = $derived.by(() => {
 		const margin = 14 * mmPerPx;
-		const live = preview ?? selection;
+		const live = pull ? pullBox(pull.from, pull.end) : (preview ?? selection);
 		// Where the eye is: the thing you are moving, or otherwise the cursor.
 		const anchor = live
 			? {
@@ -1643,7 +1702,7 @@
 			// The little word hangs off the shape you are moving, not off the end of the
 			// line: for a line that runs across the whole bed that end fell behind the
 			// right-hand panel and you read "bed ed…".
-			const text = SNAP_LABEL[g.kind];
+			const text = t(`canvas.guide.${g.kind}`);
 			const wide = text.length * labelSize * 0.55;
 			const vertical = g.axis === 'x';
 			let tx = vertical ? g.pos : anchor.x1 + labelSize * 0.5;
@@ -1827,6 +1886,14 @@
 			space = true;
 			return;
 		}
+		if (e.key === 'Escape' && pull) {
+			e.preventDefault();
+			// The button is still down: what follows is neither a pull nor a click.
+			pull = null;
+			pullEnded = true;
+			guides = [];
+			return;
+		}
 		if (tool !== 'pen' || !penPoints.length) return;
 		if (e.key === 'Enter') {
 			e.preventDefault();
@@ -1986,9 +2053,9 @@
 			<!-- `design.loaded`: until the first `/api/design` answers there are no
 			     elements *yet*, which is not the same as none. Without it this block
 			     invited a user who had just imported to import. -->
-			<!-- Nor under the picture of a text that is being typed: the two would run through
-			     each other. -->
-			{#if design.loaded && design.isEmpty && !cameraSrc && !job && !picture?.shapes.length}
+			<!-- Nor under the picture of a text that is being typed or a shape that is being
+			     drawn: the two would run through each other. -->
+			{#if design.loaded && design.isEmpty && !cameraSrc && !job && !picture?.shapes.length && !pull?.pulled}
 				<!-- An empty bed is a blank page: without text nobody knows where to start.
 				     Catches no pointer, because you have to be able to draw through it. -->
 				<div class="blank">
@@ -2013,6 +2080,7 @@
 			<svg
 				viewBox="0 0 {bed.width} {bed.height}"
 				style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible"
+				class:drawing={canEdit && tekengereedschap}
 				role="img"
 				aria-label={head
 					? t('canvas.headAt', { x: i18n.number(head[0], 1), y: i18n.number(head[1], 1) })
@@ -2033,7 +2101,11 @@
 						}
 						return;
 					}
-					if (tool !== 'select' && tool !== 'nodes' && tool !== 'pen' && canEdit) {
+					if (pullEnded) {
+						pullEnded = false;
+						return;
+					}
+					if (tool !== 'select' && tool !== 'nodes' && canEdit) {
 						drawAt(e);
 						return;
 					}
@@ -2059,6 +2131,12 @@
 				onpointerdown={(e) => {
 					pressFrom = pointerMm(e);
 					pressDragged = false;
+					pullEnded = false;
+					// A second finger is not a second corner.
+					if (!e.isPrimary) {
+						pull = null;
+						return;
+					}
 					if (cropping && e.button === 0) {
 						startBand(e);
 						return;
@@ -2071,6 +2149,7 @@
 						penDown(e);
 						return;
 					}
+					if (canEdit && e.button === 0 && !e.altKey && !space) startPull(e);
 					// Above an element as well: dragging draws a frame, clicking without
 					// dragging selects. Without this you could no longer draw a selection
 					// inside a large frame as soon as that frame became clickable.
@@ -2086,6 +2165,7 @@
 					// Where the tool would land, *with* snapping — that way you see the
 						// guide line before the click and not only afterwards.
 						if (tool === 'measure' && measureFrom && !measureTo) hover = snapped(pointerMm(e), e);
+					else if (pull) movePull(e);
 					else if (penPress) penDrag(e);
 					else if (tool === 'pen' && penPoints.length) hover = snapped(pointerMm(e), e);
 					else if (lineStart) hover = snapped(pointerMm(e), e);
@@ -2105,8 +2185,10 @@
 						penUp();
 						return;
 					}
+					endPull();
 					endBand(e);
 				}}
+				onpointercancel={() => (pull = null)}
 				ondblclick={(e) => {
 					// Finishing the pen. A double-click is two presses, so the second point
 					// lands on the first; `finishPen` throws that duplicate away.
@@ -2280,6 +2362,7 @@
 										else if (e.altKey) pickUnder(e, element.id);
 										else design.select(pickClicked(e, element.id));
 									}}
+									ondblclick={pickInGroup}
 									oncontextmenu={(e) => {
 										e.preventDefault();
 										e.stopPropagation();
@@ -2293,7 +2376,7 @@
 									onkeydown={(e) => {
 										if (e.key === 'Enter' || e.key === ' ') {
 											e.preventDefault();
-											design.select(element.id);
+											pickByKey(element.id);
 										}
 									}}
 								/>
@@ -2416,7 +2499,7 @@
 										// program does it. Only with the node tool in hand and only on
 										// the shape being edited: a double-click elsewhere means nothing
 										// here and must not silently change a different shape.
-										if (editTextAt(e, element.id)) return;
+										if (editTextAt(e, element.id) || pickInGroup(e)) return;
 										if (tool !== 'nodes' || !design.isSelected(element.id)) return;
 										e.preventDefault();
 										e.stopPropagation();
@@ -2432,7 +2515,7 @@
 									onkeydown={(e) => {
 										if (e.key === 'Enter' || e.key === ' ') {
 											e.preventDefault();
-											design.select(element.id);
+											pickByKey(element.id);
 										}
 									}}
 								/>
@@ -2491,7 +2574,7 @@
 							     that should put a node on the line landed on this rectangle
 							     instead, so adding a node did nothing at all. Moving a shape is
 							     the arrow's job, one tool to the left. -->
-							{#if canEdit && tool !== 'nodes' && !selectionLocked}
+							{#if canEdit && tool === 'select' && !selectionLocked}
 								<!-- Keyboard equivalent: the arrow keys move the
 								     selectie (0,1 mm, met shift 1 mm). -->
 								<rect
@@ -2515,10 +2598,10 @@
 									}}
 									onpointermove={moveDrag}
 									onpointerup={endDrag}
-									ondblclick={(e) => editTextAt(e, design.selectedIds[0])}
+									ondblclick={(e) => editTextAt(e, design.selectedIds[0]) || pickInGroup(e)}
 								/>
 							{/if}
-							{#if canEdit && center && !selectionLocked}
+							{#if canEdit && center && selectTool && !selectionLocked}
 							<!-- Rotation handle: a stem above the frame, as a corner handle is for
 							     resizing. Shift snaps to 15 degrees. -->
 							<line
@@ -2552,7 +2635,7 @@
 						{/if}
 						<!-- On a line the end points are the handles; corner handles of an
 						     imaginary frame would lie on top of them. -->
-						{#each selectedLine || selectionLocked ? [] : [[frameBox.x, frameBox.y], [frameBox.x + frameBox.width, frameBox.y], [frameBox.x, frameBox.y + frameBox.height], [frameBox.x + frameBox.width, frameBox.y + frameBox.height]] as [hx, hy], corner (corner)}
+						{#each selectedLine || selectionLocked || !selectTool ? [] : [[frameBox.x, frameBox.y], [frameBox.x + frameBox.width, frameBox.y], [frameBox.x, frameBox.y + frameBox.height], [frameBox.x + frameBox.width, frameBox.y + frameBox.height]] as [hx, hy], corner (corner)}
 								<rect
 									class="handle"
 									x={hx - handleR}
@@ -2609,6 +2692,42 @@
 						</text>
 					</g>
 				{/each}
+
+				{#if pull?.pulled}
+					{@const box = pullBox(pull.from, pull.end)}
+					<g class="pull">
+						{#if pull.tool === 'line'}
+							<line
+								class="pending"
+								x1={pull.from.x}
+								y1={pull.from.y}
+								x2={pull.end.x}
+								y2={pull.end.y}
+							/>
+						{:else if pull.tool === 'rect'}
+							<rect class="pending" x={box.x} y={box.y} width={box.width} height={box.height} />
+						{:else}
+							<ellipse
+								class="pending"
+								cx={box.x + box.width / 2}
+								cy={box.y + box.height / 2}
+								rx={box.width / 2}
+								ry={box.height / 2}
+							/>
+						{/if}
+						<text
+							class="mono measure-label"
+							x={box.x + box.width / 2}
+							y={box.y + box.height + labelSize * 1.3}
+							text-anchor="middle"
+							style="font-size: {labelSize}px"
+						>
+							{pull.tool === 'line'
+								? i18n.number(Math.hypot(box.width, box.height), 1)
+								: `${i18n.number(box.width, 1)} × ${i18n.number(box.height, 1)}`} mm
+						</text>
+					</g>
+				{/if}
 
 				{#if lineStart && hover}
 					<line
@@ -3664,7 +3783,9 @@
 	.hit.passive {
 		pointer-events: none;
 	}
+	.pull { pointer-events: none; }
 	.pending {
+		fill: none;
 		stroke: var(--accent);
 		stroke-width: 1;
 		stroke-dasharray: 4 3;
@@ -3736,6 +3857,10 @@
 		stroke-dasharray: 3 2;
 		vector-effect: non-scaling-stroke;
 	}
+	/* A finger draws, instead of moving the page. */
+	.drawing { touch-action: none; }
+	/* A drag over the bed is never a selection of the words on it. */
+	.bed svg text { user-select: none; -webkit-user-select: none; }
 	.measure-label {
 		font-variant-numeric: tabular-nums;
 		/* No font-size here: it is computed per element, because this text is in

@@ -2009,13 +2009,15 @@ def test_a_run_started_halfway_puts_the_jig_on_its_own_first_plate(
     ] == ["elem rect"]
 
 
-def test_the_route_s_own_mutators_are_kept_and_ours_goes_last(kernel, drawing, series):
+def test_the_route_s_own_mutators_are_kept_and_ours_goes_first(kernel, drawing, series):
     """
     A zero point or a print-and-cut pose still applies to a series burn.
 
     `burn()` is handed the mutators the route composed (`spooling()` in server.py) and
     must add to them, not replace them. Fails on `mutators=[ours]`, which would quietly
     ignore the zero point — and you would only see that on the material.
+
+    Ours first: print and cut makes bare paths, and those no longer say which name they were.
     """
     a_text(drawing, "{name}")
     series.attach(a_list())
@@ -2033,8 +2035,8 @@ def test_the_route_s_own_mutators_are_kept_and_ours_goes_last(kernel, drawing, s
     series.burn(mutators=[marker])
 
     assert len(seen) == 1
-    assert seen[0][0] is marker
-    assert isinstance(seen[0][-1], OverrunMutator)
+    assert isinstance(seen[0][0], OverrunMutator)
+    assert seen[0][-1] is marker
 
 
 # --------------------------------------------------------------------------- #

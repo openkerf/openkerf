@@ -27,7 +27,7 @@ rotar meerk40t/ruida/` gives zero hits, so the driver has no hook of its own eit
 
 That is in core and duck-typed on three attribute names. So we hang an object with
 `.active`, `.scale_x` and `.scale_y` on the active device while the plan is being built —
-exactly where `Drawing.shifted` puts the zero point — and the engine does the rest. Nothing
+exactly where `Drawing.shift_in_plan` puts the zero point — and the engine does the rest. Nothing
 changes in `meerk40t/`. Measured on a Ruida with a 30x20 mm rectangle at 10,10 and factor
 1.036269: cutcode Y went from 10000..30000 to 10363..31088 native units (height ratio
 1.036250, the remainder is integer rounding at 2580.118 units/mm) and X stayed 10000..40000.
@@ -410,7 +410,7 @@ class RotaryControl:
         The scale, for as long as the plan is being built.
 
         Yields the factor that was installed, or None when nothing was installed. Removed
-        in a `finally`, like `Drawing.shifted`: a device that keeps a rotary attribute
+        in a `finally`, like `Drawing.shift_in_plan`: a device that keeps a rotary attribute
         after a failed plan would scale the next job as well, and nothing on screen would
         say so.
         """

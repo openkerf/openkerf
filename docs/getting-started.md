@@ -240,15 +240,15 @@ drawing program whether everything stands on a hidden layer."
 
 That **adds**. It does not empty the bed, and nothing you already drew is removed — a
 sheet is a sheet, and a sheet holds more than one part. What arrived is selected straight
-away so you can drag it into place, and the panel says how much came in: "4 shapes added
-and selected. Drag them into place." Every imported shape goes into one layer: into the
+away so you can drag it into place, and the panel says how much came in: "4 shapes added as
+one group. Drag them into place. Double-click a shape to pick only that one." So the drawing
+stays together. **Ungroup** makes loose shapes of it, for instance to nest them. Every imported shape goes into one layer: into the
 layer of its colour you already have, if there is one — a filled shape into your area
 layer, a red outline into your red cut layer — and into a new layer only for a colour no
 layer has yet. A group in the file that only gives its shapes a colour, or an Inkscape
-layer, is not kept, so each shape can be picked on its own; a group that makes up one part
-stays a group.
+layer, is not kept; a group that makes up one part is still a group after **Ungroup**.
 
-![The bed just after an import: four black shapes selected inside a dashed selection box marked 150.0 × 90.0 mm, with the right-hand panel showing W 150.0, H 90.0, X 5.0, Y 5.0 and the note "4 shapes added and selected. Drag them into place."](images/22-import.png)
+![The bed just after an import: four shapes in one colour, selected inside a dashed selection box marked 150.0 × 90.0 mm, with the right-hand panel showing W 150.0, H 90.0, X 5.0, Y 5.0 and the note "4 shapes added as one group. Drag them into place. Double-click a shape to pick only that one."](images/22-import.png)
 
 **Open…** is the other thing entirely: it puts away the project you are in and opens
 another — design, sheets and material together.

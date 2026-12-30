@@ -28,6 +28,7 @@ than no memory.
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -59,6 +60,31 @@ def normalise(color) -> str | None:
     except ValueError:
         return None
     return text
+
+
+#: Closer than this and two colours read as one in a list and on the bed. The ten of the
+#: palette are 0.079 apart at the least; pure red is 0.069 from the red of the palette.
+LOOKS_THE_SAME = 0.075
+
+
+def colour_distance(one: str, other: str) -> float:
+    """How different two `#rrggbb` colours look, in Oklab: 0 is the same, black to white is 1."""
+    return math.dist(_oklab(one), _oklab(other))
+
+
+def _oklab(colour: str) -> tuple[float, float, float]:
+    red, green, blue = (
+        value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+        for value in (int(colour[at : at + 2], 16) / 255 for at in (1, 3, 5))
+    )
+    long = (0.4122214708 * red + 0.5363325363 * green + 0.0514459243 * blue) ** (1 / 3)
+    middle = (0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue) ** (1 / 3)
+    short = (0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue) ** (1 / 3)
+    return (
+        0.2104542553 * long + 0.7936177850 * middle - 0.0040720468 * short,
+        1.9779984951 * long - 2.4285922050 * middle + 0.4505937099 * short,
+        0.0259040371 * long + 0.7827717662 * middle - 0.8086757660 * short,
+    )
 
 
 class Palette:

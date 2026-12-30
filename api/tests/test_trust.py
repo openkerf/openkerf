@@ -219,7 +219,7 @@ def test_the_first_answer_does_not_wait_for_the_plan(client):
 @pytest.mark.parametrize("kind", ["cut", "raster", "hatch", "wobble"])
 def test_the_preview_leaves_the_drawing_where_it_is(client, server, kind):
     """
-    The preview with a zero point is the start's own shift, on the plan's copies.
+    The preview with a zero point is the drawing moved by hand, without moving it.
 
     It moved the drawing itself while it built. The Burn tab has it built after every edit,
     and with a zero point of 50 mm an x set to 10 mm meanwhile ended at -40 mm (six of six
@@ -245,9 +245,10 @@ def test_the_preview_leaves_the_drawing_where_it_is(client, server, kind):
     origin = {"x_mm": 50.0, "y_mm": 30.0}
     shift = server.drawing.shift_in_plan(origin)
     ours = server.commands.preview_plan(harvest, shift)
-    with server.drawing.shifted(origin):
-        start = server.commands.preview_plan(server.cutpath.harvest)
     plain = server.commands.preview_plan(server.cutpath.harvest)
+    server.kernel.elements.set_emphasis(list(server.kernel.elements.elems()))
+    server.kernel.console("translate 50mm 30mm\n")
+    start = server.commands.preview_plan(server.cutpath.harvest)
 
     assert seen == [pytest.approx(10, abs=0.1)]
     places = lambda answer: [(s["x0"], s["y0"], s["t2"]) for s in answer["steps"]]  # noqa: E731

@@ -507,3 +507,39 @@ def test_a_shape_with_no_geometry_does_not_take_the_estimate_down(client):
     assert answer.status_code == 200, answer.text
     seconds = answer.json()["seconds"]
     assert seconds == seconds, "the estimate came back as nan"
+
+
+@pytest.mark.parametrize("road", ["/api/series/burn", "/api/job/start"])
+def test_a_placed_sheet_leaves_out_what_an_ordinary_one_does(client, monkeypatch, road):
+    """
+    Print and cut makes bare paths of the shapes, and a bare path does not say which name it
+    was. It came first, so on the last sheet the empty place burned its own placeholder and
+    the jig was cut a second time: 4 shapes in the plan where 2 belong.
+    """
+    from openkerf_api.printcut import PoseMutator
+    from openkerf_api.tiling import Alignment
+
+    server = client.server
+    a_series(client)
+    sent = []
+    to_the_last_sheetful(client)
+    if road == "/api/job/start":
+        # The plain button is refused during a run; the pointer stays where it is.
+        assert client.post("/api/series/stop").status_code == 200
+
+    def shapes():
+        steps = server.commands.build_plan(sent[-1])
+        return sum(len(getattr(step, "children", None) or []) for step in steps)
+
+    monkeypatch.setattr(
+        server.commands, "start_job", lambda name=None, mutators=(): sent.append(mutators) or []
+    )
+    ordinary = client.post(road, json={"confirm": True})
+    assert ordinary.status_code == 200, ordinary.text
+    without = shapes()
+    pose = PoseMutator(Alignment(0.0, 5.0, 5.0, 0.0), server.drawing._units_per_mm())
+    monkeypatch.setattr(server.printcut, "mutators", lambda: [pose])
+    placed = client.post(road, json={"confirm": True})
+    assert placed.status_code == 200, placed.text
+
+    assert shapes() == without < 4

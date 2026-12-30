@@ -312,21 +312,24 @@ def _effect_of(node) -> dict | None:
     return None
 
 
-def _group_of(node) -> str | None:
+def outermost_group(node):
     """
-    The nearest group this element is in.
+    The group round everything this shape belongs to, or nothing.
 
-    The canvas draws elements flat, so without this reference you could drag a test grid's
-    individual squares apart — while the grid is precisely one thing.
+    Outermost and not nearest: a drawing with groups of its own in it is still one drawing,
+    and a test board with a grouped caption still one board. The canvas draws elements flat,
+    so without this you could drag a test grid's individual squares apart.
     """
     parent = _attr_or_none(node, "parent")
-    depth = 0
-    while parent is not None and depth < 20:
+    found = None
+    # Bounded, as everywhere we walk up the tree: a cycle must not become an endless loop.
+    for _ in range(20):
+        if parent is None:
+            break
         if getattr(parent, "type", None) == "group":
-            return getattr(parent, "id", None)
+            found = parent
         parent = _attr_or_none(parent, "parent")
-        depth += 1
-    return None
+    return found
 
 
 def _pose_of(node) -> dict | None:
@@ -595,7 +598,7 @@ class DesignReader:
             # `Drawing.once`). The menu row needs to know which of its two wordings to
             # show, so the flag travels with every snapshot rather than being asked for.
             "once": bool(getattr(node, "mkonce", None)),
-            "group_id": _group_of(node),
+            "group_id": getattr(outermost_group(node), "id", None),
             "text": _text_of(node),
             "line": _line_of(node),
             "effect": self._effect(node, geometry, length, {} if drawn is None else drawn),
