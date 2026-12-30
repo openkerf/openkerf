@@ -342,6 +342,40 @@ def test_stop_while_it_burns(line, peer):
     assert phase(line) == "stopped"  # the final phase stays
 
 
+@pytest.mark.parametrize("lose", ["ignore_next", "drop_ack_next"])
+def test_a_stop_arrives_when_the_packet_before_it_was_lost(line, peer, lose):
+    """The status read goes five times a second, so this is what one lost datagram hits."""
+    connected(line, peer)
+    line.start_job(golden("cut_rect_circle"))
+    sent_in_full(line)
+    peer.state = "busy"
+    getattr(peer, lose)()
+    begin = len(peer.received)
+    wait_for(lambda: len(peer.received) > begin)
+    line.stop()
+    assert [r for r in peer.received[begin:] if r.payload == b"\xd8\x01"]
+    assert phase(line) == "stopped"
+    assert "did not reach" not in line.job()["detail"]
+
+
+@pytest.mark.parametrize("late", [0, 0.003, 0.1])
+def test_a_stop_ends_the_pause_of_a_line_that_just_dropped(line, peer, late):
+    """The pause before a new try was as long as the stop waited: 0 of 3 were sent."""
+    connected(line, peer)
+    line.start_job(golden("cut_rect_circle"))
+    sent_in_full(line)
+    peer.state = "busy"
+    line._session.retry_seconds = 0.5
+    begin = len(peer.received)
+    peer.ignore_next()
+    wait_for(lambda: line._session.connecting)
+    time.sleep(late)
+    pressed = time.monotonic()
+    line.stop()
+    assert time.monotonic() - pressed < 0.3
+    assert [r for r in peer.received[begin:] if r.payload == b"\xd8\x01"]
+
+
 def test_a_stop_that_cannot_be_sent_says_so(line, peer):
     connected(line, peer)
     line.start_job(golden("cut_3_passes"))

@@ -1532,7 +1532,9 @@ class Drawing:
 
     def _plan_offset(self, element_ids, distance_mm, check=wanted) -> dict:
         """The outlines `offset` makes, as `(source, geometry)`, and what makes none."""
-        from .offsetting import OffsetFailed, offset_geometry
+        from meerk40t.core.geomstr import Geomstr
+
+        from .offsetting import OffsetFailed, hang_together, offset_geometry
 
         distance = _finite(distance_mm, "distance_mm")
         if distance == 0:
@@ -1542,9 +1544,20 @@ class Drawing:
             )
         units = distance * self._units_per_mm()
         made, left_out = [], []
-        for node in self._nodes(element_ids, protect="offset"):
+        nodes = self._nodes(element_ids, protect="offset")
+        lines = [self._lines_of(node, box=True) for node in nodes]
+        colours = [str(getattr(node, "stroke", None)) for node in nodes]
+        for group in hang_together(lines, colours):
             check()
-            geometry = self._lines_of(node, box=True)
+            # Loose lines that make up one outline get one outline beside them.
+            node, geometry = nodes[group[0]], lines[group[0]]
+            if len(group) > 1:
+                geometry = Geomstr()
+                for k in group:
+                    if geometry.index:
+                        geometry.end()
+                    for row in lines[k].segments[: lines[k].index]:
+                        geometry.append_segment(*row)
             refusal = DesignError(
                 "No outline is left at this distance. Try a smaller one.",
                 code="draw.noOffset",
@@ -1560,7 +1573,7 @@ class Drawing:
                     code="draw.offsetFailed",
                 )
             if outline is None:
-                left_out.append(_left_out(node, refusal))
+                left_out += [_left_out(nodes[k], refusal) for k in group]
             else:
                 made.append((node, outline))
         if not made:

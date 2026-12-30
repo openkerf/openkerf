@@ -700,7 +700,7 @@ class RuidaLink:
                 job = None
         error = None
         try:
-            self._send(encode.stop(), priority=True)
+            self._send_stop()
         except (ConnectionError, TimeoutError) as failure:
             error = failure
         if job is not None:
@@ -1047,7 +1047,35 @@ class RuidaLink:
             self._file.release()
             raise
 
-    def _send(self, packets: list[bytes], *, priority: bool = False) -> None:
+    #: How long an unconfirmed stop waits for the line to come back. The session tries at
+    #: once (`hurry`) and is back in a few ms when the controller answers; when it does not, somebody has to hear
+    #: soon that the machine's own button is the one to press.
+    STOP_AGAIN_SECONDS = 0.5
+
+    def _send_stop(self) -> None:
+        """
+        The stop, and once more when nothing confirmed it.
+
+        A stop may go out twice where a move or a block of a file may not: the second one
+        finds a machine that has stopped. Measured on the emulator with the status read
+        before it lost: the stop never went out, and now it is there within 0.1 s and
+        confirmed after 0.6.
+        """
+        try:
+            self._send(encode.stop(), priority=True, stop=True)
+        except ConnectionError:
+            session = self._session
+            if session is not None:
+                session.hurry()
+            end = time.monotonic() + self.STOP_AGAIN_SECONDS
+            while session is not None and session.connecting and time.monotonic() < end:
+                time.sleep(0.01)
+            if session is None or not session.connected:
+                raise
+            self._send(encode.stop(), priority=True, stop=True)
+
+    def _send(self, packets: list[bytes], *, priority: bool = False,
+              stop: bool = False) -> None:
         """
         Queue every packet of one verb together and wait for each ACK.
 
@@ -1060,7 +1088,7 @@ class RuidaLink:
         receipts = []
         try:
             for packet in packets:
-                receipts.append(session.write(packet, priority=priority))
+                receipts.append(session.write(packet, priority=priority, stop=stop))
         except ConnectionError:
             for receipt in receipts:
                 receipt.cancel()

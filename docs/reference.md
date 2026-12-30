@@ -58,7 +58,8 @@ Behind ⋯ on a card in the **Open** window are **Rename** (`project.rename`),
 Nothing is asked first, because the open project is saved before another one opens. Only
 when it cannot be saved does a window come, "The latest changes are not saved", with
 **Cancel**, **Go on without saving** and **Try again**, which saves and then goes on with
-what you asked for.
+what you asked for. If the work has changed again since the question, on another screen for
+instance, **Go on without saving** asks once more, so nothing newer is lost.
 
 ### Selecting
 

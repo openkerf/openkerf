@@ -18,8 +18,10 @@ import pytest
 from fastapi.testclient import TestClient
 from meerk40t.core.geomstr import Geomstr
 from meerk40t.core.units import UNITS_PER_MM as MM
+from meerk40t.svgelements import Color
 
 from openkerf_api import offsetting
+from openkerf_api.drawing import Drawing
 from openkerf_api.looking import NobodyWaits
 from openkerf_api.offsetting import OffsetFailed, offset_geometry
 from openkerf_api.server import ApiServer
@@ -580,3 +582,93 @@ def test_random_curves_have_as_many_lines_beside_them_as_there_is_room_for():
         distance = float(chance.choice([0.05, 0.1, 0.5, 1, 2, 4, 6]) * chance.choice([1, -1]))
         counts.append(right_beside(curves, distance))
     assert counts.count(None) < MANY / 10 and max(filter(None, counts)) > 1
+
+
+# -- loose lines that make up one outline ------------------------------------------
+
+SIDES = [(0, 40), (40, 40 + 20j), (40 + 20j, 20j), (20j, 0)]
+
+
+def loose(*lines):
+    geom = Geomstr()
+    for k, (a, b) in enumerate(lines):
+        if k:
+            geom.end()
+        geom.line(complex(a) * MM, complex(b) * MM)
+    return geom
+
+
+@pytest.mark.parametrize("turned", [(), (1, 2), (0, 3), (0, 1, 2, 3)])
+@pytest.mark.parametrize("distance", [2, -2])
+def test_four_loose_sides_are_a_rectangle(turned, distance):
+    """
+    As a drawing program writes them, each drawn whichever way. 2 mm outside 40 x 20 mm lay
+    2 mm inside it, as four lines that cross.
+    """
+    sides = [(b, a) if k in turned else (a, b) for k, (a, b) in enumerate(SIDES)]
+    made = offset_geometry(loose(*sides), distance * MM)
+    left, top, right, bottom = (v / MM for v in made.bbox())
+    assert (left, top) == pytest.approx((-distance, -distance), abs=1e-3)
+    assert (right, bottom) == pytest.approx((40 + distance, 20 + distance), abs=1e-3)
+    assert made.index == 4
+
+
+def test_a_gap_a_drawing_program_leaves_is_no_gap():
+    sides = [(a, b * (1 - 1e-4) if k == 0 else b) for k, (a, b) in enumerate(SIDES)]
+    assert offset_geometry(loose(*sides), 2 * MM).index == 4
+    sides[0] = (0, 39)  # A real gap stays one: this is an open line.
+    made = offset_geometry(loose(*sides), 2 * MM)
+    assert abs(made.segments[0][0] - made.segments[made.index - 1][4]) > MM
+
+
+def test_a_line_that_is_there_twice_counts_once():
+    """There and back is no outline: 2 mm beside it lay a line on both sides."""
+    for twice in (((0, 40), (0, 40)), ((0, 40), (40, 0))):
+        made = offset_geometry(loose(*twice), 2 * MM)
+        assert made.index == 1
+        assert abs(made.bbox()[1] / MM) == pytest.approx(2, abs=1e-3)
+    made = offset_geometry(loose(*SIDES, SIDES[2][::-1]), 2 * MM)
+    assert made.index == 4
+    assert made.bbox()[0] / MM == pytest.approx(-2, abs=1e-3)
+
+
+def test_each_loose_line_gets_a_line():
+    made = offset_geometry(loose(*((3j * k, 40 + 3j * k) for k in range(5))), 2 * MM)
+    assert len(lines_of(made)) == 5
+
+
+def test_loose_sides_as_shapes_of_their_own(kernel):
+    """The same rectangle when each side came in as a shape."""
+    elements = kernel.elements
+    drawing = Drawing(kernel)
+    ids = []
+    for a, b in SIDES:
+        node = elements.elem_branch.add(
+            type="elem path", geometry=loose((a, b)), stroke=Color("red")
+        )
+        elements.validate_ids()
+        ids.append(node.id)
+    apart = elements.elem_branch.add(
+        type="elem path", geometry=loose((100, 120)), stroke=Color("red")
+    )
+    elements.validate_ids()
+    made = drawing.offset([*ids, apart.id], 2)["ids"]
+    assert len(made) == 2
+    boxes = sorted(
+        tuple(round(v / MM) for v in node.as_geometry().bbox())
+        for node in elements.elems()
+        if node.id in made
+    )
+    assert boxes[0] == (-2, -2, 42, 22)
+
+
+def test_another_colour_is_another_outline(kernel):
+    elements = kernel.elements
+    ids = []
+    for (a, b), colour in zip(SIDES[:2], ("red", "blue")):
+        node = elements.elem_branch.add(
+            type="elem path", geometry=loose((a, b)), stroke=Color(colour)
+        )
+        elements.validate_ids()
+        ids.append(node.id)
+    assert len(Drawing(kernel).offset(ids, 2)["ids"]) == 2

@@ -470,8 +470,14 @@ class Projects:
         if self.drawing.series is not None:
             self.drawing.series.vet_new_design()
 
-    def _settle(self, discard: bool = False) -> None:
-        """The present work is in its file, or whoever asks knows that it goes."""
+    def _settle(self, discard: bool | str = False) -> None:
+        """
+        The present work is in its file, or whoever asks knows that it goes.
+
+        `discard` is `True`, or the change the question was about (the `change` of the
+        refusal). What was drawn after that question, on another screen, was in nobody's
+        answer, so then it is asked again.
+        """
         # Also when the file is not the one we wrote: somebody put another one there, and
         # what is on the bed is then in no file. Writing keeps theirs as a version.
         here = self.current is None or (
@@ -482,12 +488,14 @@ class Projects:
         try:
             self.settle()
         except Exception as e:
-            if discard:
+            change = f"{self.document.bed}.{self.document.revision}"
+            if discard is True or discard == change:
                 return
             raise ProjectError(
                 "The latest changes cannot be saved, so they would be lost. Solve that "
                 "first, or go on without them.",
                 code="project.notSaved",
+                values={"change": change},
             ) from e
 
     def _empty_untitled(self) -> str | None:
@@ -661,7 +669,7 @@ class Projects:
         self._place(source, target)
         return target
 
-    def open(self, raw: str, discard: bool = False) -> dict:
+    def open(self, raw: str, discard: bool | str = False) -> dict:
         with self.lock:
             path = self._known(raw)
             self._vet()
@@ -675,7 +683,7 @@ class Projects:
             self._tell()
             return {**(result or {}), "project": self._entry(path)}
 
-    def new(self, discard: bool = False) -> None:
+    def new(self, discard: bool | str = False) -> None:
         with self.lock:
             self._vet()
             self._settle(discard)
@@ -711,7 +719,7 @@ class Projects:
                 self._settle()
             return self._entry(self._copy(path, self._free(self._name_of(path))))
 
-    def adopt(self, path: Path, wanted: str, discard: bool = False) -> dict:
+    def adopt(self, path: Path, wanted: str, discard: bool | str = False) -> dict:
         """
         An uploaded project file becomes a project: moved in under a free name, then opened.
 
@@ -733,7 +741,7 @@ class Projects:
                 raise
             return self._entry(target)
 
-    def begin(self, wanted: str, bring_in, discard: bool = False) -> dict:
+    def begin(self, wanted: str, bring_in, discard: bool | str = False) -> dict:
         """
         Another file as a new project: an empty bed, `bring_in()` puts the drawing on it,
         and it is called after the file.
@@ -857,7 +865,7 @@ class Projects:
     def history(self, raw: str) -> list[dict]:
         return self.versions.list(self._name_of(self._known(raw)))
 
-    def restore(self, raw: str, version: str, discard: bool = False) -> dict:
+    def restore(self, raw: str, version: str, discard: bool | str = False) -> dict:
         """
         The open project as it was in this version.
 
@@ -897,7 +905,7 @@ class Projects:
             self._tell()
             return self._entry(path)
 
-    def copy_version(self, raw: str, version: str, discard: bool = False) -> dict:
+    def copy_version(self, raw: str, version: str, discard: bool | str = False) -> dict:
         """A version as a project of its own, and on with that one."""
         with self.lock:
             name = self._name_of(self._known(raw))

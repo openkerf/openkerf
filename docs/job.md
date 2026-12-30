@@ -566,6 +566,12 @@ remaining time is in the status bar on every tab, next to the total.
 seconds between your press on start and the first movement; press Stop in that time and
 nothing burns: "You pressed Stop before the job had started, so it was not started."
 
+On a Ruida, Stop does not wait for an earlier message that gets no answer: it goes out
+after a tenth of a second at most. When the line has just dropped it is tried again at
+once, and Stop goes first. When nothing confirms it, it is sent once more; when that is
+not confirmed either you read "The machine did not confirm the stop. Press the stop button
+on the machine itself." Do that at once.
+
 Directly under the figures, two buttons: **Stop** on the left and, well away from
 it on the other side of the row, **Pause**. The distance is on purpose; a bad tap
 here costs the workpiece — and stop stands where it stands in the top bar, not on

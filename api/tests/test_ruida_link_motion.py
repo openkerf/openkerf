@@ -391,8 +391,8 @@ def test_a_move_waits_for_the_last_one_to_arrive(line, peer, ruida):
 def test_pause_and_stop_overtake_queued_packets(line, peer):
     """
     40 speed packets queued in the normal lane, then pause and stop: each went out
-    as the next packet after the one already on the line (index 1 and 2 or earlier
-    among the 42), never behind the queue.
+    as the next packet after the one already on the line, and nothing that was still
+    waiting goes out after the stop.
     """
     start = connected(line, peer)
     line.monitor.pause()
@@ -401,13 +401,13 @@ def test_pause_and_stop_overtake_queued_packets(line, peer):
     receipts = [line.session.write(filler) for _ in range(40)]
     line.pause()
     line.stop()
-    for receipt in receipts:
-        receipt.result(5)
+    failed = [receipt for receipt in receipts if receipt.exception(5) is not None]
+    assert failed and all("stop went before" in str(r.exception()) for r in failed)
+    time.sleep(0.05)
     sent = commands(peer, start)
-    assert len(sent) == 42
+    assert len(sent) == 42 - len(failed)
     assert sent.index(b"\xd8\x02") <= 2
-    assert sent.index(b"\xd8\x01") <= 3
-    assert sent.index(b"\xd8\x02") < sent.index(b"\xd8\x01")
+    assert sent[-1] == b"\xd8\x01" and sent.index(b"\xd8\x01") <= 3
 
 
 def test_stop_ends_a_file_going_out(line, peer):

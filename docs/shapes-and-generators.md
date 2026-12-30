@@ -276,6 +276,8 @@ This is the operation for kerf compensation and for a border round a shape. An e
 
 The distance is measured from the filled shape. Parts that overlap or touch each other count as one, and get one path around the whole. A line that is in the path twice counts once. A part is a hole only when it lies wholly inside another; its edge then moves the other way. A line that is not closed gets a line beside it, on one side.
 
+Some drawing programs write a rectangle as four loose lines. Lines whose ends lie on each other, within 0.01 mm, count as one outline here, also when each of them is a shape of its own of the same colour: select them together. Where three or more lines meet in one place they stay loose, because nobody can say which go on in which.
+
 Every new path is checked against the shape before you get it: nothing nearer than the distance, no part left out. A shape for which that does not work out gets no path, and the page names it: `This outline cannot be drawn accurately at this distance. Try another distance.`
 
 ### Simplify
