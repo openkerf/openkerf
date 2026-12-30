@@ -594,6 +594,22 @@ export function outsideFrame(
 	);
 }
 
+/**
+ * Is the sheet itself larger than the bed?
+ *
+ * Then work beyond the edge of the bed is no mistake but work for the next tile. The bed,
+ * the Edit tab and the Burn tab all ask it here: they gave three answers, and "make it
+ * smaller" was one of them.
+ */
+export function needsTiles(
+	sheet: { width: number; height: number } | null | undefined,
+	bed: { width: number; height: number } | null | undefined
+): boolean {
+	return Boolean(
+		sheet && bed && outsideFrame({ x: 0, y: 0, width: sheet.width, height: sheet.height }, bed)
+	);
+}
+
 /** The bridges the selection has, as one answer. */
 export type BridgeSummary = {
 	/** Does at least one shape in the selection carry bridges at all? */

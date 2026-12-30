@@ -380,6 +380,10 @@ class ApiServer:
         # leaves out. One sum (`Series.burn_mutators`) is read by the burn, the pre-flight
         # and this window.
         self.cutpath.series = self.series
+        # And the check on the bed: with a measured sheet the work burns where that lies.
+        self.drawing.pose = lambda: next(
+            (mutator.pose for mutator in self.printcut.mutators()), None
+        )
         # Where a layer's settings come from. Beside the library, because it is about
         # presets; not *in* it, because it is about this project.
         self.provenance = Provenance(
@@ -1050,6 +1054,7 @@ class ApiServer:
                 # refuses a text that asks the list for a column it has not got — which
                 # today burns a plate with a frame and no name and says nothing at all.
                 self.series.vet_plain_job()
+                self.drawing.refuse_outside_the_bed(sheet)
                 with spooling() as pose:
                     # A list attached without a run going is still a list: the places
                     # this row has no names for read the literal `{name#+2}`, and the
@@ -1502,7 +1507,7 @@ class ApiServer:
             )
 
         @app.get("/api/job/estimate")
-        def estimate_job(exact: bool = False):
+        def estimate_job(exact: bool = False, settle: bool = False):
             """
             What the machine is going to do, before starting: time, parts *and* per layer
             the settings with their provenance.
@@ -1531,6 +1536,13 @@ class ApiServer:
 
             Without a series `burns_left` is 1 and `seconds_total` equals `seconds`, so
             the pre-flight has one field to draw and no branch of its own.
+
+            `settle=1` is what the start button asks. The geometry answers at once and is
+            only near: 418 s on the demo design against 438 s in its cut plan. So this also
+            has the plan built, in the thread the cut-path window uses, and gives the time
+            of that plan as soon as it is there (`method: "plan"`). `settling` says that it
+            is on its way. Then the button, the window and the running job all name one
+            time.
             """
             mutator, burns_left = self._series_burn()
             work = self._work()
@@ -1544,9 +1556,16 @@ class ApiServer:
                         exact=exact,
                         machine_id=(self._active_profile() or {}).get("id"),
                     )
+                settling = False
+                if settle and answer["parts"]:
+                    path = self.cutpath.state(self.motion.origin())
+                    settling = path["state"] in ("building", "busy")
+                    if path["state"] == "ready":
+                        answer.update(seconds=round(path["seconds"], 1), method="plan")
                 return {
                     **answer,
                     "work": work,
+                    "settling": settling,
                     "burns_left": burns_left,
                     "seconds_total": round(answer["seconds"] * burns_left, 1),
                 }
@@ -1916,6 +1935,7 @@ class ApiServer:
             puts both in the headers, so an upload that half arrived can say so
             in the reader's own language.
             """
+            manage(self.drawing.refuse_outside_the_bed, self._active_sheet(), False)
             return manage(
                 self.ruida_upload.upload,
                 str((body or {}).get("name") or ""),
@@ -3108,6 +3128,7 @@ class ApiServer:
             confirm = bool((body or {}).get("confirm"))
 
             def run():
+                self.drawing.refuse_outside_the_bed(self._active_sheet())
                 with spooling() as pose:
                     return self.series.burn(confirm=confirm, mutators=pose)
 

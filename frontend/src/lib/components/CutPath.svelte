@@ -85,18 +85,6 @@
 	 * the connection is worse than no claim.
 	 */
 	let answer = $state<CutPathAnswer | null | undefined>(undefined);
-	/**
-	 * The pre-flight's own clock, fetched beside the path.
-	 *
-	 * Not to show a second time but to name the difference: this window counts the
-	 * plan step by step and the start button counts the geometry, and on a design with
-	 * a raster layer those two are not close at all — measured on a filled 60 x 40 mm
-	 * area, 7:30 here against 0:00 there, because the geometry estimate does not see a
-	 * fill. A reader who sees both numbers and no explanation trusts neither, so both
-	 * stand in the note at the bottom, as *this design's* numbers and not as the fixed
-	 * measurement beside them.
-	 */
-	let estimate = $state<number | null>(null);
 	let slow = $state(false);
 	let now = $state(0);
 	let playing = $state(false);
@@ -259,15 +247,6 @@
 
 	// ------------------------------------------------------------------ loading
 
-	async function fetchEstimate() {
-		try {
-			const response = await fetch('/api/job/estimate');
-			estimate = response.ok ? ((await response.json()).seconds ?? null) : null;
-		} catch {
-			estimate = null;
-		}
-	}
-
 	/** Fetches, stores, and hands back what came in — the caller polls on it, and
 	 *  reading `answer` back would only tell the type checker what it just assigned. */
 	async function fetchOnce(): Promise<CutPathAnswer | null> {
@@ -302,7 +281,6 @@
 		// Not the previous answer: after an edit the old path is a picture of a design
 		// that no longer exists, and it looks right.
 		answer = undefined;
-		fetchEstimate();
 		(async function poll() {
 			while (!stopped) {
 				const latest = await fetchOnce();
@@ -577,28 +555,15 @@
 				</li>
 			</ul>
 
-			<!-- What this cannot promise. The engine's own estimate mixes its burn model
-			     with the measured pace of a finished pass (CLAUDE.md, LaserJob), and the
-			     acceleration in the corners is in neither. Saying so here is cheaper
-			     than a user standing beside a machine that is two minutes late. -->
-			<!-- Two ideas, two sentences. They were one, and then the fixed measurement
-			     took this design's live numbers: on a 990-square grid without a single
-			     filled area the window claimed "measured on one design with a filled
-			     area: 51:13 against 47:53". The measurement is the measurement; this
-			     design's numbers are this design's. -->
+			<!-- What this cannot promise. The time is the sum the start button and the
+			     running job use as well; the acceleration in the corners is in none of
+			     them. Saying so here is cheaper than a user standing beside a machine
+			     that is two minutes late. -->
 			<div class="below">
 				<Why label={t('cutpath.honest.title')}>
-					<p>{t('cutpath.honest.body')} {t('cutpath.honest.slower')}</p>
+					<p>{t('cutpath.honest.body')}</p>
 				</Why>
 			</div>
-			{#if estimate !== null}
-				<p class="help below">
-					{t('cutpath.honest.here', {
-						here: formatDuration(total),
-						there: formatDuration(estimate)
-					})}
-				</p>
-			{/if}
 		</div>
 		</div>
 	{/if}

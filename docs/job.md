@@ -42,14 +42,15 @@ ever run past the foot of the panel, it stops at the bottom edge rather than
 scrolling away. Explanations that are reasons rather than instructions wait behind
 a **Why?** fold, so they do not push the buttons down on a tablet.
 
-![The Burn tab before a burn: the material row, the line about three layers with settings that are not tested, the filled "Prepare job 2:14" with its arrow, "Show cut path", the four layers with their settings — "Fine lines" as "switched off" — the drawing preview with the sheet and work sizes, and the collapsed "Control the machine" and "Messages from the machine".](images/12-job-preflight.png)
+![The Burn tab before a burn: the material row, the box "Cutting comes before engraving." with "Sort by burn order", the line about three layers with settings that are not tested, the filled "Prepare job 2:20" with its arrow, "Show cut path", the four layers with their settings — "Fine lines" as "switched off" — the drawing preview with the sheet and work sizes, and the collapsed "Control the machine" and "Messages from the machine".](images/12-job-preflight.png)
 
 ### Time, material and zero point
 
 **How long it takes** stands on the start button, under the warnings, and nowhere
-else: "Prepare job 2:14". OpenKerf works it out from the lengths and areas in
-the drawing, and while it does that the last known time stays where it is, at the contrast it
-always has, with a small ellipsis after it: "Prepare job 2:14…". The button keeps
+else: "Prepare job 2:20". After the first press it stands on **Start now** as well. It is the
+time of the cut plan itself: the same one the [cut path](#what-the-clock-does-and-does-not-promise)
+shows and the running job counts against. While OpenKerf works it out, the last known time stays where it is, at the contrast it
+always has, with a small ellipsis after it: "Prepare job 2:20…". The button keeps
 its width through that, so nothing moves under your cursor, and a screen reader
 hears the sentence "Calculating the time…" Hiding the number made the button change
 width on every edit, and a second copy of it higher up the panel put the same
@@ -72,7 +73,9 @@ millimetres. A zero point moves your work on the bed, and this is the last scree
 before it burns.
 
 **When it goes wrong.** If the estimate is slow the panel says: "Calculating the
-time takes a while for a big design. You can start without it."
+time takes a while for a big design. You can start without it." When a design is too big for
+the plan to be worked out beforehand, the time comes from the lengths and areas in the
+drawing and has a wave in front of it: "~2:20".
 
 ### The layer table
 
@@ -103,6 +106,15 @@ made a layer full of shapes look like no layer at all.
 With the warnings above the start button, a compact confidence note identifies unverified layers: "3 layers have settings that are not tested. Try them on scrap first." Each affected row
 keeps its source label.
 
+A layer at **100% power** that is not tested gets a box of its own, by number and name: "Layer 1 · Cut
+burns at 100% power, and that is not tested. That is what a new layer starts with." With it come
+two ways on: **Look at the layers**, and **Make a test grid** to find the power your material
+wants. You can still start.
+
+When something is cut loose before it is engraved, the same words as on the Layers tab stand
+here: "Cutting comes before engraving." followed by "A piece that is cut loose can shift before it is
+engraved." **Sort by burn order** puts it right on the spot.
+
 Beside it, the objections, in one amber box: one line per layer, heaviest first, and
 when the top one really outweighs the bottom one it carries the badge **Burns
 first**.
@@ -122,6 +134,20 @@ will burn over the beginning."
 Everything about setting one up, calibrating it and the order to do it in is on
 its own page: [The rotary](rotary.md).
 
+### Work outside the bed
+
+The head cannot get there, so the job does not start. Above the start button stands in a red
+box "Outside the bed." followed by, for one shape, "One shape is outside the reach of the machine, which is
+500 × 300 mm. Move it or make it smaller.", and **Prepare job** and **Start now** are off. OpenKerf
+refuses the job as well, whichever button or program asks for it, and it refuses to send it to
+the machine's memory. It counts where the work really lands: with the zero point, or with
+the sheet as print and cut measured it. A shape that does not burn may lie beside the bed.
+
+On a sheet that is larger than the bed it is no mistake. The box then says "This sheet is
+larger than the bed, so it does not burn in one go." with the button **Burn in tiles?**; see
+[Sheets larger than the bed](tiling.md). While the tiles are going, the ordinary start stays off
+and each tile starts from its own block at the top of the tab.
+
 ### The drawing
 
 At the foot of the column, under the table: what is going to be burned, drawn on
@@ -136,13 +162,9 @@ Under it are two sizes: the sheet with its measurements, and **work** with the
 measurements of everything on it. That second number is the one you hold against
 your offcut.
 
-Then, in words, what the picture says. There are three of these, and the order is
-deliberate:
+Then, in words, what the picture says. Work outside the *bed* is not among these: it
+stands [above the start button](#work-outside-the-bed), because it keeps the job from starting.
 
-- **Outside the bed.** followed by, for one shape, "One shape is outside the
-  reach of the machine, which reaches to 500 × 300 mm. Move it or make it
-  smaller." In a red box, and it is the worst of the three: the machine cannot
-  get there at all.
 - "One shape is outside Sheet 1. There is no material there, so it burns into
   the honeycomb or your bench." In an amber box. You lose the workpiece, not the
   machine.
@@ -328,7 +350,7 @@ numbers and the drawing are in sight together. In a narrow window they stand und
 All three carry the same explanation: "See the order of burning and where the
 head moves without burning".
 
-![The Cut path window. On the left the bed: a red square with a smaller red square inside it, a second red square to its right, an engraved bar below them, dashed grey lines running from one to the next, and the numbers 1, 2, 3 and 4, with the 1 on the inner square and the 2 on the one around it. The first two are drawn in solid red, the other two faint; a filled dot sits on the left edge of square 2. Under it a Play button, a scrubber at 0:38 of 1:15 and the line "The replay runs 4 times faster than the machine." On the right Time 1:15, Burning 1,230 mm, Moving 359.7 mm · 5% and Contours 4, the closed fold with the order as a list, the two layers with their speed and power, the closed fold "How exact is this?" and the line "For this design this window says 1:15 and the start button 1:07."](images/29-cutpath.png)
+![The Cut path window. On the left the bed: a red square with a smaller red square inside it, a second red square to its right, an engraved bar below them, dashed grey lines running from one to the next, and the numbers 1, 2, 3 and 4, with the 1 on the inner square and the 2 on the one around it. The first two are drawn in solid red, the other two faint; a filled dot sits on the left edge of square 2. Under it a Play button, a scrubber at 0:35 of 1:09 and the line "The replay runs 3 times faster than the machine." On the right Time 1:09, Burning 1,230 mm, Moving 359.7 mm · 5% and Contours 4, the closed fold with the order as a list, the two layers with their speed and power and the closed fold "How exact is this?"](images/29-cutpath.png)
 
 ### What the picture means
 
@@ -395,22 +417,13 @@ its own words, in a fold headed **How exact is this?**:
 > "The order and the movements are exactly what the machine gets. The time is
 > calculated; your machine can be slower, for example in corners."
 
-It also counts differently from the estimate on the start button, and by more than
-a rounding:
+It is the same time as on the start button, and the one a running job counts against.
 
-> "The start button can show a shorter time, because it calculates more roughly."
+What the sum leaves out is the time the head needs to turn at the end of each line of an
+area. So a job with a large filled area takes longer than it says.
 
-Its sum leaves out the allowance for speeding up and slowing down. Measured on nine
-cut squares of 30 mm: 2:01 here against 1:51 on the button; on one filled area of
-60 × 40 mm at 150 mm/s: 7:30 here against 5:20 there.
-
-So the two clocks are put side by side rather than left to be discovered: "For
-this design this window says 1:15 and the start button 1:07." Where they disagree
-badly, this one is the one to believe — and an area layer is where they disagree
-badly.
-
-This window is not free. It builds the whole cut plan, which the time on the button does
-not, and on a heavy design that is seconds.
+This window is not free. It builds the whole cut plan, and on a heavy design that is seconds.
+The Burn tab has it built as soon as you open it, so it is often ready.
 
 One thing has not been checked against a machine, and it is worth knowing which:
 that the head really walks the contours in the order the numbers give. The order
@@ -476,7 +489,9 @@ button is: "Show outline moves the head sideways and turns the object."
   **Show outline**, a tile, a sheet of a series, and sending the job to the memory of the
   machine.
 - With no connection to OpenKerf, the start button is off and its tooltip reads
-  "No connection to OpenKerf, so this will not arrive".
+  "No connection to OpenKerf, so this will not arrive". Wi-Fi that drops does so without a
+  word, so a page that has heard nothing for eight seconds counts the connection as lost and
+  tries again at once. A running job then reads as last known.
 - **Show outline** is off when there is nothing to go around; the top bar's tooltip then
   says "The bed is empty"; during a job it says that, and with
   OpenKerf away, "This needs a connection to OpenKerf".

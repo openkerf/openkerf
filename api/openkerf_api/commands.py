@@ -8,7 +8,7 @@ on uvicorn worker threads and must not interleave mid-pipeline.
 
 import re
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 from . import effects
 from .busy import (
@@ -771,7 +771,11 @@ class CommandRunner:
             root.opt_merge_passes = False
         claims = self._plan_claims
         try:
-            with self._plan_lock:
+            # The drawing first and then the plan, the order of a start. The Burn tab has
+            # this built by itself, so an edit may come in while the shapes are copied.
+            document = getattr(self, "document", None)
+            still = document.aside() if document is not None else nullcontext()
+            with still, self._plan_lock:
                 self._give_way(claims)
                 self.run(PLAN_COPY)
                 # In the burn's own order: what a plate leaves out first, and only then

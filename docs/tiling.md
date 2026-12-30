@@ -19,7 +19,9 @@ bed says:
 > This sheet is larger than the bed.
 
 with a button beside it, **Burn in tiles?**. That one button does two things: it
-switches tiling on for this sheet and it starts the run straight away.
+switches tiling on for this sheet and it starts the run straight away. When work lies past
+the edge of the bed, the same button stands on the Burn tab, above the start button that is
+off.
 
 ![The work area with a 900 by 280 mm sheet on a 500 by 300 mm bed. The left part of the sheet is drawn normally, the right part is dimmed, a dashed seam line runs down between them, and a circle-with-cross mark numbered 1 sits above the seam and one numbered 2 below it. Under the bed a strip reads "This sheet is larger than the bed." with a button "Burn in tiles?".](images/23-tiling.png)
 

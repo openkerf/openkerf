@@ -11,6 +11,8 @@
 		elementCuts,
 		nameShowsWholeText,
 		inkOn,
+		needsTiles,
+		outsideFrame,
 		type DesignStore
 	} from '$lib/design.svelte';
 	import type { EditController } from '$lib/edits.svelte';
@@ -53,6 +55,7 @@
 
 	let {
 		design,
+		sheet = null,
 		edits,
 		canEdit = false,
 		onRotate,
@@ -75,6 +78,8 @@
 		series = null,
 		applied = 0
 	}: {
+		/** The sheet's size in millimetres; see `needsTiles`. */
+		sheet?: { width: number; height: number } | null;
 		design: DesignStore;
 		edits: EditController;
 		/** Goes up when a page of the panel has changed the shapes: see `anchor`. */
@@ -138,11 +143,12 @@
 	// a way out than to let the user discover something is missing.
 	let strays = $derived.by(() => {
 		const perMm = design.design?.units_per_mm;
-		if (!bed || !perMm) return [];
+		// A sheet larger than the bed burns in tiles: nothing on it is astray.
+		if (!bed || !perMm || needsTiles(sheet, bed)) return [];
 		return design.elements.filter((element) => {
 			if (!element.bounds) return false;
 			const [x0, y0, x1, y1] = element.bounds.map((v) => v / perMm);
-			return x0 < -0.5 || y0 < -0.5 || x1 > bed.width + 0.5 || y1 > bed.height + 0.5;
+			return outsideFrame({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, bed);
 		});
 	});
 	// While dragging the canvas layer shows a preview frame; those measures belong here

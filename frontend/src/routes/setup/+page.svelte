@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { again, i18n, noAnswer, t, type MessageKey } from '$lib/i18n/index.svelte';
 	import { apiError } from '$lib/i18n/core.ts';
 	import { createStore } from '$lib/setup.svelte';
@@ -23,8 +23,30 @@
 		if (await store.activate(machine.path)) await store.loadMachines();
 	}
 
+	/** The machine the question is about. It goes for good: the bed, the address and every
+	 *  setting with it, and there is no undo here. */
+	let asking = $state<string | null>(null);
+	let question = $state<HTMLElement | null>(null);
+	let page = $state<HTMLElement | null>(null);
+
+	async function ask(machine: Machine) {
+		asking = machine.path;
+		await tick();
+		// On the question and not on a button: Enter must not answer it.
+		question?.focus();
+	}
+	async function keepIt() {
+		const path = asking;
+		asking = null;
+		await tick();
+		page?.querySelector<HTMLElement>(`[data-remove="${CSS.escape(path ?? '')}"]`)?.focus();
+	}
 	async function removeMachine(machine: Machine) {
-		if (await store.remove(machine.path)) await store.loadMachines();
+		const gone = await store.remove(machine.path);
+		asking = null;
+		if (gone) await store.loadMachines();
+		await tick();
+		page?.querySelector<HTMLElement>('h1')?.focus();
 	}
 
 	// ------------------------------- exchanging a machine profile (gap E5)
@@ -145,10 +167,10 @@
 
 <svelte:head><title>{t('setup.head.machines')}</title></svelte:head>
 
-<section class="setup">
+<section class="setup" bind:this={page}>
 	{#if store.error}<Notice tone="danger" live>{again(store.error)}</Notice>{/if}
 
-	<h1 class="title">{t('setup.yourMachines')}</h1>
+	<h1 class="title" tabindex="-1">{t('setup.yourMachines')}</h1>
 	{#if eigen.length === 0}
 		<!-- The action that fills it is "Add a machine" in the row below, not a second
 		     primary here. -->
@@ -183,11 +205,41 @@
 							>{t('setup.exportProfile')}</button
 						>
 						{#if !machine.active}
-							<button class="btn ghost" onclick={() => removeMachine(machine)}
+							<button
+								class="btn ghost"
+								data-remove={machine.path}
+								aria-expanded={asking === machine.path}
+								onclick={() => (asking === machine.path ? keepIt() : ask(machine))}
 								>{t('common.remove')}</button
 							>
 						{/if}
 					</div>
+					{#if asking === machine.path}
+						<div
+							class="sure"
+							role="alertdialog"
+							tabindex="-1"
+							aria-labelledby="sure-name"
+							aria-describedby="sure-what"
+							bind:this={question}
+							onkeydown={(e) => {
+								if (e.key !== 'Escape' || e.isComposing) return;
+								e.stopPropagation();
+								void keepIt();
+							}}
+						>
+							<Notice tone="danger">
+								<strong id="sure-name">{t('setup.remove.ask', { name: machine.label })}</strong>
+								<span id="sure-what">{t('setup.remove.what')}</span>
+								<div class="ask-actions">
+									<button class="btn" onclick={keepIt}>{t('common.cancel')}</button>
+									<button class="btn danger" onclick={() => removeMachine(machine)}
+										>{t('setup.remove.confirm')}</button
+									>
+								</div>
+							</Notice>
+						</div>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -313,6 +365,13 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.sure {
+		flex: 1 0 100%;
+		outline: none;
+	}
+	h1 {
+		outline: none;
 	}
 	.after {
 		margin-top: var(--space-4);

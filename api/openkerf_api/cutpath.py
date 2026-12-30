@@ -375,15 +375,17 @@ class CutPath:
         try:
             # The zero point moves the work into the machine (gap J12), so the
             # preview has to see it too — otherwise it draws a path beside the one
-            # the machine walks. Exactly what `/api/job/start` does.
+            # the machine walks. In the plan's own copies and not in the drawing, as a
+            # start does: this builds by itself while somebody is drawing, and an x set
+            # to 10 mm meanwhile came out at -40 mm with a zero point of 50.
             # What this burn leaves out, exactly as the burn and the pre-flight read
             # it — the places the list has no names left for, and a jig frame that is
             # already cut. Without it the window drew the literal `{name#+2}` as nine
             # characters of real path, in the order the machine would supposedly walk
             # them.
             leaves_out = self.series.burn_mutators() if self.series is not None else []
-            with self.drawing.shifted(origin):
-                payload = self.runner.preview_plan(self.harvest, leaves_out)
+            shift = self.drawing.shift_in_plan(origin)
+            payload = self.runner.preview_plan(self.harvest, [*leaves_out, *shift])
             payload["state"] = "ready"
             payload["fingerprint"] = key
             # The whole build, not only the harvesting: what the window reports is
@@ -414,10 +416,12 @@ class CutPath:
         plan, because `plan clear` follows immediately and the next job wipes it
         anyway.
 
-        The clock is the engine's own arithmetic (`CutCode.provide_statistics`),
-        not a second model of ours. It costs 0.007 s for 7,680 items — a free ride
-        on top of the build, and the only way for the preview to agree with the
-        estimate beside it.
+        The clock is the sum a running job counts against (`commands.plan_seconds`),
+        split over the items (`_clock`). Not `CutCode.provide_statistics`: that takes 9 %
+        off every speed and adds 0.119 s per line of a raster. Against the one raster
+        timed on the KH-5030, a filled 20 × 10 mm at 150 mm/s that took 77 s, it says 111 s
+        at 1000 dpi and this sum 57 s. (The dpi was not noted; 1000 fits the size of the
+        file.) Both are off, this one by less, and two times for one job help nobody.
         """
         from meerk40t.core.cutcode.cutcode import CutCode
         from meerk40t.core.units import UNITS_PER_MM
@@ -459,16 +463,14 @@ class CutPath:
             items = list(flat.flat())
             if not items:
                 continue
-            stats = flat.provide_statistics(include_start=False)
-            for index, item in enumerate(items):
-                line = stats[index] if index < len(stats) else stats[-1]
-                step = self._step(item, line, clock, mm, names, used)
+            last = flat.provide_statistics(include_start=False)[-1]
+            for item, times in zip(items, self._clock(flat, items, clock)):
+                step = self._step(item, times, mm, names, used)
                 if step is not None:
                     steps.append(step)
-            last = stats[-1]
+                clock = times[2]
             cut_units += _number(last.get("total_distance_cut"))
             travel_units += _number(last.get("total_distance_travel"))
-            clock += _number(last.get("time_at_end_of_burn"))
 
         limited = len(steps) > STEP_LIMIT
         payload = {
@@ -519,7 +521,31 @@ class CutPath:
             # scene units and there is nothing to undo.
             return (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 
-    def _step(self, item, line, clock: float, mm, names, used) -> dict | None:
+    @staticmethod
+    def _clock(flat, items, start: float):
+        """
+        When each item starts to travel, starts to burn and is done, in seconds.
+
+        The terms of `duration_travel` and `duration_cut` one by one, so the last moment is
+        their sum (`test_the_window_and_the_plan_name_one_time`).
+        """
+        from meerk40t.svgelements import Point
+
+        rapid = flat._native_speed(items)
+        before = None
+        for item in items:
+            arrives = start
+            if before is not None and rapid:
+                arrives += Point.distance(before.end, item.start) / rapid
+            settings = item.settings
+            speed = settings.get(
+                "native_speed", settings.get("speed", 0) * settings.get("native_mm", 39.3701)
+            )
+            done = arrives + (item.length() / speed if speed else 0.0)
+            yield start, arrives, done
+            start, before = done, item
+
+    def _step(self, item, times, mm, names, used) -> dict | None:
         kind = KINDS.get(type(item).__name__)
         settings = getattr(item, "settings", None)
         settings = settings if isinstance(settings, dict) else {}
@@ -540,9 +566,9 @@ class CutPath:
         step: dict = {
             "k": kind or "cut",
             "op": layer,
-            "t0": round(clock + _number(line.get("time_at_start")), 2),
-            "t1": round(clock + _number(line.get("time_at_end_of_travel")), 2),
-            "t2": round(clock + _number(line.get("time_at_end_of_burn")), 2),
+            "t0": round(times[0], 2),
+            "t1": round(times[1], 2),
+            "t2": round(times[2], 2),
         }
         if kind == "raster":
             # `RasterCut.left()/upper()` are device units but `right()/lower()` add

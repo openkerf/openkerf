@@ -115,7 +115,9 @@ export class Controller {
 			const response = await fetch('/api/capabilities');
 			if (response.ok) this.capabilities = await response.json();
 		} catch {
-			this.capabilities = null;
+			// What the machine can do does not change because we cannot hear it. Forgetting it
+			// turned one Stop off while the other stayed on; whether a button reaches
+			// anybody is what `connection` is for.
 		}
 	}
 

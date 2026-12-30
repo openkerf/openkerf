@@ -4,7 +4,13 @@
 	import type { Device } from '$lib/api';
 	import { headTrail } from '$lib/status.svelte';
 	import { origin } from '$lib/control.svelte';
-	import { burnedParts, elementName, type DesignStore } from '$lib/design.svelte';
+	import {
+		burnedParts,
+		elementName,
+		needsTiles,
+		outsideFrame,
+		type DesignStore
+	} from '$lib/design.svelte';
 	import { i18n, t } from '$lib/i18n/index.svelte';
 	import { screen } from '$lib/screen.svelte';
 	import type { EditController } from '$lib/edits.svelte';
@@ -607,9 +613,7 @@
 	 */
 	let actieveGrens = $derived(tiling?.run ? tiling.run.current - 1 : null);
 
-	let plateTooBig = $derived(
-		Boolean(sheet && outsideFrame({ x: 0, y: 0, width: sheet.width, height: sheet.height }, bed))
-	);
+	let plateTooBig = $derived(needsTiles(sheet, bed));
 
 	// The division is a function of the board size, the bed size and the design (the seam
 	// moves to the fewest crossings), so it has to come again as often as the drawing
@@ -1450,20 +1454,6 @@
 	// different errors, and the difference counts: off the bed the machine *cannot* go,
 	// off the sheet it can — but there is no material there. Hence two colours and two
 	// sentences, and not one "watch out".
-	const EDGE_SLACK = 0.5;
-
-	function outsideFrame(
-		box: { x: number; y: number; width: number; height: number },
-		frame: { width: number; height: number }
-	) {
-		return (
-			box.x < -EDGE_SLACK ||
-			box.y < -EDGE_SLACK ||
-			box.x + box.width > frame.width + EDGE_SLACK ||
-			box.y + box.height > frame.height + EDGE_SLACK
-		);
-	}
-
 	/** Per element: does it fall off the bed, or only off the sheet? */
 	let outsiders = $derived.by(() => {
 		const perMm = design.design?.units_per_mm;
@@ -1482,7 +1472,8 @@
 			if (!burns) continue;
 			const [x0, y0, x1, y1] = element.bounds.map((v) => v / perMm);
 			const box = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
-			if (outsideFrame(box, bed)) off.set(element.id, 'bed');
+			// On a sheet that burns in tiles, past the bed is the next tile and no mistake.
+			if (!plateTooBig && outsideFrame(box, bed)) off.set(element.id, 'bed');
 			else if (sheet && outsideFrame(box, sheet)) off.set(element.id, 'sheet');
 		}
 		return off;
@@ -3125,9 +3116,11 @@
 		>
 	</p>
 {/if}
-{#if plateTooBig || shapesOffBed || offSheet}
+{#if (plateTooBig ? !tiling?.run : shapesOffBed) || offSheet}
 	<div class="outside-strip" role="status">
-		{#if plateTooBig}
+		{#if plateTooBig && tiling?.run}
+			<!-- The tiles are going: that offer has been taken. -->
+		{:else if plateTooBig}
 			<!-- Task 15: with a plate that is itself larger than the bed this is not a
 			     mistake but a way of working — the message becomes the offer to burn in
 			     tiles, instead of the ordinary "falls outside the bed" line (which
