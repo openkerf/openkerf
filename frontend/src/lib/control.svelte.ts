@@ -273,8 +273,12 @@ export class Controller {
 	resume() {
 		return this.#post('/api/job/resume', 'resume');
 	}
-	stop() {
-		return this.#post('/api/job/stop', 'stop');
+	/** Stop was pressed and taken, wherever the button stands; the page fills it in. */
+	onStopped: (() => void) | null = null;
+	async stop() {
+		const taken = await this.#post('/api/job/stop', 'stop');
+		if (taken) this.onStopped?.();
+		return taken;
 	}
 	/**
 	 * Opening or closing the connection to the machine.

@@ -22,7 +22,10 @@ let browser: Browser | null = null;
 
 before(async () => {
 	reachable = await alive();
-	if (reachable) browser = await chromium.launch();
+	if (!reachable) return;
+	browser = await chromium.launch();
+	// Another file on this server may have left its emulated machine disconnected.
+	await ask('POST', '/api/gauntlet/state', { phase: 'idle', connection: 'connected', job: null });
 });
 after(async () => {
 	await browser?.close();
@@ -99,13 +102,13 @@ test('pressed before the screen knows, it is refused and nothing is sent', async
 	await project('Meant lid', 3);
 	await project('Meant box');
 	const { page, close } = await start(browser);
+	let held = true;
 	try {
 		const seen = await presses(page);
 		await panel(page);
 		await prepare(page).click();
 		await now(page).waitFor();
 		// The news does not get through, as on a slow line.
-		let held = true;
 		await page.route('**/api/design', async (route) => {
 			while (held) await new Promise((r) => setTimeout(r, 50));
 			await route.continue().catch(() => {});
@@ -118,6 +121,7 @@ test('pressed before the screen knows, it is refused and nothing is sent', async
 		held = false;
 		await prepare(page).waitFor({ timeout: 4000 });
 	} finally {
+		held = false;
 		await close();
 	}
 });

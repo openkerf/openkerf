@@ -339,7 +339,7 @@ a workshop PC often has no network.
 
 The scale runs 12 / 14 / 16 / 18 / 24px. Below 1200px it moves one step up (13 / 15 / 18 /
 24), with the same steps assigned differently. 12px is by far the most used size; the app
-is dense.
+is dense. One figure stands outside it: the percentage on the burn screen, `--text-far`.
 
 ### Named Rules
 **The Mono Is For Values Rule.** Set a label in mono only when the label is a value: a
@@ -611,6 +611,14 @@ progress bar on Raised Grey and the figures in Mono below. Burning takes the acc
 the teal phase word and a teal bar; paused takes the warn tint, edge, amber word and amber
 bar. When the controller link is lost the card reads "Last known state" in Muted Ink at
 500, the bar turns static grey, and a help line says how long ago it was heard.
+
+### Burn screen (signature)
+The job, large (`BurnScreen.svelte`), over the work area and under the top bar. The picture
+fills the left: what is still to come at 16–28% Ink, what is burned in Ink, the line the
+head is on in teal. The figures stand on the right on Surface: the phase, the percentage at
+64–112px Mono, a 14px bar, the time left at 24px, then Stop and Pause at 72px with 24px of
+air between them, Stop filled red. On a tablet held upright the picture stands above the
+figures. It opens by itself on a tablet, and by a button in the job card at a desk.
 
 ### Layer table (signature)
 The Layers tab is a table and one edit area (`LayersPanel.svelte`, `LayerRow.svelte`,

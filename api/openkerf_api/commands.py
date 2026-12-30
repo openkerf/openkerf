@@ -178,6 +178,8 @@ class JobFile(bytes):
     """
 
     seconds: float | None = None
+    #: What this file burns, step by step (`CutPath.of_a_burn`), for the burn screen.
+    path: dict | None = None
 
 
 class PlanYielded(RuntimeError):
@@ -203,6 +205,13 @@ class CommandRunner:
         # How often a real job has claimed the plan. A preview build watches this
         # number and gives way when it moves; it does not need to know who moved it.
         self._plan_claims = 0
+        #: Set by the server: makes the picture of a plan (`CutPath.of_a_burn`).
+        self.path_of = None
+        #: What the job started last burns; None before the first. Read it with `burning`.
+        self.burn_path: dict | None = None
+        #: The machine it was started on, and what each job in the engine's queue burns.
+        self._burn_on = None
+        self._queued_paths: list[tuple[object, dict | None]] = []
         # Set by the server; every write command makes the design dirty.
         self.document = document
         # Set by the server as well: the rotary, which scales Y while the plan is being
@@ -472,9 +481,14 @@ class CommandRunner:
         # Again: building takes seconds, and somebody may stand at the panel.
         self._refuse_beside_a_job()
         self._refuse_after_a_stop(stops)
+        # Before the start and back on a refusal: the first heartbeat with this job in it
+        # may come before `start_job` is back.
+        earlier = self.burn_path, self._burn_on
+        self.burn_path, self._burn_on = getattr(rd, "path", None), self.kernel.device
         try:
             link.start_job(rd, title, estimate_seconds=estimate)
         except (ConnectionError, TimeoutError) as error:
+            self.burn_path, self._burn_on = earlier
             raise refused_to_start(error) from error
         return [f"Sent {title} ({len(rd)} bytes) to the machine."]
 
@@ -578,6 +592,7 @@ class CommandRunner:
                 # Before the driver walks the plan: what the burn will take, from
                 # the plan itself.
                 seconds, _ = plan_seconds(steps, self.kernel.device)
+                path = self._path_of(plan)
                 driver = self._upload_driver_for(device)
                 job = LaserJob("upload", steps, driver=driver)
                 driver.job_start(job)
@@ -586,6 +601,7 @@ class CommandRunner:
                 driver.job_finish(job)
                 built = JobFile(driver.controller.job.get_contents())
                 built.seconds = seconds if seconds > 0 else None
+                built.path = path
                 return built
 
     def _upload_driver_for(self, device):
@@ -905,7 +921,45 @@ class CommandRunner:
             output = self._plan_with_mutators(all_mutators, after)
         if stops is not None:
             self._refuse_after_a_stop(stops)
-        return output + self.run(PLAN_SPOOL)
+        device = self.kernel.device
+        path = self._path_of(self.kernel.planner.get_or_make_plan("0"))
+        before = self._queue_of(device)
+        output += self.run(PLAN_SPOOL)
+        waiting = self._queue_of(device)
+        self._queued_paths = [
+            one for one in self._queued_paths if any(one[0] is job for job in waiting)
+        ] + [(job, path) for job in waiting if not any(job is other for other in before)]
+        self.burn_path, self._burn_on = path, device
+        return output
+
+    @staticmethod
+    def _queue_of(device) -> list:
+        return list(getattr(getattr(device, "spooler", None), "queue", None) or [])
+
+    def burning(self) -> dict | None:
+        """
+        What the machine on the screen is burning, or burned last.
+
+        The engine keeps a queue: with a second job in it the first one still burns, and
+        moving the head is a job there as well, which burns nothing. A Ruida has no queue.
+        """
+        device = self.kernel.device
+        queue = self._queue_of(device)
+        if queue:
+            return next((path for job, path in self._queued_paths if job is queue[0]), None)
+        if self._burn_on is not None and self._burn_on is not device:
+            return None
+        return self.burn_path
+
+    def _path_of(self, plan) -> dict | None:
+        """What this plan burns, for the screen beside the laser. Never costs a start."""
+        if self.path_of is None:
+            return None
+        try:
+            return self.path_of(plan)
+        except Exception as error:
+            self.kernel.channel("console")(f"The burn screen has no picture: {error!r}")
+            return None
 
     def _plan_with_mutators(self, mutators, post=()) -> list[str]:
         """

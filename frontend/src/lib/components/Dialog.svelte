@@ -1,6 +1,6 @@
 <script module lang="ts">
-	/** How many dialogs are open, counted over every instance of this component. */
-	let openDialogs = 0;
+	/** How many dialogs are open, over every instance; the page asks it under the burn screen. */
+	export const dialogs = $state({ open: 0 });
 
 	/**
 	 * Per window what had the focus when it opened, and behind that what its opener's own
@@ -14,6 +14,7 @@
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { firstField, firstUsable, keepFocus } from '$lib/first-field';
 	import { t } from '$lib/i18n/index.svelte';
 	import Icon from './Icon.svelte';
@@ -67,12 +68,11 @@
 	 */
 	$effect(() => {
 		if (!open) return;
-		openDialogs += 1;
+		untrack(() => (dialogs.open += 1));
 		document.documentElement.dataset.modal = 'open';
 		return () => {
-			openDialogs -= 1;
-			if (openDialogs <= 0) {
-				openDialogs = 0;
+			dialogs.open = Math.max(0, untrack(() => dialogs.open) - 1);
+			if (untrack(() => dialogs.open) === 0) {
 				delete document.documentElement.dataset.modal;
 			}
 		};

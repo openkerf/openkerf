@@ -575,6 +575,35 @@ tooltip: "This key works everywhere in OpenKerf while this window is in front."
 stands as a line under the two buttons, because there is no hover to read a
 tooltip with.
 
+### The burn screen
+
+![The burn screen on a tablet: on the left the work, dark where it is burned and pale where it still has to be; on the right "Burning", a large percentage with a bar, the time left, and two large buttons, Stop in red and Pause](images/57-burn-screen.png)
+
+On a tablet, of any size, the job takes the whole work area as soon as it begins: the work in large,
+the percentage and the time left in figures you can read from the other side of the
+machine, and **Stop** and **Pause** at the size of a glove. The top bar stays where it is,
+with its own Stop. At a desk it does not open by itself; there the button **Show burn
+screen** in the Burn tab does. **Back to the drawing** closes it, and so does Escape; the
+job goes on.
+
+Dark is burned and pale is still to come. That goes by the clock: "Black is burned, by the
+clock. The machine does not report how far it is." So on a laser that is slower or faster
+than the estimate the picture runs ahead or behind. When the job takes longer than
+estimated, the last bit stays pale until the machine says it is done. The teal dot is
+where the machine says its head is.
+
+What it draws is the job itself, in the order in which it burns: the zero point, the tile or
+the sheet of a series that is on the machine now. A job of more than 20,000 pieces is not
+drawn ("This job is too large to draw here."); the figures and the buttons are there.
+
+When the job is over the screen stays, and says how it ended: **Done**, **Stopped** with
+the work as far as it came, or **The job broke off** with the reason. After a test grid the
+button to read it stands there as well. A machine does not say that a job was finished, only
+that it stands still, also after a stop on its own panel. So **Done** is only said when at
+least 80% of the estimated time has passed. Before that the screen says: "OpenKerf did not hear how it ended. Look at the work in the laser."
+
+### The rest of the panel
+
 **Clear queue (2)** appears as soon as there is anything in the queue — on a machine
 that has a queue; a Ruida has none (see below).
 

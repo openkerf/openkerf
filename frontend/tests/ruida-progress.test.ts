@@ -146,9 +146,11 @@ test('Clear queue is not drawn for a machine whose capabilities say it has none'
 test('the status bar and the job block call an estimated time an estimate', () => {
 	for (const file of ['StatusBar.svelte', 'JobControls.svelte']) {
 		const source = readFileSync(join(here, `../src/lib/components/${file}`), 'utf8');
-		assert.match(source, /status\.remaining\.estimated/, file);
-		assert.match(source, /status\.pastEstimate/, file);
+		assert.match(source, /restText\(/, file);
 	}
+	const text = readFileSync(join(here, '../src/lib/api.ts'), 'utf8').split('export function restText')[1];
+	assert.match(text, /outrun\) return t\('status\.pastEstimate'/);
+	assert.match(text, /estimated \? t\('status\.remaining\.estimated'/);
 	const controls = readFileSync(join(here, '../src/lib/components/JobControls.svelte'), 'utf8');
 	// Packets are not steps of work: no "13 / 13 steps" beside an estimated bar.
 	assert.match(controls, /job\?\.steps_total && !estimated/);

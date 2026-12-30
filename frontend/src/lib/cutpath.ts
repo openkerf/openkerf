@@ -28,6 +28,10 @@ export type PathStep = {
 	/** A raster's box, with x0/y0 as its corner. */
 	w?: number;
 	h?: number;
+	/** A raster that sweeps up and down, and so fills from the side. */
+	v?: boolean;
+	/** On the burn screen: what a raster burns, as a picture. */
+	img?: string | null;
 	/** Where a raster's sweep starts and ends. */
 	sx?: number;
 	sy?: number;
@@ -57,7 +61,7 @@ export type PathLayer = {
 };
 
 export type CutPathAnswer = {
-	state: 'ready' | 'building' | 'empty' | 'too_big' | 'busy' | 'failed';
+	state: 'ready' | 'building' | 'empty' | 'too_big' | 'busy' | 'failed' | 'none' | 'limited';
 	fingerprint: string;
 	/** ready */
 	steps?: PathStep[];
@@ -438,4 +442,91 @@ export function travelShare(steps: PathStep[]): number {
 		total = Math.max(total, step.t2);
 	}
 	return total > 0 ? travelling / total : 0;
+}
+
+/** A rectangle in millimetres. */
+export type Box = { x: number; y: number; w: number; h: number };
+
+/** Around everything that burns, for a picture that fills the screen. */
+export function burnBox(steps: PathStep[]): Box | null {
+	let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+	const take = (x: number, y: number) => {
+		left = Math.min(left, x);
+		top = Math.min(top, y);
+		right = Math.max(right, x);
+		bottom = Math.max(bottom, y);
+	};
+	for (const step of steps) {
+		if (step.k === 'move' || step.x0 === undefined || step.y0 === undefined) continue;
+		take(step.x0, step.y0);
+		if (step.k === 'raster') take(step.x0 + (step.w ?? 0), step.y0 + (step.h ?? 0));
+		else if (step.x1 !== undefined && step.y1 !== undefined) take(step.x1, step.y1);
+		for (let i = 0; i + 1 < (step.c?.length ?? 0); i += 2) take(step.c![i], step.c![i + 1]);
+	}
+	return left === Infinity ? null : { x: left, y: top, w: right - left, h: bottom - top };
+}
+
+/** The part of a raster that is burned after `part` (0 to 1) of its time. */
+export function burnedPart(step: PathStep, part: number): Box | null {
+	if (step.x0 === undefined || step.y0 === undefined || !step.w || !step.h) return null;
+	const { x0: x, y0: y, w, h } = step;
+	const share = Math.min(1, Math.max(0, part));
+	const start = startOf(step) ?? [x, y];
+	if (step.v) {
+		const fromRight = start[0] > x + w / 2;
+		return { x: fromRight ? x + w * (1 - share) : x, y, w: w * share, h };
+	}
+	const fromBelow = start[1] > y + h / 2;
+	return { x, y: fromBelow ? y + h * (1 - share) : y, w, h: h * share };
+}
+
+/**
+ * What is burned at this moment, by the clock of the plan.
+ *
+ * `lines` are the finished lines as one path, `now` the line the head is on, up to where
+ * it is, and `areas` what each raster has had, by its place in `steps`.
+ */
+export function burnedAt(
+	steps: PathStep[],
+	fragments: string[],
+	seconds: number
+): { lines: string; now: string; areas: Map<number, Box>; op: string | null } {
+	const upto = indexAt(steps, seconds);
+	const lines: string[] = [];
+	const areas = new Map<number, Box>();
+	for (let i = 0; i < upto; i++) {
+		if (steps[i].k === 'raster') {
+			const box = burnedPart(steps[i], 1);
+			if (box) areas.set(i, box);
+		} else if (steps[i].k !== 'move') lines.push(fragments[i]);
+	}
+	const step = steps[upto];
+	let now = '';
+	if (step && seconds > step.t1 && step.t2 > step.t1) {
+		if (step.k === 'raster') {
+			const box = burnedPart(step, (seconds - step.t1) / (step.t2 - step.t1));
+			if (box) areas.set(upto, box);
+		} else if (step.k === 'cut') {
+			const start = startOf(step);
+			const head = headAt(steps, seconds);
+			if (start && head) now = `M${start[0]} ${start[1]}L${head.x} ${head.y}`;
+		}
+	}
+	return { lines: lines.join(''), now, areas, op: (step ?? steps[steps.length - 1])?.op ?? null };
+}
+
+/**
+ * Where a job is on the clock of its plan.
+ *
+ * A Ruida's job counts its own burning time, and that is the clock of the plan. Another
+ * laser reports steps, so there the share of the steps is taken as the share of the time.
+ * A job that outruns its estimate waits just before the end: what is not reported as done
+ * is never drawn as done.
+ */
+export function planSeconds(
+	job: { progress: number | null; elapsed_seconds: number | null; estimated: boolean },
+	total: number
+): number {
+	const seconds = job.estimated ? (job.elapsed_seconds ?? 0) : (job.progress ?? 0) * total;
+	return Math.min(seconds, total * 0.99);
 }

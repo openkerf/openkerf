@@ -17,6 +17,8 @@ test('Job starts quiet; machine setup unfolds without issuing commands', async (
   const browser = await chromium.launch();
   try {
     const snapshot = await (await fetch(`${BASE}/api/status`)).json();
+    // A job an earlier file left behind has a picture, and then a tablet gets the burn screen.
+    delete snapshot.burn;
     for (const language of ['en', 'nl']) for (const [width, height] of [[1440, 900], [1366, 768], [1024, 768]]) {
       const page = await browser.newPage({ viewport: { width, height } });
       await page.addInitScript((language) => {

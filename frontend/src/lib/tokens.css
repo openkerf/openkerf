@@ -218,6 +218,8 @@
 	--text-md: 16px;
 	--text-lg: 18px;
 	--text-xl: 24px;
+	/* One figure, read from the other side of the machine: the burn screen's percentage. */
+	--text-far: clamp(64px, 11vw, 112px);
 
 	/* The line of a control, in whole pixels. The body's 1.45 makes 20.3 of a button's
 	   line, and then the middle of the button falls between two pixels: the words of the top
@@ -545,6 +547,12 @@ input[type='radio']:focus-visible::before {
 }
 .kerf-anim {
 	animation: kerf 2s linear infinite;
+}
+
+@media (max-height: 520px) {
+	:root {
+		--text-far: 44px;
+	}
 }
 
 /* On a tablet or phone you operate this with a finger, sometimes with a glove on. The

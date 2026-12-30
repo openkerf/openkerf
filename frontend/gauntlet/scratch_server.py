@@ -177,6 +177,9 @@ def bootstrap(root, frontend=None, ruida_emulator=False):
                         "finished": None, "estimate_seconds": float(fake["estimate"]),
                         "running_seconds": float(fake["ran"])}
             link.job = lambda: dict(snapshot)
+            # What a start keeps for the burn screen; there is no start here, so from the
+            # plan of the drawing.
+            server.commands.burn_path = server.commands.preview_plan(server.cutpath.of_a_burn)
         else:
             link.__dict__.pop("job", None)
 

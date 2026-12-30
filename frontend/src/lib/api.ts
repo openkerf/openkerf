@@ -189,6 +189,8 @@ export type Snapshot = {
 	project?: CurrentProject;
 	/** Which work is on the bed; see `$lib/shown.svelte`. */
 	work?: string;
+	/** Which burn `/api/job/burning` draws: the one started last. See `$lib/burn.svelte`. */
+	burn?: string | null;
 	kernel: { name: string | null; version: string | null };
 	devices: Device[];
 	/** The running tile run, or nothing. See `$lib/tiling.svelte` (`TileRun`). */
@@ -500,6 +502,57 @@ export function remainingSeconds(job: Job | null): number | null {
 	const total = totalSeconds(job);
 	if (total === null) return null;
 	return Math.max(0, total - (job?.elapsed_seconds ?? 0));
+}
+
+/**
+ * The figures of a job, for the card in the Burn tab and the burn screen alike.
+ *
+ * A job that is finished but not signed off by the engine sits at 0.998; that reads as
+ * full, because that is what has happened. `estimated`: a Ruida's progress is its burning
+ * time over the plan's estimate, and is said as such.
+ */
+export function jobFigures(job: Job | null, phase: JobPhase | null) {
+	const part = job?.progress;
+	return {
+		part:
+			part === null || part === undefined || !Number.isFinite(part)
+				? null
+				: phase === 'done'
+					? 1
+					: Math.min(1, Math.max(0, part)),
+		remaining: phase === 'done' ? 0 : remainingSeconds(job),
+		estimated: progressFromEstimate(job),
+		outrun: pastEstimate(job)
+	};
+}
+
+/** The heading of a job we cannot hear from: the last thing we knew, and said as that. */
+export function lastKnownTitle(phase: JobPhase, part: number | null): string {
+	return part === null
+		? t('job.lastKnown.noProgress', { phase: phaseTitle(phase) })
+		: t('job.lastKnown', {
+				phase: phaseTitle(phase),
+				percent: number(Math.round(part * 100))
+			});
+}
+
+/**
+ * When we last heard, if anything says: the server's own outage clock (`since`), or how
+ * long the controller link has read the same.
+ */
+export function heardAt(device: Device | null, online: boolean, since: number | null): number | null {
+	if (!online) return since;
+	const held = device?.connection?.held_ms;
+	return typeof held === 'number' ? Date.now() - held : null;
+}
+
+/** How much longer, as every surface says it. Null when nothing can be said. */
+export function restText(job: Job | null, phase: JobPhase | null): string | null {
+	const { remaining, estimated, outrun } = jobFigures(job, phase);
+	if (outrun) return t('status.pastEstimate', { total: formatDuration(job?.estimate_seconds ?? null) });
+	if (remaining === null) return null;
+	const values = { remaining: formatDuration(remaining) };
+	return estimated ? t('status.remaining.estimated', values) : t('status.remaining', values);
 }
 
 /**

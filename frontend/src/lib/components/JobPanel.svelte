@@ -48,7 +48,8 @@
 		sheetId = null,
 		onSortLayers,
 		onLayers,
-		onTestGrid
+		onTestGrid,
+		onBurnScreen
 	}: {
 		device: Device | null;
 		tiling: TilingStore;
@@ -95,6 +96,7 @@
 		onSortLayers?: () => void;
 		onLayers?: () => void;
 		onTestGrid?: () => void;
+		onBurnScreen?: () => void;
 	} = $props();
 
 	/** Not the signs that the drawing changed: those are for the canvas, not messages. */
@@ -120,7 +122,7 @@
      now is the thing you came to this panel for. `SeriesRun` decides that for itself
      off the run in the status payload, the same way `TileRun` does. -->
 <SeriesRun {series} />
-<JobControls {control} {device} {series} job={activeJob} {revision} {nothingBurns} {designLoaded} {sheetName} bind:preflight {onJog} {onHome} {onUnlock} {onLock} {onFocus} {onCutPath} {colorFor} {profile} {selectedIds} {tiling} {sheetId} {onSortLayers} {onLayers} {onTestGrid} />
+<JobControls {control} {device} {series} job={activeJob} {revision} {nothingBurns} {designLoaded} {sheetName} bind:preflight {onJog} {onHome} {onUnlock} {onLock} {onFocus} {onCutPath} {colorFor} {profile} {selectedIds} {tiling} {sheetId} {onSortLayers} {onLayers} {onTestGrid} {onBurnScreen} />
 
 <!-- Only when there is something to report. "Spooler — nothing in the queue"
      under a block that already says nothing is running says it twice. -->

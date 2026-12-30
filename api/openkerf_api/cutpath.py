@@ -35,9 +35,12 @@ segments x passes, which is what the plan will roughly hold. The second is check
 after, on the real step count.
 """
 
+import base64
 import hashlib
+import io
 import threading
 import time
+import uuid
 
 from .commands import PlanYielded, raster_turning
 
@@ -61,6 +64,11 @@ PLANNED_SEGMENT_LIMIT = 8000
 #: it is the backstop for a design whose segment count lies about its plan (a
 #: hatch effect multiplies inside the plan, not in the tree).
 STEP_LIMIT = 20000
+
+#: A raster on the burn screen: its longest side in pixels, and what all of them together
+#: may weigh. Past that the rest is drawn as a box.
+PICTURE_PIXELS = 480
+PICTURE_BYTES = 1_500_000
 
 #: How long a "the machine took the plan" verdict stands before a poll tries
 #: again. Long enough that a start is not raced, short enough that the window
@@ -147,6 +155,32 @@ def _number(value, default=0.0) -> float:
         return float(value)
     except (TypeError, ValueError):
         return default
+
+
+def _picture(item, mirrored) -> str | None:
+    """
+    What a raster burns as a small picture: black, as see-through as the laser is off.
+    """
+    from PIL import Image, ImageOps
+
+    image = getattr(item, "image", None)
+    if image is None:
+        return None
+    scale = PICTURE_PIXELS / max(image.size)
+    if scale < 1:
+        size = tuple(max(1, round(side * scale)) for side in image.size)
+        image = image.convert("L").resize(size, Image.Resampling.BOX)
+    else:
+        image = image.convert("L")
+    if mirrored[0]:
+        image = ImageOps.mirror(image)
+    if mirrored[1]:
+        image = ImageOps.flip(image)
+    dark = image if getattr(item, "inverted", False) else ImageOps.invert(image)
+    black = Image.new("L", image.size, 0)
+    out = io.BytesIO()
+    Image.merge("LA", (black, dark)).save(out, "PNG")
+    return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
 
 
 class CutPath:
@@ -407,9 +441,29 @@ class CutPath:
             with self._lock:
                 self._building = None
 
+    # -------------------------------------------------------------- burning
+
+    def of_a_burn(self, plan) -> dict:
+        """
+        The plan a job is made of, for the screen beside the laser.
+
+        From the plan that goes to the machine and not from the drawing: with a zero point,
+        a tile or a series those two are not the same. Counted before it is harvested,
+        because the start waits for this. 12,800 steps
+        take 0.04 s, a photo or two a few hundredths more.
+        """
+        from meerk40t.core.cutcode.cutcode import CutCode
+
+        burn = {"id": uuid.uuid4().hex}
+        chunks = [c for c in getattr(plan, "plan", None) or [] if isinstance(c, CutCode)]
+        if sum(1 for chunk in chunks for _ in chunk.flat()) > STEP_LIMIT:
+            return {**burn, "state": "limited"}
+        payload = self.harvest(plan, pictures=True)
+        return {**payload, **burn, "state": "limited" if payload["limited"] else "ready"}
+
     # --------------------------------------------------------------- harvest
 
-    def harvest(self, plan) -> dict:
+    def harvest(self, plan, pictures=False) -> dict:
         """
         The built plan as plain data, while the lock is still held.
 
@@ -431,6 +485,7 @@ class CutPath:
         steps: list[dict] = []
         used: dict[str, dict] = {}
         clock = 0.0
+        drawn = 0
         cut_units = 0.0
         travel_units = 0.0
         a, b, c, d, e, f = self._back_to_scene()
@@ -463,10 +518,16 @@ class CutPath:
             items = list(flat.flat())
             if not items:
                 continue
-            last = flat.provide_statistics(include_start=False)[-1]
+            # The lengths are for the window. Not for a burn, where the start waits: this
+            # sum is quadratic, 8.4 s for 12,800 steps.
+            last = {} if pictures else flat.provide_statistics(include_start=False)[-1]
             for item, times in zip(items, self._clock(flat, items, clock, self.kernel.device)):
                 step = self._step(item, times, mm, names, used)
                 if step is not None:
+                    if pictures and step["k"] == "raster" and drawn < PICTURE_BYTES:
+                        step["img"] = _picture(item, step.pop("mirrored"))
+                        drawn += len(step["img"] or "")
+                    step.pop("mirrored", None)
                     steps.append(step)
                 clock = times[2]
             cut_units += _number(last.get("total_distance_cut"))
@@ -592,7 +653,11 @@ class CutPath:
                 "y0": min(ay, by),
                 "w": round(abs(bx - ax), 2),
                 "h": round(abs(by - ay), 2),
+                "mirrored": (bx < ax, by < ay),
             })
+            if not getattr(item, "horizontal", True):
+                # Sweeps up and down, so it fills from the side.
+                step["v"] = True
             start, end = getattr(item, "start", None), getattr(item, "end", None)
             if start is not None and end is not None:
                 sx, sy = mm(start[0], start[1])
