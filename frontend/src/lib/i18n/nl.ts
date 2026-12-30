@@ -1054,6 +1054,7 @@ export const nl: Catalogue = {
 	'panel.known.inUse': 'Deze laag heeft deze waarden al',
 	'panel.more': 'Meer instellingen',
 	'panel.more.dpi': '{n} dpi',
+	'panel.dpi.mixed': 'De DPI verschilt per afbeelding. Een getal hier geldt voor allemaal.',
 	'panel.more.zStep': '{step} mm per herhaling',
 	'panel.list.title': 'Acties voor alle lagen',
 	'panel.list.sort': 'Op brandvolgorde zetten',
@@ -2766,6 +2767,8 @@ export const nl: Catalogue = {
 	'api.layer.gridCellValues': 'Deze laag is één vakje van een testraster, dus de waarden zijn de test. Je kunt hem alleen aan- of uitzetten.',
 	'api.layer.needsName': 'Een laag heeft een naam nodig.',
 	'api.layer.zStepRange': 'Dat is te ver voor één herhaling. Vul hoogstens {max} mm in, omhoog of omlaag.',
+	'api.image.layerDpi':
+		'Deze afbeelding ligt in een vlaklaag en brandt op de DPI van die laag. Pas die aan bij de laag.',
 	'api.layer.dpiRange': 'De DPI moet tussen 10 en 2000 liggen.',
 	'api.layer.overscanRange': 'Overscan moet tussen 0 en 50 mm liggen.',
 	'api.layer.noneToRemove': 'Er zijn geen lagen om te verwijderen.',

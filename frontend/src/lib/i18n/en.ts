@@ -1097,6 +1097,7 @@ export const en = {
 	'panel.known.inUse': 'This layer already has these values',
 	'panel.more': 'More settings',
 	'panel.more.dpi': '{n} dpi',
+	'panel.dpi.mixed': 'The DPI differs per image. A number here applies to all.',
 	'panel.more.zStep': '{step} mm per pass',
 	'panel.list.title': 'Actions for all layers',
 	'panel.list.sort': 'Sort by burn order',
@@ -2903,6 +2904,8 @@ export const en = {
 	'api.layer.gridCellValues': 'This layer is one square of a test grid, so its values are the test. You can only switch it on or off.',
 	'api.layer.needsName': 'A layer needs a name.',
 	'api.layer.zStepRange': 'That is too far for one pass. Fill in at most {max} mm, up or down.',
+	'api.image.layerDpi':
+		'This image lies in an area layer and burns at the DPI of that layer. Change it on the layer.',
 	'api.layer.dpiRange': 'The DPI has to be between 10 and 2000.',
 	'api.layer.overscanRange': 'Overscan has to be between 0 and 50 mm.',
 	'api.layer.noneToRemove': 'There are no layers to remove.',

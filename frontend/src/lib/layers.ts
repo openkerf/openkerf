@@ -162,7 +162,8 @@ export const LAYER_NUMBERS: Record<
 	// 0–1000 in the engine, per cent on the screen.
 	power: { patch: 'power_percent', now: (op) => (op.power == null ? null : op.power / 10), may: (v) => v > 0 },
 	passes: { patch: 'passes', now: (op) => op.passes || 1, may: (v) => v > 0 },
-	dpi: { patch: 'dpi', now: (op) => op.dpi ?? 500, may: (v) => v > 0 },
+	// Photos in one layer can differ; then there is no one number to show.
+	dpi: { patch: 'dpi', now: (op) => op.dpi ?? (op.type === 'op image' ? null : 500), may: (v) => v > 0 },
 	overscan: { patch: 'overscan_mm', now: (op) => parseFloat(op.overscan ?? '0.5') || 0, may: (v) => v >= 0 },
 	zstep: { patch: 'z_step_mm', now: (op) => op.z_step_mm ?? 0, may: () => true }
 };

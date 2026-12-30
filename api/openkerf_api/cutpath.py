@@ -104,6 +104,7 @@ OP_FIELDS = (
     "implicit_passes",
     "passes_custom",
     "dpi",
+    "overrule_dpi",
     "z_step_mm",
     "overscan",
     "raster_direction",

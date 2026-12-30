@@ -13,6 +13,7 @@ is not this sheet's, and a sheet without a thickness has none.
 from __future__ import annotations
 
 from .edits import FILLS_AN_AREA, SETTING_LAYERS, interval_to_dpi
+from .photo_dpi import burned_dpi
 
 THICKNESS_SLACK = 0.01
 RANK = {"tested": 0, "own": 1, "starting": 2}
@@ -58,7 +59,7 @@ def in_use(layer, preset: dict) -> bool:
         return False
     interval = preset.get("interval_mm")
     if interval and str(layer.type) in FILLS_AN_AREA:
-        dpi = getattr(layer, "dpi", None)
+        dpi = burned_dpi(layer)
         if dpi is None or round(float(dpi)) != interval_to_dpi(interval):
             return False
     return (

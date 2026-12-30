@@ -78,7 +78,7 @@ What the switches do, in the order they sit in the panel:
 
 None of it touches the pixels you imported. The switches are a recipe that runs over the original again on every change, so pressing the same one twice does not do it twice, and switching something off really brings the image back. That is also why the panel can show you what is on.
 
-Below the switches sits **DPI**, between 10 and 2000. It decides how finely an area layer scans the image, and with it the burn time — it is the one number here that changes the job and not the picture.
+Below the switches sits **DPI**, between 10 and 2000. It decides how finely an area layer scans the image, and with it the burn time — it is the one number here that changes the job and not the picture. The layer has the same field, and the number you set last is the one that burns: here for this image alone, on the layer for every image in it and every image you add to it later. An image in an ordinary area layer burns at the DPI of that layer, and the field here says so when you try. A material setting with a line spacing sets it on the layer.
 
 ### Cropping
 

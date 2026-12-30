@@ -18,6 +18,7 @@ one.
 
 from .commands import CommandRunner
 from .edits import DesignError
+from .photo_dpi import layer_decides, photo_dpi, set_photo_dpi
 from .refusals import field_label
 
 # Edits that work without arguments; verified against the engine.
@@ -119,7 +120,7 @@ class Images:
         recipe = {op.get("name"): op for op in getattr(node, "operations", []) or []}
         return {
             "id": element_id,
-            "dpi": float(getattr(node, "dpi", 0) or 0) or None,
+            "dpi": float(photo_dpi(node) or 0) or None,
             "dither_types": list(DITHER_TYPES),
             "adjustments": [
                 {
@@ -247,8 +248,14 @@ class Images:
                 "The DPI has to be between 10 and 2000.",
                 code="layer.dpiRange",
             )
+        if layer_decides(node):
+            raise DesignError(
+                "This image lies in an area layer and burns at the DPI of that layer. "
+                "Change it on the layer.",
+                code="image.layerDpi",
+            )
         with self.elements.undoscope("Image DPI"):
-            node.dpi = value
+            set_photo_dpi(node, value)
             node.altered()
         self.elements.signal("rebuild_tree", "all")
         return {"id": element_id, "dpi": value}

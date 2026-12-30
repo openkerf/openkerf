@@ -180,10 +180,11 @@
 
 	let area = $derived(kind === 'raster');
 	let hasMore = $derived(area || canAirAssist || canStepZ);
+	let shownDpi = $derived(i18n.plain(LAYER_NUMBERS.dpi.now(op) ?? 0));
 	/** What the closed fold has in it, in as few words as it takes. */
 	let summary = $derived(
 		[
-			area ? t('panel.more.dpi', { n: i18n.plain(op.dpi ?? 500) }) : '',
+			area && LAYER_NUMBERS.dpi.now(op) !== null ? t('panel.more.dpi', { n: shownDpi }) : '',
 			canAirAssist && op.air_assist ? t('panel.tag.air') : '',
 			canStepZ && op.z_step_mm ? t('panel.more.zStep', { step: i18n.plain(op.z_step_mm) }) : ''
 		]
@@ -205,6 +206,8 @@
 			{max}
 			bind:value={() => shown(field), (text) => onType(field, text)}
 			onchange={onCommit}
+			stepsDisabled={(field === 'dpi' && LAYER_NUMBERS.dpi.now(op) === null && !typed.dpi) || undefined}
+			why={t('panel.dpi.mixed')}
 		/>
 	</div>
 {/snippet}
@@ -327,6 +330,9 @@
 			<div class="extra">
 				{#if area}
 					{@render stepper('dpi', 'DPI', null, 10, 10, 2000)}
+					{#if LAYER_NUMBERS.dpi.now(op) === null}
+						<p class="help wide">{t('panel.dpi.mixed')}</p>
+					{/if}
 					{@render stepper('overscan', t('panel.overscan'), 'mm', 0.5, 0, 50)}
 					<label class="check wide">
 						<input
