@@ -12,7 +12,13 @@
 	 * See BESLISSINGEN.md, B8.
 	 */
 	import { sheetLabel } from '$lib/sheet-name';
-	import { burnedParts, burnVerdict, type BurnVerdict, type Design } from '$lib/design.svelte';
+	import {
+		burnedParts,
+		burnVerdict,
+		needsTiles,
+		type BurnVerdict,
+		type Design
+	} from '$lib/design.svelte';
 	import { i18n, t } from '$lib/i18n/index.svelte';
 	import { layerLabel } from '$lib/layers';
 	import Dialog from './Dialog.svelte';
@@ -96,6 +102,13 @@
 	};
 
 	let perMm = $derived(design?.units_per_mm ?? 1);
+	/** The sheet burns in tiles, so past the bed is the next tile and no mistake. */
+	let inTiles = $derived(
+		needsTiles(
+			bounds?.sheet && { width: bounds.sheet.width_mm, height: bounds.sheet.height_mm },
+			bounds?.bed && { width: bounds.bed.width_mm, height: bounds.bed.height_mm }
+		)
+	);
 
 	// The server's measurement, when there is one. Without `bounds` (while the
 	// overview is still loading, say) it falls back to the sheet edge it can see
@@ -121,8 +134,11 @@
 							box[2] / perMm > sheet.width_mm + 0.05 ||
 							box[3] / perMm > sheet.height_mm + 0.05)
 				);
-				const offBed = bounds ? bedIds.has(element.id) : false;
-				const offSheet = (bounds ? sheetIds.has(element.id) : seenOffSheet) && !offBed;
+				// The server counts a shape past both under the bed, so with tiles, where the
+				// bed does not count, the sheet is measured here.
+				const offBed = !inTiles && bedIds.has(element.id);
+				const offSheet =
+					(bounds && !inTiles ? sheetIds.has(element.id) : seenOffSheet) && !offBed;
 				return {
 					id: element.id,
 					// Beside the bed or the sheet the outline carries the mark.
@@ -399,26 +415,8 @@
 		<!-- What the image says, in words. A red line you overlook is not a
 		     warning; and whoever is standing in the sun with a tablet is the first
 		     to lose colour differences. -->
-		<!-- Outside the bed comes first and is red; outside the sheet below it and
-		     amber. That is not a matter of taste but the order in which it goes
-		     wrong: outside the sheet costs you material, outside the bed the head
-		     does not even get there — the machine stalls or runs into its end
-		     stop. Two equally red cards in a row (as it was) make those two
-		     equally bad, and then neither carries any weight. -->
-		{#if offBedCount}
-			<Notice tone="danger" live>
-				<strong>{t('preview.outsideBed.title')}</strong>
-				<span>{t('preview.outsideBed.body', {
-					n: offBedCount,
-					reach: bounds?.bed
-						? t('preview.reach', {
-								width: size(bounds.bed.width_mm),
-								height: size(bounds.bed.height_mm)
-							})
-						: ''
-				})}</span>
-			</Notice>
-		{/if}
+		<!-- Outside the sheet costs you material. Outside the bed keeps the job from
+		     starting, so that one stands above the start button (`JobControls`). -->
 		{#if offSheetCount}
 			<Notice tone="warn">
 				{t('preview.outsideSheet', {

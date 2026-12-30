@@ -744,6 +744,16 @@ export const nl: Catalogue = {
 	'job.starting': 'Bezig…',
 	'job.stepSize': 'Stapgrootte',
 	'job.startNow': 'Nu starten',
+	'job.time.about': '~{time}',
+	'job.off.outsideBed': 'Een deel van het werk ligt buiten het bed',
+	'job.off.tiles': 'De tegels lopen. Druk op “Deze tegel branden”, of stop ermee.',
+	'job.needsTiles': 'Dit vel is groter dan het bed, dus het brandt niet in één keer.',
+	'job.fullPower': {
+		one: '{layers} brandt op 100% vermogen, en dat is niet getest. Zo begint een nieuwe laag.',
+		other: '{layers} branden op 100% vermogen, en dat is niet getest. Zo begint een nieuwe laag.'
+	},
+	'job.toLayers': 'Lagen bekijken',
+	'job.order.why': 'Een stuk dat los ligt kan verschuiven voordat het gegraveerd is.',
 	'job.changedSince':
 		'Het werk op het bed is veranderd nadat je op Opdracht voorbereiden drukte. Bekijk het en bereid het opnieuw voor.',
 	'job.steps': '{done} / {total} stappen',
@@ -894,8 +904,6 @@ export const nl: Catalogue = {
 	'cutpath.honest.title': 'Hoe precies is dit?',
 	'cutpath.honest.body':
 		'De volgorde en de bewegingen zijn precies wat de machine krijgt. De tijd is berekend; je machine kan langzamer zijn, bijvoorbeeld in bochten.',
-	'cutpath.honest.slower': 'De startknop kan een kortere tijd tonen, omdat die grover rekent.',
-	'cutpath.honest.here': 'Bij dit ontwerp staat hier {here} en op de startknop {there}.',
 
 	// ── Tile run ──────────────────────────────────────────────────────────────────
 	'tiles.mark': 'merkteken {n}',
@@ -2058,6 +2066,10 @@ export const nl: Catalogue = {
 	'setup.use': 'Gebruiken',
 	'setup.settings': 'Instellingen',
 	'setup.exportProfile': 'Profiel exporteren',
+	'setup.remove.ask': '{name} verwijderen?',
+	'setup.remove.what':
+		'Bedmaat, adres en instellingen zijn dan voorgoed weg; materiaalinstellingen blijven. Druk eerst op “Profiel exporteren” voor een kopie.',
+	'setup.remove.confirm': 'Machine verwijderen',
 	'setup.addMachine': 'Machine toevoegen',
 	'setup.importProfile': 'Profiel importeren…',
 	'setup.field.bedwidth': 'Breedte van het bed',
@@ -2859,6 +2871,8 @@ export const nl: Catalogue = {
 	'api.sheet.nothingSelected': 'Selecteer eerst wat er naar het andere vel moet.',
 	'api.sheet.sameSheet': 'Deze vormen staan al op dit vel. Kies een ander vel.',
 	'api.sheet.tooThick': 'Een vel kan niet dikker zijn dan 500 mm.',
+	'api.job.outsideBed': 'Een deel van het werk ligt buiten het bed van {width} × {height} mm, dus er is niets verstuurd. Verplaats het of maak het kleiner.',
+	'api.job.sheetNeedsTiles': 'Dit vel is groter dan het bed van {width} × {height} mm, dus er is niets verstuurd. Brand het in tegels.',
 	'api.job.nothingToBurn': 'Er is niets om te branden. Teken of laad iets, en zet het in een laag die brandt: een uitgezette laag wordt overgeslagen.',
 	'api.upload.needsName': 'Geef het bestand een naam van hoogstens acht letters of cijfers. Die naam komt op het paneel van de machine.',
 	'api.upload.noMachine': 'Er is geen actieve machine om het bestand naartoe te sturen. Kies eerst een machine.',

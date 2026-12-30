@@ -111,7 +111,8 @@ read from there. `frontend/tests/actions.test.ts` guards that.
 The same pattern holds wherever more than one surface must know one thing: `jobPhase` in
 `api.ts` decides the phase of a running job, `offerState` in `library.svelte.ts` decides
 what the catalogue card says, `Series.burn_mutators()` decides what the next burn leaves
-out. Add the third reader to the function, not a second copy of the rule.
+out, `Drawing.bounds_report` decides what lies outside the bed (the screen and the refusal
+of a start), and `plan_seconds` is the one time of a job. Add the third reader to the function, not a second copy of the rule.
 
 ## A route without a caller is not a feature
 

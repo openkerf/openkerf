@@ -10,6 +10,9 @@ import type { ApiEvent, Device, SignalEvent, Snapshot } from './api';
 import { connection } from './connection.svelte';
 import { isDesignSignal } from './design.svelte';
 
+/** Four snapshots missed. The server sends one every 2 s (`HEARTBEAT_SECONDS`). */
+const SILENCE = 8000;
+const WATCH_EVERY = 1000;
 const RECONNECT_MIN = 500;
 const RECONNECT_MAX = 10_000;
 const MAX_EVENTS = 25;
@@ -112,6 +115,9 @@ export class StatusConnection {
 	#retryDelay = RECONNECT_MIN;
 	#retryTimer: ReturnType<typeof setTimeout> | null = null;
 	#stopped = false;
+	/** When this socket last gave a sign of life, or was opened. */
+	#heard = 0;
+	#watch: ReturnType<typeof setInterval> | null = null;
 
 	get device(): Device | null {
 		const devices = this.snapshot?.devices ?? [];
@@ -151,6 +157,58 @@ export class StatusConnection {
 		this.#stopped = false;
 		connection.retryNow = () => this.#now();
 		this.#open();
+		this.#listen();
+	}
+
+	/**
+	 * A line that has gone quiet is a line that is gone.
+	 *
+	 * When the Wi-Fi drops nobody closes the socket, and the browser says nothing for
+	 * minutes: measured, 20 s after the last word the page still read "Burning 40%" and
+	 * "Connected". The server sends a snapshot every 2 s, so silence means something.
+	 *
+	 * Too soon costs little: the socket is opened again at once, and a server that is
+	 * there answers within a blink, before the card about the connection has shown.
+	 */
+	#listen() {
+		if (this.#watch) clearInterval(this.#watch);
+		let last = Date.now();
+		this.#watch = setInterval(() => {
+			const now = Date.now();
+			// The page itself stood still (a laptop asleep, a tab in the background): what
+			// came in meanwhile has not been read yet. Read first, judge next time.
+			const late = now - last > 3 * WATCH_EVERY;
+			last = now;
+			if (late || !this.#socket || now - this.#heard < SILENCE) return;
+			this.#dropped();
+			this.#now();
+		}, WATCH_EVERY);
+	}
+
+	/** Let go of the socket without waiting for its goodbye, which a dead line never sends. */
+	#release() {
+		const socket = this.#socket;
+		this.#socket = null;
+		if (!socket) return;
+		socket.onmessage = socket.onclose = socket.onerror = null;
+		socket.close();
+	}
+
+	/** Connected from the first word, not from the open socket: a line can open and stay mute. */
+	#up() {
+		this.connected = true;
+		connection.online = true;
+		connection.since = null;
+		this.#countdown(0);
+		this.#retryDelay = RECONNECT_MIN;
+	}
+
+	#dropped() {
+		this.#release();
+		this.connected = false;
+		connection.online = false;
+		// Since the last word, not since we noticed.
+		connection.since ??= this.lastUpdate ?? Date.now();
 	}
 
 	/**
@@ -173,24 +231,20 @@ export class StatusConnection {
 		if (this.#retryTimer) clearTimeout(this.#retryTimer);
 		this.#retryTimer = null;
 		this.#countdown(0);
-		this.#socket?.close();
-		this.#socket = null;
+		if (this.#watch) clearInterval(this.#watch);
+		this.#watch = null;
+		this.#release();
 		this.connected = false;
 	}
 
 	#open() {
 		if (this.#stopped) return;
+		// One line at a time: "Try again now" may come while the last attempt still hangs.
+		this.#release();
+		this.#heard = Date.now();
 		const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
 		const socket = new WebSocket(`${protocol}//${location.host}/api/ws`);
 		this.#socket = socket;
-
-		socket.onopen = () => {
-			this.connected = true;
-			connection.online = true;
-			connection.since = null;
-			this.#countdown(0);
-			this.#retryDelay = RECONNECT_MIN;
-		};
 
 		socket.onmessage = (message) => {
 			let payload: ApiEvent;
@@ -199,7 +253,9 @@ export class StatusConnection {
 			} catch {
 				return;
 			}
-			this.lastUpdate = Date.now();
+			this.lastUpdate = this.#heard = Date.now();
+			// Also when a single request failed and called the line gone: it is speaking.
+			if (!this.connected || !connection.online) this.#up();
 			if (payload.type === 'hello') {
 				this.#hello(payload.instance);
 			} else if (payload.type === 'snapshot') {
@@ -225,10 +281,7 @@ export class StatusConnection {
 		};
 
 		socket.onclose = () => {
-			this.connected = false;
-			connection.online = false;
-			connection.since ??= Date.now();
-			this.#socket = null;
+			this.#dropped();
 			this.#scheduleReconnect();
 		};
 

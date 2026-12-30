@@ -785,6 +785,17 @@ export const en = {
 	'job.starting': 'Working…',
 	'job.stepSize': 'Step size',
 	'job.startNow': 'Start now',
+	/** A time that is only near: the plan could not be built for it. */
+	'job.time.about': '~{time}',
+	'job.off.outsideBed': 'Part of the work lies outside the bed',
+	'job.off.tiles': 'The tiles are going. Press “Burn this tile”, or stop them.',
+	'job.needsTiles': 'This sheet is larger than the bed, so it does not burn in one go.',
+	'job.fullPower': {
+		one: '{layers} burns at 100% power, and that is not tested. That is what a new layer starts with.',
+		other: '{layers} burn at 100% power, and that is not tested. That is what a new layer starts with.'
+	},
+	'job.toLayers': 'Look at the layers',
+	'job.order.why': 'A piece that is cut loose can shift before it is engraved.',
 	'job.changedSince':
 		'The work on the bed has changed since you pressed Prepare job. Look at it and prepare it again.',
 	'job.steps': '{done} / {total} steps',
@@ -934,9 +945,6 @@ export const en = {
 	'cutpath.honest.title': 'How exact is this?',
 	'cutpath.honest.body':
 		'The order and the movements are exactly what the machine gets. The time is calculated; your machine can be slower, for example in corners.',
-	'cutpath.honest.slower':
-		'The start button can show a shorter time, because it calculates more roughly.',
-	'cutpath.honest.here': 'For this design this window says {here} and the start button {there}.',
 
 	// ── Tile run ──────────────────────────────────────────────────────────────────
 	'tiles.mark': 'mark {n}',
@@ -2141,6 +2149,10 @@ export const en = {
 	'setup.use': 'Use',
 	'setup.settings': 'Settings',
 	'setup.exportProfile': 'Export profile',
+	'setup.remove.ask': 'Remove {name}?',
+	'setup.remove.what':
+		'Bed size, address and settings go for good; material settings stay. Press “Export profile” first to keep a copy.',
+	'setup.remove.confirm': 'Remove machine',
 	'setup.addMachine': 'Add machine',
 	'setup.importProfile': 'Import profile…',
 	'setup.field.bedwidth': 'Bed width',
@@ -3021,6 +3033,8 @@ export const en = {
 	// Sending the job to the machine's own memory (`ruida_upload.py`). Every refusal on
 	// that route is one a reader can act on standing at the machine, so all of them are
 	// here — including the one it shares with starting a job.
+	'api.job.outsideBed': 'Part of the work lies outside the bed, which is {width} × {height} mm, so nothing was sent. Move it or make it smaller.',
+	'api.job.sheetNeedsTiles': 'This sheet is larger than the bed, which is {width} × {height} mm, so nothing was sent. Burn it in tiles.',
 	'api.job.nothingToBurn': 'There is nothing to burn. Draw or load something, and put it in a layer that burns: a layer that is switched off is skipped.',
 	'api.upload.needsName': 'Give the file a name of up to eight letters or digits. That name appears on the panel of the machine.',
 	// The other direction of `upload.whileBurning`: a move, a burn, a pause or a resume

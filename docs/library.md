@@ -225,7 +225,7 @@ precedence: **other material** and **other thickness**, spelled out under the ta
 *This setting is for {material}; this sheet is {material}.* and *This setting is for
 {n} mm; this sheet is {n} mm.*
 
-![The Burn tab in the check. Under the row "Material" reading "not entered for this sheet" stands the line "3 layers have settings that are not tested. Try them on scrap first.", then a green "Prepare job 2:14" with a narrower arrow button joined to its right, a "Show cut path" button and the table of layers with their speed, power and passes and a Source column reading "not tested". Below the table a thumbnail of the sheet.](images/12-job-preflight.png)
+![The Burn tab in the check. Under the row "Material" reading "not entered for this sheet" stand a box "Cutting comes before engraving." with the button "Sort by burn order" and the line "3 layers have settings that are not tested. Try them on scrap first.", then a green "Prepare job 2:20" with a narrower arrow button joined to its right, a "Show cut path" button and the table of layers with their speed, power and passes and a Source column reading "not tested". Below the table a thumbnail of the sheet.](images/12-job-preflight.png)
 
 The summary underneath counts them:
 

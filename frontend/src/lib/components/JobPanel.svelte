@@ -44,7 +44,11 @@
 		onCutPath,
 		colorFor,
 		profile = null,
-		selectedIds = []
+		selectedIds = [],
+		sheetId = null,
+		onSortLayers,
+		onLayers,
+		onTestGrid
 	}: {
 		device: Device | null;
 		tiling: TilingStore;
@@ -86,6 +90,11 @@
 		profile?: { has_z: number; has_autofocus: number } | null;
 		/** What is picked on the canvas; print and cut takes its two marks from there. */
 		selectedIds?: string[];
+		/** These four go straight through to `JobControls`. */
+		sheetId?: string | null;
+		onSortLayers?: () => void;
+		onLayers?: () => void;
+		onTestGrid?: () => void;
 	} = $props();
 
 	/** Not the signs that the drawing changed: those are for the canvas, not messages. */
@@ -111,7 +120,7 @@
      now is the thing you came to this panel for. `SeriesRun` decides that for itself
      off the run in the status payload, the same way `TileRun` does. -->
 <SeriesRun {series} />
-<JobControls {control} {device} {series} job={activeJob} {revision} {nothingBurns} {designLoaded} {sheetName} bind:preflight {onJog} {onHome} {onUnlock} {onLock} {onFocus} {onCutPath} {colorFor} {profile} {selectedIds} />
+<JobControls {control} {device} {series} job={activeJob} {revision} {nothingBurns} {designLoaded} {sheetName} bind:preflight {onJog} {onHome} {onUnlock} {onLock} {onFocus} {onCutPath} {colorFor} {profile} {selectedIds} {tiling} {sheetId} {onSortLayers} {onLayers} {onTestGrid} />
 
 <!-- Only when there is something to report. "Spooler — nothing in the queue"
      under a block that already says nothing is running says it twice. -->

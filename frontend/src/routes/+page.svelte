@@ -2005,6 +2005,9 @@ import { SeriesStore } from '$lib/series.svelte';
 					bed={device?.bed?.width_mm && device?.bed?.height_mm
 						? { width: device.bed.width_mm, height: device.bed.height_mm }
 						: null}
+					sheet={sheets.active
+						? { width: sheets.active.width_mm, height: sheets.active.height_mm }
+						: null}
 					{design}
 					{edits}
 					{canEdit}
@@ -2061,6 +2064,12 @@ import { SeriesStore } from '$lib/series.svelte';
 						await edits.lock();
 					}}
 					profile={library.activeMachine}
+					sheetId={sheets.active?.id ?? null}
+					onSortLayers={async () => {
+						if ((await edits.sortLayers()).ok) await design.load();
+					}}
+					onLayers={() => selectTab('layers')}
+					onTestGrid={makeGrid}
 					onCutPath={() => (cutPathOpen = true)}
 					colorFor={(id) => design.colorFor(id)}
 		onFocus={async (mm) => {

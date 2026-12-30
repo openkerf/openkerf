@@ -3629,6 +3629,36 @@ class Drawing:
             finally:
                 self._verzet(-dx * units, -dy * units, verzet)
 
+    def shift_in_plan(self, origin) -> list:
+        """
+        The zero point as a step of the plan, for a plan that is only looked at.
+
+        The same move as `shifted`, on the copies `plan copy` made. The drawing stays where
+        it is, so an edit, a save or a look at the bed meanwhile finds it in its own place.
+        """
+        dx = float((origin or {}).get("x_mm") or 0.0)
+        dy = float((origin or {}).get("y_mm") or 0.0)
+        if not dx and not dy:
+            return []
+        units = self._units_per_mm()
+
+        def shift(steps):
+            seen: set[int] = set()
+            for step in steps:
+                stack = list(getattr(step, "children", None) or [])
+                copies = []
+                while stack:
+                    node = stack.pop()
+                    if id(node) in seen:
+                        continue
+                    seen.add(id(node))
+                    copies.append(node)
+                    stack.extend(getattr(node, "children", None) or [])
+                self._verzet(dx * units, dy * units, copies)
+            return list(steps)
+
+        return [shift]
+
     def set_aside(self):
         """`Document.aside`, or nothing for a runner that keeps no document."""
         document = getattr(self.runner, "document", None)
@@ -3651,7 +3681,7 @@ class Drawing:
             verzet.append(node)
         return verzet
 
-    def bounds_report(self, sheet=None) -> dict:
+    def bounds_report(self, sheet=None, placed=True) -> dict:
         """
         What falls outside the bed or outside the sheet (gap C2).
 
@@ -3665,6 +3695,9 @@ class Drawing:
         otherwise the drawing in the pre-flight can do nothing with them — and then it
         redoes the measurement after all. `validate_ids()` hands them out; anybody skipping
         it gets empty strings back for everything that came from an SVG (measured).
+
+        `placed=False` leaves the zero point and the measured sheet out: a file for the
+        machine's memory is made of the drawing as it stands.
         """
         self.elements.validate_ids()
         units = self._units_per_mm()
@@ -3681,9 +3714,17 @@ class Drawing:
         # machine. Without this distinction every zero point set would produce an "off the
         # sheet" warning, and everybody learns to ignore alarms that always go off (see
         # C2). That is why the canvas also draws the sheet in its new place.
-        origin = self.origin() or None
+        origin = (self.origin() or None) if placed else None
         ox = float((origin or {}).get("x_mm") or 0.0)
         oy = float((origin or {}).get("y_mm") or 0.0)
+
+        # Only what burns can be outside: a shape parked beside the bed in no layer, in a
+        # layer that is off or hidden sends the head nowhere, and this report blocks a start.
+        burning = self._burning_shapes()
+        pose = self.pose() if placed and self.pose is not None else None
+        # Round an object the Y axis turns and has no end: only X can run off the bed.
+        rotary = getattr(self.runner, "rotary", None)
+        turns = bool(rotary is not None and rotary.settings().get("active"))
 
         off_bed: list[str] = []
         off_sheet: list[str] = []
@@ -3696,8 +3737,17 @@ class Drawing:
             a, b, c, d = (float(v) / units for v in box)
             x0, y0 = min(x0, a), min(y0, b)
             x1, y1 = max(x1, c), max(y1, d)
+            if id(node) not in burning:
+                continue
             name = getattr(node, "id", None) or ""
-            if bed and self._outside(a + ox, b + oy, c + ox, d + oy, bed):
+            if pose is not None:
+                # Print and cut says where the work goes; the zero point stays out of it.
+                left, top, right, bottom = self._posed_box(node, (a, b, c, d), pose)
+            else:
+                left, top, right, bottom = a + ox, b + oy, c + ox, d + oy
+            if turns:
+                top = bottom = 0.0
+            if bed and self._outside(left, top, right, bottom, bed):
                 off_bed.append(name)
             if sheet_mm and self._outside(a, b, c, d, sheet_mm):
                 off_sheet.append(name)
@@ -3733,6 +3783,87 @@ class Drawing:
             "outside_bed_ids": off_bed,
             "outside_sheet_ids": off_sheet,
         }
+
+    #: The pose print and cut measured, as a function; the server puts it here.
+    pose = None
+
+    def _burning_shapes(self) -> set[int]:
+        """The shapes the next burn sends the head to, as `id(node)`."""
+        found: set[int] = set()
+        for operation in self.elements.ops():
+            if not getattr(operation, "output", True):
+                continue
+            stack = list(operation.children)
+            while stack:
+                node = stack.pop()
+                target = getattr(node, "node", None) or node
+                if getattr(target, "hidden", False) or id(target) in found:
+                    continue
+                found.add(id(target))
+                # A hatch or a wobble holds the shape it is made of.
+                stack.extend(getattr(target, "children", None) or [])
+        return found
+
+    def _posed_box(self, node, box, pose) -> tuple[float, float, float, float]:
+        """
+        Where a shape lies on the bed once the sheet has been measured, in millimetres.
+
+        From the lines themselves: the box of a turned box is larger than the turned shape,
+        and that difference would refuse work that fits.
+        """
+        from meerk40t.core.geomstr import Geomstr
+
+        from .stretching import box_of
+        from .tiling import pose_matrix
+
+        units = self._units_per_mm()
+        matrix = pose_matrix(pose, units)
+        try:
+            geometry = Geomstr(node.as_geometry())
+            geometry.transform(matrix)
+            found = box_of(geometry.segments[: geometry.index])
+            if all(v == v for v in found):
+                return tuple(float(v) / units for v in found)
+        except Exception:
+            # An image has no lines; its corners do.
+            pass
+        a, b, c, d = (v * units for v in box)
+        corners = [matrix.point_in_matrix_space(p) for p in ((a, b), (c, b), (a, d), (c, d))]
+        across = [float(p[0]) / units for p in corners]
+        down = [float(p[1]) / units for p in corners]
+        return min(across), min(down), max(across), max(down)
+
+    def refuse_outside_the_bed(self, sheet=None, placed=True) -> None:
+        """
+        No burn that sends the head past its end stops.
+
+        The same report the check before burning shows, so the button and the refusal
+        cannot disagree. A tile burn does not pass here: it has its own (`_check_bed`).
+        """
+        from .edits import DesignError
+
+        report = self.bounds_report(sheet, placed)
+        bed = report["bed"]
+        if not report["outside_bed"] or not bed:
+            return
+        values = {"width": round(bed["width_mm"]), "height": round(bed["height_mm"])}
+        width, height = values["width"], values["height"]
+        board = report["sheet"]
+        if board and self._outside(
+            0, 0, board["width_mm"], board["height_mm"], (bed["width_mm"], bed["height_mm"])
+        ):
+            raise DesignError(
+                f"This sheet is larger than the bed, which is {width} × {height} mm, so "
+                "nothing was sent. Burn it in tiles.",
+                code="job.sheetNeedsTiles",
+                values=values,
+            )
+        raise DesignError(
+            f"Part of the work lies outside the bed, which is {width} × {height} mm, so "
+            "nothing was sent. Move it or make it smaller.",
+            code="job.outsideBed",
+            values=values,
+        )
 
     @classmethod
     def _outside(cls, x0, y0, x1, y1, frame) -> bool:

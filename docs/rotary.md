@@ -29,6 +29,10 @@ A rotary is bolted into one particular bed, so it belongs to the machine and not
 to the design: **Machine → Your machines**, and then **Rotary** on the row of the
 machine it is fitted to. Same row as **Settings** and **Export profile**.
 
+**Remove** on that row asks first: "Remove KH-5030?" It takes the bed size, the address and
+the other settings with it for good; your material settings stay. **Export profile** beforehand
+makes a file you can put it back from.
+
 Nothing on this page changes anything until you press **Save rotary**. Typing a
 diameter puts nothing in the next job; the sentences under the fields tell you
 what *would* happen.

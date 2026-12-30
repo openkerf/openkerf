@@ -23,13 +23,14 @@
 	import { screen } from '$lib/screen.svelte';
 	import { again, i18n, keep, t, type MessageKey } from '$lib/i18n/index.svelte';
 	import { noteText, type Note } from '$lib/i18n/core.ts';
-	import { isGridLayer, layerLabel } from '$lib/layers';
+	import { cutsBeforeEngraving, isGridLayer, layerLabel } from '$lib/layers';
 	import type { Controller, Position } from '$lib/control.svelte';
 	import type { SeriesStore } from '$lib/series.svelte';
 	import { connection } from '$lib/connection.svelte';
 	import { gridRun } from '$lib/gridrun.svelte';
 	import { shown } from '$lib/shown.svelte';
-	import { inkOn, layerNumber, type Design } from '$lib/design.svelte';
+	import { drawnLayers, inkOn, layerNamed, layerNumber, needsTiles, type Design } from '$lib/design.svelte';
+	import type { TilingStore } from '$lib/tiling.svelte';
 	import JobPreview from './JobPreview.svelte';
 	import Dialog from './Dialog.svelte';
 	import { rotary } from '$lib/rotary.svelte';
@@ -60,7 +61,12 @@
 		onCutPath,
 		colorFor,
 		profile = null,
-		selectedIds = []
+		selectedIds = [],
+		tiling = null,
+		sheetId = null,
+		onSortLayers,
+		onLayers,
+		onTestGrid
 	}: {
 		control: Controller;
 		device: Device | null;
@@ -118,6 +124,15 @@
 		 *  there: pointing them out is a thing you do on the drawing, so it would be
 		 *  wrong to invent a second way of picking shapes inside this panel. */
 		selectedIds?: string[];
+		/** The tiles, for a sheet larger than the bed: the way to burn it, and not one
+		 *  sheet too many to refuse. */
+		tiling?: TilingStore | null;
+		sheetId?: string | null;
+		/** The ways out of a warning: put the layers in burn order, look at them, or find
+		 *  a power that suits the material. */
+		onSortLayers?: () => void;
+		onLayers?: () => void;
+		onTestGrid?: () => void;
 	} = $props();
 
 	// Gap J9: one source for "where does this action live". See screen.svelte.ts.
@@ -209,6 +224,10 @@
 	let estimate = $state<{
 		seconds: number;
 		parts: number;
+		/** `plan`: the time of the plan itself, which the window and the job count with. */
+		method?: 'geometry' | 'plan';
+		/** The plan is being built; ask again. */
+		settling?: boolean;
 		burns_left?: number;
 		seconds_total?: number;
 	} | null>(null);
@@ -356,10 +375,17 @@
 	 * only in `/api/job/estimate` — otherwise "falls off the bed" only appears once the
 	 * clock is back, and on a heavy design that can take seconds.
 	 *
-	 * The message itself lives in `JobPreview`, directly under the drawing where the
-	 * shape it is about can be seen.
+	 * What lies outside the *sheet* is said in `JobPreview`, under the drawing where the
+	 * shape can be seen. Outside the *bed* stands above the start button, because it is
+	 * what keeps that button off; the server refuses such a start as well.
 	 */
 	let bounds = $derived(overview?.bounds ?? null);
+	const frame = (f: { width_mm: number; height_mm: number } | null | undefined) =>
+		f ? { width: f.width_mm, height: f.height_mm } : null;
+	let offBed = $derived(bounds?.outside_bed ?? 0);
+	/** A tile run burns from its own card, one tile at a time. */
+	let tilesGoing = $derived(Boolean(tiling?.run));
+	let inTiles = $derived(needsTiles(frame(bounds?.sheet), frame(bounds?.bed)));
 
 	/**
 	 * Does this engine burn raster layers?
@@ -457,6 +483,17 @@
 		layers.filter((l) => l.burns !== false && !l.tested && !(l.id && ofAGrid.has(l.id)))
 	);
 
+	/** At full power without a test: what a new layer starts with, and seldom what the
+	 *  material wants. */
+	let fullPower = $derived(risky.filter((l) => (l.power_percent ?? 0) >= 100));
+	/** By name, and by number too: four layers may all be called "Engrave". */
+	function named(layer: Layer): string {
+		const number = layerNumber(design, layer.id);
+		return number === null ? layerLabel(layer) : layerNamed(number, layerLabel(layer));
+	}
+	/** The same question the Layers tab asks, of the same layers. */
+	let wrongOrder = $derived(cutsBeforeEngraving(drawnLayers(design?.operations ?? [])));
+
 	/**
 	 * Where the numbers of this layer come from, in two words.
 	 *
@@ -482,6 +519,7 @@
 	// estimate must never be the reason you cannot start, so after ten seconds we
 	// simply say so.
 	const ESTIMATE_PATIENCE = 10_000;
+	const SETTLE_EVERY = 400;
 
 	// The engine's estimate before starting: until now the pre-flight only showed the
 	// time of a job that was already running, which is exactly too late.
@@ -518,16 +556,27 @@
 		reading = false;
 		const slow = setTimeout(() => (estimateSlow = true), ESTIMATE_PATIENCE);
 		try {
-			const response = await fetch('/api/job/estimate');
-			const read = response.ok ? await response.json() : null;
-			if (mine === round) estimate = read;
+			// The first answer comes at once and is near; the plan's own time follows, and
+			// that is the one the cut-path window shows and the job counts against.
+			for (;;) {
+				const response = await fetch('/api/job/estimate?settle=1');
+				const read = response.ok ? await response.json() : null;
+				if (mine !== round) return;
+				estimate = read;
+				clearTimeout(slow);
+				estimateSlow = false;
+				if (!read?.settling) break;
+				await new Promise((resolve) => setTimeout(resolve, SETTLE_EVERY));
+				if (mine !== round || !idle) return;
+			}
 		} catch {
 			if (mine === round) estimate = null;
 		} finally {
 			clearTimeout(slow);
-			if (mine !== round) return;
-			estimating = false;
-			estimateSlow = false;
+			if (mine === round) {
+				estimating = false;
+				estimateSlow = false;
+			}
 		}
 	}
 
@@ -573,6 +622,8 @@
 		schatKlok = setTimeout(loadEstimate, 400);
 		return () => {
 			if (schatKlok) clearTimeout(schatKlok);
+			// And whatever is still being asked, for a drawing or a tab that has gone.
+			round++;
 		};
 	});
 
@@ -651,7 +702,7 @@
 	}
 
 	async function confirmStart() {
-		if (!actions?.start || blocked || seriesRunning || gridOff || device?.connection?.state === 'disconnected') return;
+		if (!actions?.start || blocked || startOff || device?.connection?.state === 'disconnected') return;
 		if (await control.start(preparedWork)) preflight = false;
 		else if (control.changed) {
 			// Said here, where the next press is, and not in the message that lies over it.
@@ -732,6 +783,28 @@
 	let gridOff = $derived(
 		gridRun.id !== null && gridRun.phase === 'check' && (bounds?.outside_bed ?? 0) > 0
 	);
+
+	/** Why this work does not start here, whatever the machine says; for both taps. */
+	let startOff = $derived(
+		seriesRunning
+			? t('api.series.runGoing')
+			: tilesGoing
+				? t('job.off.tiles')
+				: gridOff
+					? t('job.grid.off')
+					: offBed
+						? t('job.off.outsideBed')
+						: undefined
+	);
+	/** "5:22", or "~5:22" when the plan could not be had and the time is only near. */
+	let startTime = $derived.by(() => {
+		const seconds = estimate?.seconds ?? job?.estimate_seconds;
+		if (!seconds) return null;
+		const near = estimate !== null && !estimating && estimate.method !== 'plan';
+		return near
+			? t('job.time.about', { time: formatDuration(seconds) })
+			: formatDuration(seconds);
+	});
 
 	/**
 	 * The phase, from one source (`jobPhase` in `$lib/api.ts`).
@@ -1083,6 +1156,39 @@
 				{/if}
 
 				<!-- The warnings, heaviest first, all above the button they are about. -->
+				{#if offBed && !tilesGoing && !gridOff}
+					{#if inTiles}
+						<!-- Not a mistake but a way of working, so no "make it smaller". -->
+						<Notice tone="info" live>
+							<p class="grid-line">{t('job.needsTiles')}</p>
+							{#if tiling && sheetId}
+								<button
+									class="btn"
+									disabled={tiling.busy || control.tokenProbleem}
+									title={tiling.busy
+										? t('reason.busy')
+										: control.tokenProbleem
+											? t('job.blocked.token')
+											: undefined}
+									onclick={() => tiling?.enableAndStart(sheetId!)}>{t('canvas.burnInTiles')}</button
+								>
+							{/if}
+						</Notice>
+					{:else}
+						<Notice tone="danger" live>
+							<strong>{t('preview.outsideBed.title')}</strong>
+							<span>{t('preview.outsideBed.body', {
+								n: offBed,
+								reach: bounds?.bed
+									? t('preview.reach', {
+											width: size(bounds.bed.width_mm),
+											height: size(bounds.bed.height_mm)
+										})
+									: ''
+							})}</span>
+						</Notice>
+					{/if}
+				{/if}
 				{#if rasterOff && blindLayers.length}
 					<!-- The converter that turns a raster area into laser lines lives in the
 					     wxPython version of the engine. The same words as the block in the
@@ -1134,7 +1240,32 @@
 				{#if !cut?.aligned && cut?.lapsed}
 					<Notice tone="warn">{t(cut.lapsed === 'gone' ? 'job.printcut.lapsed.marks' : 'job.printcut.lapsed.machine')}</Notice>
 				{/if}
-				{#if pfLayers.length && risky.length}
+				{#if fullPower.length}
+					<Notice tone="warn" live>
+						<p class="grid-line">
+							{t('job.fullPower', {
+								n: fullPower.length,
+								layers: i18n.list(fullPower.map(named))
+							})}
+						</p>
+						<span class="ways">
+							<button class="btn mini" onclick={() => onLayers?.()}>{t('job.toLayers')}</button>
+							<button class="btn mini" onclick={() => onTestGrid?.()}>{t('library.makeGrid')}</button>
+						</span>
+					</Notice>
+				{/if}
+				{#if wrongOrder}
+					<Notice tone="warn" live>
+						<p class="grid-line">{t('panel.order.wrong')} {t('job.order.why')}</p>
+						<button
+							class="btn mini"
+							disabled={blocked}
+							title={blockedReason}
+							onclick={() => onSortLayers?.()}>{t('panel.list.sort')}</button
+						>
+					</Notice>
+				{/if}
+				{#if pfLayers.length && risky.length > fullPower.length}
 					<p class="help warn">{t('job.risky', { n: risky.length })}</p>
 				{/if}
 			{/if}
@@ -1176,16 +1307,14 @@
 						<button
 							class="btn primary big"
 							onclick={confirmStart}
-							disabled={!actions?.start || blocked || catchingUp || seriesRunning || gridOff || device?.connection?.state === 'disconnected'}
-							title={device?.connection?.state === 'disconnected' ? t('job.notResponding') : seriesRunning
-								? t('api.series.runGoing')
-								: connection.online
-									? gridOff
-										? t('job.grid.off')
-										: undefined
-									: blockedReason}
+							disabled={!actions?.start || blocked || catchingUp || Boolean(startOff) || device?.connection?.state === 'disconnected'}
+							title={device?.connection?.state === 'disconnected'
+								? t('job.notResponding')
+								: (blockedReason ?? startOff)}
 						>
-							{control.busy === 'start' ? t('job.starting') : t('job.startNow')}
+							{#if control.busy === 'start'}{t('job.starting')}{:else}{t('job.startNow')}{#if startTime}<span
+										class="pf-start-time">{startTime}</span
+									>{/if}{/if}
 						</button>
 					{:else}
 						<!-- One control in two parts: the button that arms the burn — the one
@@ -1196,18 +1325,17 @@
 							<button
 								class="btn big"
 								class:primary={gridRun.phase !== 'burned'}
-								disabled={!actions?.start || blocked || seriesRunning}
+								disabled={!actions?.start || blocked || Boolean(startOff)}
 								aria-busy={estimating}
-								title={seriesRunning ? t('api.series.runGoing') : blockedReason}
+								title={blockedReason ?? startOff}
 								onclick={arm}
 							>
 								<!-- The last known time stays while a new one is worked out; the
 								     ellipsis after it only turns visible, so the button does not
 								     change width on an edit. The word is for a reader who has no
 								     ellipsis to see. -->
-								{t('job.startJob')}{#if estimate?.seconds ?? job?.estimate_seconds}
-									<span class="pf-start-time"
-										>{formatDuration(estimate?.seconds ?? job?.estimate_seconds)}</span
+								{t('job.startJob')}{#if startTime}
+									<span class="pf-start-time">{startTime}</span
 									><span class="pf-start-busy" class:rekent={estimating} aria-hidden="true"></span
 									>{/if}{#if estimating}<span class="pf-start-word">{t('job.estimating')}</span>{/if}
 							</button>
@@ -1872,6 +2000,7 @@
 	}
 	.grid-line { margin: 0 0 var(--space-2); }
 	.flat { margin: 0; }
+	.ways { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 	.grid-check { display: grid; gap: var(--space-2); outline: none; }
 	.dialog-text {
 		margin: 0 0 var(--space-4);
