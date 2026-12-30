@@ -444,6 +444,18 @@ export function progressFromEstimate(job: Job | null): boolean {
 }
 
 /**
+ * Was this job near its end when it went?
+ *
+ * Neither side says that a job was finished: a Ruida goes idle, also when somebody stops
+ * it at its own panel, and the engine's queue is empty. Before 80% of the estimate it is
+ * not called done. `silent` is how many seconds ago these figures came in.
+ */
+export function gotThrough(job: Job, silent = 0): boolean {
+	if (!progressFromEstimate(job)) return (job.progress ?? 0) >= 0.95;
+	return (job.elapsed_seconds ?? 0) + Math.min(3, silent) >= 0.8 * (job.estimate_seconds ?? Infinity);
+}
+
+/**
  * Has a job timed against its estimate outrun it? Then the bar waits at 99 % until
  * the machine says done, and "0:00 left" would be a promise the clock cannot keep.
  */

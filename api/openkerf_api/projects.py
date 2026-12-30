@@ -230,7 +230,8 @@ class Projects:
         # "Kastje 2" becomes "Kastje 3" and not "Kastje 2 2"; the number has to fit.
         name, n = base, 2
         numbered = re.match(r"^(.*\S) (\d{1,3})$", base)
-        if numbered and self._taken(base):
+        # But "Lampenkap 38" without a "Lampenkap" is somebody's own number, not a count.
+        if numbered and self._taken(base) and self._taken(numbered[1]):
             base, n = numbered[1], int(numbered[2]) + 1
         while self._taken(name):
             name = f"{base[: MAX_NAME - 5].strip()} {n}"

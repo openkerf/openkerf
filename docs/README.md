@@ -22,8 +22,10 @@ cd frontend && npm run dev
 The interface opens on `http://localhost:5173` and talks to the API through a
 proxy, so the addresses in the app are the same in development as in a finished
 installation. A different API address goes in the environment variable
-`OPENKERF_API`. To reach the app from a phone or tablet on the same network, give
+`OPENKERF_API`. To reach the app from a tablet on the same network, give
 MeerK40t a bind address as well: `openkerf -p 8080 -b 0.0.0.0`.
+
+OpenKerf is made for a computer and for a tablet. A phone is too small for it.
 
 When the API is reachable from the network it asks for an access code before anything
 may change or move; OpenKerf prints that access code in its own window at startup.

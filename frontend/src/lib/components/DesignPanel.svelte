@@ -1175,7 +1175,7 @@
 	</div>
 {/if}
 
-{#if !selected}
+{#if !selected && elements.length}
 	<div class="section">
 		<p class="help">{t('panel.nothingSelected')}</p>
 	</div>

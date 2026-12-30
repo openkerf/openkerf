@@ -18,7 +18,7 @@
  * the laser.
  */
 
-import { currentJob, formatDuration, progressFromEstimate, type Device, type SignalEvent } from './api.ts';
+import { currentJob, formatDuration, gotThrough, progressFromEstimate, type Device, type Job, type SignalEvent } from './api.ts';
 import { keep, locale, t, translateCode, type MessageKey } from './i18n/core.ts';
 
 export type NotifyPermission = 'unsupported' | 'default' | 'granted' | 'denied';
@@ -251,8 +251,6 @@ export class Watchdog {
 	seen = $state(false);
 
 	#ran = false;
-	#name = '';
-	#duration = 0;
 	#position = '';
 	#positionSince = 0;
 	#stallReported = false;
@@ -344,11 +342,16 @@ export class Watchdog {
 		this.#stallReported = false;
 		this.#clear('stall');
 		if (this.#doneTimer) clearTimeout(this.#doneTimer);
+		const [title, body] = this.#ending();
 		this.#doneTimer = setTimeout(() => {
 			this.#doneTimer = null;
-			this.#sendDone();
+			this.#notifications.notify(title, body, 'openkerf-job');
 		}, 2500);
 	}
+
+	/** The job as it was last reported, and when. */
+	#last: Job | null = null;
+	#heard = 0;
 
 	#doneTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -364,10 +367,11 @@ export class Watchdog {
 	 * either. Only for a job this tab saw run (`#ran`): an ending from before the page
 	 * was opened is old news.
 	 */
-	#ending(device: Device | null) {
+	#endedByLine(device: Device | null) {
 		const ended = device?.spooler?.ended;
 		if (!ended || ended.finished === null || ended.finished === this.#endedSeen) return;
 		this.#endedSeen = ended.finished;
+		this.#last = null;
 		if (!this.#ran) return;
 		this.#ran = false;
 		this.#stallReported = false;
@@ -390,14 +394,25 @@ export class Watchdog {
 		});
 	}
 
-	#sendDone() {
-		this.#notifications.notify(
+	/** What there is to say about the job that went away, made from its own last figures. */
+	#ending(): [title: string, body: string] {
+		const last = this.#last;
+		const name = jobName(last?.label);
+		const time = formatDuration(last?.elapsed_seconds ?? 0);
+		// The next job may be so short that no status shows it: it is not this one.
+		this.#last = null;
+		// A Ruida that is stopped at its own panel goes idle, just as when it is through.
+		if (last && progressFromEstimate(last) && !gotThrough(last, (Date.now() - this.#heard) / 1000))
+			return [
+				t('notify.job.early'),
+				t('notify.job.earlyBody', { name, time, total: formatDuration(last.estimate_seconds ?? 0) })
+			];
+		return [
 			t('notify.job.done'),
-			this.#duration > 0
-				? t('notify.job.doneBody', { name: this.#name, time: formatDuration(this.#duration) })
-				: t('notify.job.endedBody', { name: this.#name }),
-			'openkerf-job'
-		);
+			last?.elapsed_seconds
+				? t('notify.job.doneBody', { name, time })
+				: t('notify.job.endedBody', { name })
+		];
 	}
 
 	/**
@@ -428,7 +443,7 @@ export class Watchdog {
 			return;
 		}
 
-		this.#ending(device);
+		this.#endedByLine(device);
 
 		const job = currentJob(device);
 		if (!job) {
@@ -438,8 +453,8 @@ export class Watchdog {
 			return;
 		}
 
-		this.#name = jobName(job.label);
-		this.#duration = job.elapsed_seconds ?? 0;
+		this.#last = job;
+		this.#heard = Date.now();
 		// Only from the moment something has actually happened does it count as
 		// "ran"; otherwise a job that merely sat in the queue also reports "done".
 		if (job.running || (job.elapsed_seconds ?? 0) > 0 || (job.progress ?? 0) > 0) this.#ran = true;

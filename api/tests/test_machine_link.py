@@ -310,6 +310,28 @@ def test_switching_machines_closes_the_old_line(client, kernel):
     assert new.closed
 
 
+@pytest.mark.parametrize("use", ["burning", "uploading"])
+def test_no_other_machine_while_this_one_works(client, kernel, use):
+    """The switch closed the line under the job, and the screen lost its Stop."""
+    first = a_ruida(client)
+    client.post("/api/machine/connect")
+    link = link_of(kernel, first)
+    link.use = use
+    for path, body in (
+        ("/api/machines/dummy/activate", None),
+        ("/api/machines", {"info": "ruida-beta"}),
+    ):
+        answer = client.post(path, json=body)
+        assert answer.status_code == 409, answer.text
+        assert answer.headers["X-OpenKerf-Error"] == "machine.stillAtWork"
+    assert kernel.device.path == first
+    assert not link.closed
+    assert client.post(f"/api/machines/{first}/activate").status_code == 200
+
+    link.use = None
+    assert client.post("/api/machines/dummy/activate").status_code == 200
+
+
 def test_deleting_a_ruida_closes_its_line(client, kernel):
     first = a_ruida(client)
     a_ruida(client)  # active now; the first one's line was closed by the switch

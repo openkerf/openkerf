@@ -6,7 +6,7 @@
  * there, so that the Burn tab opens with the check for it and, when it has burned, leads
  * back to step 3.
  */
-import { currentJob, isFinished, jobBusy, jobPhase, type Device } from './api';
+import { currentJob, gotThrough, isFinished, jobBusy, jobPhase, progressFromEstimate, type Device, type Job } from './api';
 
 /**
  * The name a grid has on screen: "#4 (7X4M QB2K)", its number here and its name on the wood.
@@ -45,6 +45,9 @@ class GridRun {
 
 	#since = 0;
 	#seen = false;
+	/** The job as it was last reported, and when. */
+	#last: Job | null = null;
+	#heard = 0;
 	#onBed = false;
 
 	/** From the window: go through the check for this grid. */
@@ -63,6 +66,7 @@ class GridRun {
 		this.asked = false;
 		this.#since = Date.now();
 		this.#seen = false;
+		this.#last = null;
 	}
 
 	/** Only the grid burns; `putBack` is the way back. */
@@ -109,12 +113,19 @@ class GridRun {
 		const job = currentJob(device);
 		if (!isFinished(job) && jobBusy(jobPhase(device, job, false))) {
 			this.#seen = true;
+			this.#last = job;
+			this.#heard = Date.now();
 			return;
 		}
 		if (!this.#seen && Date.now() - this.#since < SHORT_JOB_MS) return;
 		const ended = device.spooler.ended;
 		const mine = ended?.finished != null && ended.finished * 1000 >= this.#since - 1000;
-		this.phase = mine ? 'check' : 'burned';
+		// Stopped at the laser itself: gone long before its time. Of a job this tab lost
+		// sight of for a while, nobody here knows that.
+		const silent = (Date.now() - this.#heard) / 1000;
+		const early =
+			this.#last && progressFromEstimate(this.#last) && silent < 10 && !gotThrough(this.#last, silent);
+		this.phase = mine || early ? 'check' : 'burned';
 	}
 
 	/**

@@ -302,6 +302,35 @@
 		rows.push(...layers.filter((l) => !l.id || left.has(l.id)));
 		return rows;
 	});
+	type GridRow = { grid: number; cells: Layer[] };
+	/** Those rows with the squares of a test grid as one, as on the Layers tab. */
+	let pfRows = $derived.by<(Layer | GridRow)[]>(() => {
+		const of = new Map((design?.operations ?? []).map((op) => [op.id, op.grid?.grid_id]));
+		const boards = new Map<number, GridRow>();
+		const rows: (Layer | GridRow)[] = [];
+		for (const layer of pfLayers) {
+			const id = layer.id ? of.get(layer.id) : undefined;
+			if (id === undefined) {
+				rows.push(layer);
+				continue;
+			}
+			const board = boards.get(id);
+			if (board) board.cells.push(layer);
+			else {
+				const fresh = { grid: id, cells: [layer] };
+				boards.set(id, fresh);
+				rows.push(fresh);
+			}
+		}
+		return rows;
+	});
+	/** "5", or "5–25" when the squares differ. */
+	function span(values: (number | null)[]): string {
+		const known = values.filter((one) => one !== null);
+		if (!known.length) return figure(null);
+		const [low, high] = [Math.min(...known), Math.max(...known)];
+		return low === high ? figure(low) : `${figure(low)}–${figure(high)}`;
+	}
 	/**
 	 * The design for the drawing above (decision B8).
 	 *
@@ -1386,7 +1415,26 @@
 						<tbody>
 							<!-- Keyed on the index, not on the label: two operations of the same
 							     type are both called "Engrave". -->
-							{#each pfLayers as layer, i (i)}
+							{#each pfRows as layer, i (i)}
+								{#if 'grid' in layer}
+								{@const burning = layer.cells.filter((cell) => cell.burns !== false)}
+								<tr>
+									<td class="pf-board">
+										{t('panel.grid.title', { id: layer.grid })}
+										<span>{burning.length < layer.cells.length
+											? t('panel.grid.someCells', { on: burning.length, n: layer.cells.length })
+											: t('panel.grid.cells', { n: burning.length })}</span>
+									</td>
+									{#if burning.length}
+										<td class="mono">{span(burning.map((cell) => cell.speed_mm_s))}</td>
+										<td class="mono">{span(burning.map((cell) => cell.power_percent))}</td>
+										<td class="mono">{span(burning.map((cell) => cell.passes))}</td>
+										<td>{t('panel.grid.source')}</td>
+									{:else}
+										<td class="pf-blind" colspan="4">{t('panel.tag.off')}</td>
+									{/if}
+								</tr>
+								{:else}
 								<tr>
 									<td class="pf-name" title={layerLabel(layer)}>
 										<!-- Gap J7: the swatch carries the layer number from
@@ -1421,6 +1469,7 @@
 										</td>
 									{/if}
 								</tr>
+								{/if}
 							{/each}
 						</tbody>
 					</table>
@@ -2066,6 +2115,10 @@
 		display: flex;
 		align-items: baseline;
 		max-width: 9em;
+	}
+	.pf-board span {
+		display: block;
+		color: var(--text-2);
 	}
 	.pf-label {
 		display: -webkit-box;

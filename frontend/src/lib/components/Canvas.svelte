@@ -1033,6 +1033,9 @@
 		start: Spot;
 		pulled: boolean;
 	} | null>(null);
+	/** Where the focus is came from Tab and not from a press. `:focus-visible` does not say:
+	 *  it turns true at the first key after a click. */
+	let tabbed = false;
 	/** The press that just ended was a pull, so the click that follows it places nothing. */
 	let pullEnded = false;
 
@@ -1880,12 +1883,16 @@
      them. What stays here is what only exists here: finishing the pen, and the space bar
      you pan with. -->
 <svelte:window
+	onpointerdown={() => (tabbed = false)}
 	onkeydown={(e) => {
 		// Under the burn screen: Enter on Pause finished the pen line and did not pause.
 		if (frame?.closest('[inert]')) return;
 		const target = e.target as HTMLElement | null;
 		const ticking = target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
-		if (e.key === ' ' && !ticking && !space) {
+		// Space presses the button somebody tabbed to, such as Pause. After a click it pans.
+		if (e.key === 'Tab') tabbed = true;
+		const pressing = tabbed && target?.closest?.('button, summary, a[href]');
+		if (e.key === ' ' && !ticking && !pressing && !space) {
 			// Prevent the page scrolling along as long as space is the pan grip.
 			e.preventDefault();
 			space = true;

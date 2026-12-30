@@ -195,6 +195,34 @@ test('the watchdog does not call a Ruida burn at its 99 % cap stalled', async ()
 			now += 2_000;
 		}
 		assert.equal(engineDog.alarm?.code, 'stall');
+
+		// Gone after a third of its time: stopped at the laser itself, and not done.
+		for (const [ran, title] of [[30, 'The job has stopped'], [88, 'Job is done']] as const) {
+			const said: string[] = [];
+			const dog = new Watchdog({ notify: (what: string) => said.push(what) });
+			dog.status(ruida(ruidaJob({ elapsed_seconds: ran, estimate_seconds: 90, progress: ran / 90 })), true);
+			dog.status(ruida(null), true);
+			await new Promise((done) => setTimeout(done, 2600));
+			assert.deepEqual(said, [title]);
+		}
+
+		// Each message is about its own job: the next one starts before the message goes out,
+		// or is over before a status shows it.
+		const told: string[][] = [];
+		const dog = new Watchdog({ notify: (...what: string[]) => told.push(what.slice(0, 2)) });
+		dog.status(ruida(ruidaJob({ label: 'First', elapsed_seconds: 88, estimate_seconds: 90 })), true);
+		dog.status(ruida(null), true);
+		dog.status(ruida(ruidaJob({ label: 'Second', elapsed_seconds: 1, estimate_seconds: 90 })), true);
+		await new Promise((done) => setTimeout(done, 2600));
+		assert.equal(told[0][0], 'Job is done');
+		assert.match(told[0][1], /^First is done/);
+		const stopped = ruida(null);
+		stopped.spooler.ended = { phase: 'stopped', finished: 5 } as never;
+		dog.status(stopped, true);
+		dog.started();
+		dog.status(stopped, true);
+		await new Promise((done) => setTimeout(done, 2600));
+		assert.deepEqual(told.slice(1), [['Job is done', 'The job is done.']]);
 	} finally {
 		Date.now = realNow;
 		rmSync(work, { recursive: true, force: true });

@@ -210,7 +210,7 @@ No photo of a grid that does exist:
 
 > There is no photo of this test grid yet.
 
-with an **Add a photo** button — a phone beside the machine is fine.
+with an **Add a photo** button — a tablet beside the machine is fine.
 
 A setting whose badge says measured, but with no grid behind it any more:
 

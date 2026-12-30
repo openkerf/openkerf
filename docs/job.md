@@ -510,6 +510,9 @@ squares missing tells you nothing. Once it has burned, the tab reads "Test grid 
 Take a photo of it and choose the best square." with the button **Read the test grid**, which
 opens the window at the photo. A grid you stopped does not offer that.
 
+In the layer table a test grid is one row, as on the Layers tab: **Test grid 1**, "16 squares",
+and the lowest and highest speed and power of those squares.
+
 ## A series: one sheet per press
 
 When a list is attached — one design burned once per row, the keyrings with fifty

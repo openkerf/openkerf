@@ -421,6 +421,7 @@ export const nl: Catalogue = {
 	'reason.busy': 'OpenKerf is nog met iets anders bezig',
 	'reason.needsName': 'Typ eerst een naam',
 	'reason.needsProjectName': 'Typ eerst een naam voor het project',
+	'reason.nameChars': 'In een naam kan geen {chars} staan',
 	'reason.nameReserved': 'Windows staat deze naam niet toe. Kies een andere.',
 	'reason.nameTaken': 'Er is al een project met de naam “{name}”. Kies een andere naam.',
 	'reason.noProjectYet': 'Teken of voeg eerst iets toe',
@@ -1160,6 +1161,7 @@ export const nl: Catalogue = {
 		other: '{n} vakjes'
 	},
 	'panel.grid.someCells': '{on} van {n} vakjes',
+	'panel.grid.source': 'test',
 	'panel.grid.cellSaid': 'Rij {row}, kolom {column}: {speed} mm/s, {power}%',
 	'panel.grid.remove': 'Testraster verwijderen',
 	'panel.addLayer': 'Laag toevoegen',
@@ -1200,6 +1202,9 @@ export const nl: Catalogue = {
 	'notify.job.done': 'Opdracht is klaar',
 	'notify.job.doneBody': '{name} is klaar, {time} gebrand.',
 	'notify.job.endedBody': '{name} is klaar.',
+	'notify.job.early': 'De opdracht is gestopt',
+	'notify.job.earlyBody':
+		'{name} stopte na {time}, terwijl er ongeveer {total} werd verwacht. Kijk naar het werk in de laser.',
 	'notify.job.failed': 'De opdracht is niet afgemaakt',
 	'notify.job.failedBody': '{name} stopte voordat hij klaar was.',
 	'notify.job.failedAdvice':
@@ -2998,6 +3003,7 @@ export const nl: Catalogue = {
 	'api.machine.adjustRange': '{factor}% kan niet tijdens een opdracht. Kies tussen {min}% en {max}%.',
 	'api.machine.unknown': 'Die machine is er niet meer. Kies een andere.',
 	'api.machine.unknownKind': 'Dit soort machine is in deze versie van OpenKerf niet bekend. Kies een ander uit de lijst.',
+	'api.machine.stillAtWork': 'Deze machine is nog bezig, en vanaf een andere kun je hem niet stoppen. Wacht tot hij klaar is, of druk eerst op Stop.',
 	'api.machine.removeActive': 'Dit is de actieve machine, dus hij is niet te verwijderen. Maak eerst een andere machine actief.',
 	'api.machine.profileNoKind': 'OpenKerf weet niet wat voor soort machine dit is, dus het profiel zou nergens anders werken.',
 	'api.machine.profileNotOurs': 'Dit is geen machineprofiel van OpenKerf. Kies een bestand dat eindigt op {suffix}.',

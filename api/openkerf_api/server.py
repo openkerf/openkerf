@@ -4393,7 +4393,9 @@ class ApiServer:
         """Uploads land in a private temp dir; only the basename is honoured."""
         if self._upload_dir is None:
             self._upload_dir = Path(tempfile.mkdtemp(prefix="openkerf-uploads-"))
-        return self._upload_dir / Path(filename).name
+        # ".." is its own basename, and that is the directory above: a 500.
+        name = Path(filename).name
+        return self._upload_dir / ("upload" if name in ("", ".", "..") else name)
 
     def _upload_dir_for_stage(self) -> Path:
         """

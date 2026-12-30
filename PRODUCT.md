@@ -113,4 +113,4 @@ The engine already drives the machine. OpenKerf adds the bookkeeping around the 
 
 WCAG 2.2 AA, full keyboard operation, and complete localisation (English source, Dutch
 first). Tablet use beside the machine needs touch targets and legibility that work
-standing up, at arm's length.
+standing up, at arm's length. A tablet is the smallest screen; phones are not supported.

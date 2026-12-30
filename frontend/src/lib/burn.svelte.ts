@@ -6,7 +6,7 @@
  * was made of (`/api/job/burning`) and not the drawing: with a zero point, a tile or a
  * series those two are not the same.
  */
-import { currentJob, isFinished, progressFromEstimate, type Device, type Job, type JobEnded } from './api';
+import { currentJob, gotThrough, isFinished, type Device, type Job, type JobEnded } from './api';
 import type { CutPathAnswer } from './cutpath';
 
 /** `over`: it is gone and nobody said how. Never read as done. */
@@ -78,7 +78,7 @@ export class BurnScreen {
 		} else {
 			// Another server process, or we were not there: what became of it, nobody knows.
 			const there = burn === this.#burn && !this.#lost;
-			this.outcome = there && this.#wasThrough() ? 'done' : 'over';
+			this.outcome = there && this.job && gotThrough(this.job, (Date.now() - this.heard) / 1000) ? 'done' : 'over';
 		}
 	}
 
@@ -88,21 +88,6 @@ export class BurnScreen {
 		// The heartbeat without the job can be here before the answer to the button.
 		const just = Date.now() - this.#gone < 5000;
 		if (just && (this.outcome === 'done' || this.outcome === 'over')) this.outcome = 'stopped';
-	}
-
-	/**
-	 * Was the job near its end when it went?
-	 *
-	 * Neither side says that a job was finished: a Ruida goes idle, also when somebody
-	 * stops it at its own panel, and the engine's queue is empty. Before 80% of the
-	 * estimate it is not called done.
-	 */
-	#wasThrough(): boolean {
-		const job = this.job;
-		if (!job) return false;
-		if (!progressFromEstimate(job)) return (job.progress ?? 0) >= 0.95;
-		const since = Math.min(3, (Date.now() - this.heard) / 1000);
-		return (job.elapsed_seconds ?? 0) + since >= 0.8 * (job.estimate_seconds ?? Infinity);
 	}
 
 	async #load(burn: string | null) {
