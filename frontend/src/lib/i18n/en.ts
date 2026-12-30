@@ -86,6 +86,7 @@ export const en = {
 	'projects.unread': 'Your projects cannot be read now. Try again later.',
 	'projects.empty.title': 'No projects yet',
 	'projects.empty': 'Everything you draw is saved here automatically.',
+	'projects.isEmpty': 'Empty',
 	'projects.current': 'Open now',
 	'projects.open': 'Open “{name}”, saved {when}',
 	'projects.more': 'More for “{name}”',
@@ -819,8 +820,8 @@ export const en = {
 	'job.off.tiles': 'The tiles are going. Press “Burn this tile”, or stop them.',
 	'job.needsTiles': 'This sheet is larger than the bed, so it does not burn in one go.',
 	'job.fullPower': {
-		one: '{layers} burns at 100% power, and that is not tested. That is what a new layer starts with.',
-		other: '{layers} burn at 100% power, and that is not tested. That is what a new layer starts with.'
+		one: '{layers} burns at 100% power, and that is not tested.',
+		other: '{layers} burn at 100% power, and that is not tested.'
 	},
 	'job.toLayers': 'Look at the layers',
 	'job.order.why': 'A piece that is cut loose can shift before it is engraved.',
@@ -836,6 +837,10 @@ export const en = {
 	'burn.stopped': 'Stopped',
 	'burn.failed': 'The job broke off',
 	'burn.over': 'The job has ended',
+	'burn.last.done': '“{name}” is done, after {time}.',
+	'burn.last.stopped': '“{name}” was stopped after {time}.',
+	'burn.last.failed': '“{name}” broke off after {time}.',
+	'burn.last.over': '“{name}” has ended. OpenKerf did not hear how. Look at the work in the laser.',
 	'burn.over.body': 'OpenKerf did not hear how it ended. Look at the work in the laser.',
 	'burn.tooMuch': 'This job is too large to draw here.',
 	'burn.noPicture': 'There is no picture of this job.',
@@ -963,6 +968,7 @@ export const en = {
 	'cutpath.status.ready': 'The path is ready: {n} steps in {total}.',
 	'cutpath.play': 'Play',
 	'cutpath.pause': 'Pause',
+	'cutpath.wholeBed': 'Whole bed',
 	'cutpath.scrub': 'Move through the job',
 	// At a job of about twenty seconds the rate rounds to 1, and "runs 1 times faster"
 	// was on screen. One is not a multiplier, it is the machine's own pace.
@@ -1082,7 +1088,7 @@ export const en = {
 	'panel.dragHint': 'Drag to move, or a corner to scale. Arrow keys: 0.1 mm, with Shift 1 mm.',
 	'panel.needsToken': 'Enter the access code to edit.',
 	'panel.nothingSelected':
-		'Nothing is selected. Click a shape on the bed, or drag a box around several.',
+		'Nothing is selected. Click the line of a shape on the bed, or drag a box around several.',
 	// The table of layers, and the edit area under it.
 	'panel.material.line': '{material}, {thickness}',
 	'panel.material.change': 'Change',
@@ -1239,7 +1245,7 @@ export const en = {
 	'notify.switch.body': 'Also when this tab is in the background.',
 	'notify.askPermission': 'Give permission',
 	'notify.blocked.howto':
-		'Click the icon to the left of the address, allow notifications and reload this page. On a phone, look in the browser’s site settings.',
+		'Click the icon to the left of the address, allow notifications and reload this page. On a tablet, look in the browser’s site settings.',
 	'notify.sendTest': 'Send test notification',
 	'notify.last': 'Last notification {time}: “{title}”',
 	'notify.last.notShown': '(not shown, because the screen was on or notifications are off)',
@@ -1385,10 +1391,10 @@ export const en = {
 	'library.pickMaterial': 'Choose a material on the left to see its settings.',
 	'library.allThicknesses': 'All thicknesses',
 	'library.noThickness': 'no thickness',
-	'library.noPresets':
-		'No settings for {material} yet. Burn a test grid and keep the best square as a setting.',
-	'library.noneForThickness':
-		'No setting for {thickness} mm. Choose another thickness, or burn a test grid for it.',
+	'library.noPresets.title': 'No settings for this material yet',
+	'library.noPresets': 'Burn a test grid and keep the best square as a setting.',
+	'library.noneForThickness.title': 'No setting for {thickness} mm',
+	'library.noneForThickness': 'Choose another thickness, or burn a test grid for it.',
 	'library.manual': 'Enter a setting yourself',
 	'library.material': 'Material',
 	'library.pickMaterialOption': 'Choose a material',
@@ -1538,8 +1544,8 @@ export const en = {
 	},
 	'library.material.remove.keep': 'Cancel',
 	'library.material.remove.confirmAll': 'Remove material and everything in it',
-	'library.filteredOut':
-		'{material} has settings, but none match “{query}”. Clear the search to see them.',
+	'library.filteredOut.title': 'Nothing matches “{query}”',
+	'library.filteredOut': '{material} has settings. Clear the search to see them.',
 	// ── Where an imported setting comes from ──────────────────────────────────────
 	//
 	// The catalogue these come from is CC BY, so the credit is a condition of the copy
@@ -2049,8 +2055,9 @@ export const en = {
 	'setup.hasAutofocus': 'Autofocus',
 	'setup.more': 'More settings for this machine',
 	'setup.more.what': 'such as mirroring and connection',
-	'setup.more.whatRuida': 'such as the network address and mirroring',
-	'setup.address.here': 'First enter the network address of the Ruida below: numbers only, for example 192.168.1.100.',
+	'setup.more.whatRuida': 'such as mirroring',
+	'setup.address': 'Network address of the Ruida',
+	'setup.address.help': 'Numbers only. You find it in the network settings on the panel of the machine.',
 	'setup.address.missing': 'First enter the network address of the Ruida. OpenKerf cannot connect without it.',
 	'setup.address.enter': 'Enter address',
 	'setup.more.warning':
@@ -2119,8 +2126,8 @@ export const en = {
 		other: '{n} of the {known} materials in the library have a setting for it.'
 	},
 	'starter.has.unburned': {
-		one: 'Its one setting comes from a catalogue and was never burned here.',
-		other: 'Its {n} settings come from a catalogue and were never burned here.'
+		one: 'Its one setting comes from a catalogue and is not tested here.',
+		other: 'Its {n} settings come from a catalogue and are not tested here.'
 	},
 	'starter.ask.body':
 		'OpenKerf needs both to find settings that fit. A CO2 setting does not work on a diode laser, and the same percentage on twice the power burns too deep.',
@@ -3501,7 +3508,7 @@ export const en = {
 	'api.layer.otherMaterial': 'This setting is for {material}; this sheet is {sheet}.',
 	'api.layer.otherThickness': 'This setting is for {material_mm} mm; this sheet is {sheet_mm} mm.',
 	'api.layer.calculated': 'This setting was calculated from another thickness and never burned.',
-	'api.layer.imported': 'This setting comes from another machine and was never burned here.',
+	'api.layer.imported': 'This setting comes from another machine and is not tested on yours.',
 	'api.field.lengthMm': 'Length',
 	'api.field.positionsPercent': 'Position',
 	'api.field.count': 'Number',

@@ -614,7 +614,7 @@ burned.
 
 The row of tabs above the bed is the sheet bar. Each tab carries the sheet's name and its
 size (`300×200`); hovering adds the material, if one is filled in. Click a tab to switch to
-that sheet. The **+** at the end adds one ("Add a sheet"). A new sheet starts with the
+that sheet. The **+** at the end adds one ("Add a sheet") and takes you to it. A new sheet starts with the
 layers of the sheet you were on — their kind, colour, name, speed, power and passes — still
 empty, so the next import onto it lands in the layers you already set up. It takes that
 sheet's material and thickness as well: the next sheet is usually the next piece of the same material; change it in the sheet's settings if it is not.

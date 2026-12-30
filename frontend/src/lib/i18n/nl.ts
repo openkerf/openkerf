@@ -77,6 +77,7 @@ export const nl: Catalogue = {
 	'projects.unread': 'Je projecten zijn nu niet te lezen. Probeer het later opnieuw.',
 	'projects.empty.title': 'Nog geen projecten',
 	'projects.empty': 'Alles wat je tekent, wordt hier automatisch opgeslagen.',
+	'projects.isEmpty': 'Leeg',
 	'projects.current': 'Nu geopend',
 	'projects.open': '“{name}” openen, opgeslagen {when}',
 	'projects.more': 'Meer voor “{name}”',
@@ -776,8 +777,8 @@ export const nl: Catalogue = {
 	'job.off.tiles': 'De tegels lopen. Druk op “Deze tegel branden”, of stop ermee.',
 	'job.needsTiles': 'Dit vel is groter dan het bed, dus het brandt niet in één keer.',
 	'job.fullPower': {
-		one: '{layers} brandt op 100% vermogen, en dat is niet getest. Zo begint een nieuwe laag.',
-		other: '{layers} branden op 100% vermogen, en dat is niet getest. Zo begint een nieuwe laag.'
+		one: '{layers} brandt op 100% vermogen, en dat is niet getest.',
+		other: '{layers} branden op 100% vermogen, en dat is niet getest.'
 	},
 	'job.toLayers': 'Lagen bekijken',
 	'job.order.why': 'Een stuk dat los ligt kan verschuiven voordat het gegraveerd is.',
@@ -793,6 +794,10 @@ export const nl: Catalogue = {
 	'burn.stopped': 'Gestopt',
 	'burn.failed': 'De opdracht is afgebroken',
 	'burn.over': 'De opdracht is voorbij',
+	'burn.last.done': '“{name}” is klaar, na {time}.',
+	'burn.last.stopped': '“{name}” is gestopt na {time}.',
+	'burn.last.failed': '“{name}” brak af na {time}.',
+	'burn.last.over': '“{name}” is afgelopen. OpenKerf heeft niet gehoord hoe. Kijk naar het werk in de laser.',
 	'burn.over.body': 'OpenKerf hoorde niet hoe het afliep. Kijk naar het werk in de laser.',
 	'burn.tooMuch': 'Deze opdracht is te groot om hier te tekenen.',
 	'burn.noPicture': 'Van deze opdracht is er geen tekening.',
@@ -922,6 +927,7 @@ export const nl: Catalogue = {
 	'cutpath.status.ready': 'Het pad is klaar: {n} stappen in {total}.',
 	'cutpath.play': 'Afspelen',
 	'cutpath.pause': 'Pauze',
+	'cutpath.wholeBed': 'Hele bed',
 	'cutpath.scrub': 'Door de opdracht schuiven',
 	'cutpath.rate': {
 		one: 'Het afspelen gaat ongeveer even snel als de machine.',
@@ -1039,7 +1045,7 @@ export const nl: Catalogue = {
 	'panel.dragHint': 'Sleep om te verplaatsen, een hoek om te schalen. Pijltjes: 0,1 mm, met Shift 1 mm.',
 	'panel.needsToken': 'Vul de toegangscode in om te bewerken.',
 	'panel.nothingSelected':
-		'Er is niets geselecteerd. Klik op een vorm op het bed, of sleep een vak om meerdere vormen.',
+		'Er is niets geselecteerd. Klik op de lijn van een vorm, of sleep een vak om meerdere vormen.',
 	// De tabel met lagen, en het bewerkvak eronder.
 	'panel.material.line': '{material}, {thickness}',
 	'panel.material.change': 'Wijzigen',
@@ -1196,7 +1202,7 @@ export const nl: Catalogue = {
 	'notify.switch.body': 'Ook als dit tabblad op de achtergrond staat.',
 	'notify.askPermission': 'Toestemming geven',
 	'notify.blocked.howto':
-		'Klik op het pictogram links van het adres, sta meldingen toe en herlaad deze pagina. Kijk op een telefoon bij de site-instellingen van de browser.',
+		'Klik op het pictogram links van het adres, sta meldingen toe en herlaad deze pagina. Kijk op een tablet bij de site-instellingen van de browser.',
 	'notify.sendTest': 'Testmelding sturen',
 	'notify.last': 'Laatste melding {time}: “{title}”',
 	'notify.last.notShown': '(niet getoond, want het scherm stond aan of meldingen staan uit)',
@@ -1344,10 +1350,10 @@ export const nl: Catalogue = {
 	'library.pickMaterial': 'Kies links een materiaal om de instellingen te zien.',
 	'library.allThicknesses': 'Alle diktes',
 	'library.noThickness': 'geen dikte',
-	'library.noPresets':
-		'Nog geen instellingen voor {material}. Brand een testraster en bewaar het beste vakje als instelling.',
-	'library.noneForThickness':
-		'Geen instelling voor {thickness} mm. Kies een andere dikte, of brand er een testraster voor.',
+	'library.noPresets.title': 'Nog geen instellingen voor dit materiaal',
+	'library.noPresets': 'Brand een testraster en bewaar het beste vakje als instelling.',
+	'library.noneForThickness.title': 'Geen instelling voor {thickness} mm',
+	'library.noneForThickness': 'Kies een andere dikte, of brand er een testraster voor.',
 	'library.manual': 'Zelf een instelling invoeren',
 	'library.material': 'Materiaal',
 	'library.pickMaterialOption': 'Kies een materiaal',
@@ -1484,8 +1490,8 @@ export const nl: Catalogue = {
 	},
 	'library.material.remove.keep': 'Annuleren',
 	'library.material.remove.confirmAll': 'Materiaal met alles erin verwijderen',
-	'library.filteredOut':
-		'{material} heeft instellingen, maar geen past bij “{query}”. Maak de zoekopdracht leeg om ze te zien.',
+	'library.filteredOut.title': 'Niets past bij “{query}”',
+	'library.filteredOut': '{material} heeft instellingen. Maak de zoekopdracht leeg om ze te zien.',
 	'library.origin': 'Gemeten op',
 	'library.origin.laser': '{kind}, {watt} W',
 	'library.origin.unknown':
@@ -1982,8 +1988,9 @@ export const nl: Catalogue = {
 	'setup.hasAutofocus': 'Autofocus',
 	'setup.more': 'Meer instellingen van deze machine',
 	'setup.more.what': 'zoals spiegelen en verbinding',
-	'setup.more.whatRuida': 'zoals het netwerkadres en spiegelen',
-	'setup.address.here': 'Vul hieronder eerst het netwerkadres van de Ruida in: alleen cijfers, bijvoorbeeld 192.168.1.100.',
+	'setup.more.whatRuida': 'zoals spiegelen',
+	'setup.address': 'Netwerkadres van de Ruida',
+	'setup.address.help': 'Alleen cijfers. Je vindt het bij de netwerkinstellingen op het paneel van de machine.',
 	'setup.address.missing': 'Vul eerst het netwerkadres van de Ruida in. Zonder dat kan OpenKerf niet verbinden.',
 	'setup.address.enter': 'Adres invullen',
 	'setup.more.warning':
@@ -2040,8 +2047,8 @@ export const nl: Catalogue = {
 		other: '{n} van de {known} materialen in de bibliotheek hebben er een instelling voor.'
 	},
 	'starter.has.unburned': {
-		one: 'De ene instelling komt uit een catalogus en is hier nooit gebrand.',
-		other: 'De {n} instellingen komen uit een catalogus en zijn hier nooit gebrand.'
+		one: 'De ene instelling komt uit een catalogus en is hier niet getest.',
+		other: 'De {n} instellingen komen uit een catalogus en zijn hier niet getest.'
 	},
 	'starter.ask.body':
 		'OpenKerf heeft beide nodig om passende instellingen te vinden. Een CO2-instelling werkt niet op een diodelaser, en hetzelfde percentage brandt bij dubbel vermogen te diep.',
@@ -3315,7 +3322,7 @@ export const nl: Catalogue = {
 	'api.layer.otherMaterial': 'Deze instelling is voor {material}; dit vel is {sheet}.',
 	'api.layer.otherThickness': 'Deze instelling is voor {material_mm} mm; dit vel is {sheet_mm} mm.',
 	'api.layer.calculated': 'Deze instelling is berekend uit een andere dikte en nooit gebrand.',
-	'api.layer.imported': 'Deze instelling komt van een andere machine en is hier nooit gebrand.',
+	'api.layer.imported': 'Deze instelling komt van een andere machine en is op de jouwe niet getest.',
 	'api.field.lengthMm': 'Lengte',
 	'api.field.positionsPercent': 'Plaats',
 	'api.field.count': 'Aantal',

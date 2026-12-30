@@ -20,7 +20,7 @@
 	import Notice from '$components/Notice.svelte';
 	import Why from '$components/Why.svelte';
 	import ControllerSettings from '$components/ControllerSettings.svelte';
-	import { again, noAnswer, t, type MessageKey } from '$lib/i18n/index.svelte';
+	import { again, i18n, noAnswer, t, type MessageKey } from '$lib/i18n/index.svelte';
 	import { apiError } from '$lib/i18n/core.ts';
 	import { createStore } from '$lib/setup.svelte';
 	import {
@@ -40,6 +40,11 @@
 
 	/** What we put on screen ourselves; the engine must not show it a second time. */
 	const OURS = ['bedwidth', 'bedheight', 'home_corner'];
+	/** A Ruida goes over the network only: its address is asked here, and what is about a
+	 *  cable cannot be used. */
+	const OURS_RUIDA = ['address', 'serial_port', 'baud_rate', 'interface'];
+	let address = $state('');
+	let addressField = $state<HTMLInputElement>();
 
 	/**
 	 * What the search button in step 1 found (decision B6).
@@ -77,10 +82,14 @@
 
 	async function reload() {
 		if (!machinePath) return;
+		const typed = values;
 		const sheets = await store.loadSettings(machinePath, essentialOnly);
-		values = Object.fromEntries(
-			sheets.flatMap((sheet) => sheet.fields.map((field) => [field.attr, field.value]))
-		);
+		values = {
+			...Object.fromEntries(
+				sheets.flatMap((sheet) => sheet.fields.map((field) => [field.attr, field.value]))
+			),
+			...typed
+		};
 		// Only fill in what this machine really knows: a `serial_port` on a device
 		// that has none is refused by the API.
 		if (connection) {
@@ -127,6 +136,12 @@
 		width = asNumber(values.bedwidth);
 		height = asNumber(values.bedheight);
 		loaded = true;
+		// "localhost" is the engine's, and nobody's laser.
+		if (!needsAddress({ provider: 'ruida' }, values.address)) address = String(values.address);
+	});
+	// From "Enter address" on the last step: that is the field, and not the top of the page.
+	$effect(() => {
+		if (addressField && $page.url.hash === '#address') addressField.focus();
 	});
 
 	// Where the head goes when you say "home". The engine calls this "Force Declared
@@ -178,7 +193,7 @@
 	 * Svelte dropped the whole block and there was nothing left to see.
 	 */
 	let otherFields = $derived.by(() => {
-		const seen = new Set(OURS);
+		const seen = new Set(ruida ? [...OURS, ...OURS_RUIDA] : OURS);
 		const fields: SettingField[] = [];
 		for (const sheet of store.settings) {
 			for (const field of sheet.fields) {
@@ -196,6 +211,7 @@
 			values.bedwidth = `${Number(width) || 0}mm`;
 			values.bedheight = `${Number(height) || 0}mm`;
 		}
+		if (ruida && address.trim()) values.address = address.trim();
 		if (Object.keys(values).length) {
 			if (!(await store.updateSettings(machinePath, values))) return;
 		}
@@ -369,6 +385,22 @@
 						<span class="help">{t('setup.corner.hint')}</span>
 					</label>
 				{/if}
+				{#if ruida && 'address' in values}
+					<!-- Without it a Ruida never answers. It was the last field in a closed fold. -->
+					<label class="field-label">
+						<span>{t('setup.address')}</span>
+						<input
+							class="mono"
+							type="text"
+							inputmode="decimal"
+							autocomplete="off"
+							placeholder="192.168.1.100"
+							bind:this={addressField}
+							bind:value={address}
+						/>
+						<span class="help">{t('setup.address.help')}</span>
+					</label>
+				{/if}
 			</div>
 
 			<figure class="drawing">
@@ -395,7 +427,7 @@
 					</g>
 				</svg>
 				<figcaption class="help">
-					<span class="size mono">{width} × {height} mm</span>
+					<span class="size mono">{i18n.number(Number(width))} × {i18n.number(Number(height))} mm</span>
 					{#if originDot}{t('setup.zeroOnDot')}{:else}{t('setup.zeroByMachine')}{/if}
 				</figcaption>
 			</figure>
@@ -467,10 +499,6 @@
 		</fieldset>
 
 		{#if otherFields.length}
-			{#if needsAddress(machine, values.address)}
-				<!-- The one field without which a Ruida never answers sits in this fold. -->
-				<div class="address"><Notice tone="warn">{t('setup.address.here')}</Notice></div>
-			{/if}
 			<details class="fold rest" bind:open={restOpen}>
 				<summary>
 					{t('setup.more')}
@@ -483,8 +511,8 @@
 							type="checkbox"
 							checked={!essentialOnly}
 							onchange={(e) => {
+								// What is typed already stays; only the list below gets longer.
 								essentialOnly = !e.currentTarget.checked;
-								loaded = false;
 								reload();
 							}}
 						/>
@@ -511,7 +539,6 @@
 </section>
 
 <style>
-	.address { margin-top: var(--space-4); }
 	.connection {
 		margin-bottom: var(--space-4);
 	}

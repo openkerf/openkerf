@@ -85,8 +85,12 @@
 		if (many) return t('panel.row.passes', { kind, n: passes });
 		return plain ? kind : t(kindKey(op.type));
 	});
-	/** Only the kind stands there: a long name may take that line. "Off" and "hidden" stay. */
-	let roomForName = $derived(!unnamed(op) && second === t(kindKey(op.type)));
+	/**
+	 * The end of a name stays in sight: "Outline with holes" and "Outline without" were both
+	 * "Outline wit…". On one line, because the line under it says whether this cuts or
+	 * engraves, and that may not make way for a name.
+	 */
+	let tail = $derived(label.length > 14 ? label.slice(-7) : '');
 
 	let speed = $derived(op.speed === null ? '—' : i18n.plain(op.speed));
 	// 0–1000 in the engine, per cent on the screen.
@@ -139,10 +143,10 @@
 
 	<button
 		class="name"
-		class:long={roomForName}
 		data-col="name"
 		aria-current={chosen ? 'true' : undefined}
 		title={label}
+		aria-label="{label} {second}"
 		onclick={onChoose}
 		onkeydown={(e) => {
 			if (e.key === 'Enter' && chosen && canEdit) {
@@ -155,7 +159,7 @@
 			e.preventDefault();
 			onStep(e.key === 'ArrowUp' ? -1 : 1);
 		}}
-	><span class="label">{label}</span><span class="second">{second}</span></button>
+	><span class="label"><span class="start">{tail ? label.slice(0, -7) : label}</span>{#if tail}<span class="tail">{tail}</span>{/if}</span><span class="second">{second}</span></button>
 
 	{#each values as value (value.field)}
 		{#if canEdit}
@@ -224,13 +228,8 @@
 	}
 	.name {
 		display: grid;
+		align-content: center;
 		min-width: 0;
-		/* Two lines and no more: a long name takes the place of the small line under it, which
-		   the edit area says as well. A higher row showed 3 layers on a tablet and not 5. */
-		align-content: start;
-		min-height: 0;
-		max-height: calc(2 * 1.3em);
-		overflow: hidden;
 		text-align: left;
 	}
 	.name::after {
@@ -246,22 +245,22 @@
 		outline-offset: -2px;
 		border-radius: var(--radius-field);
 	}
-	.label,
+	.start,
 	.second {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	/* Two lines: "Outline with hanging holes" and "Outline without" were both "Outline wit…". */
-	.long .label {
-		display: -webkit-box;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		white-space: normal;
-		overflow-wrap: anywhere;
+	.start,
+	.tail {
+		white-space: pre;
+	}
+	.tail {
+		flex: none;
 	}
 	.label {
+		display: flex;
+		min-width: 0;
 		font-weight: 500;
 		line-height: 1.3;
 	}

@@ -24,7 +24,7 @@
 	import { screen } from '$lib/screen.svelte';
 	import { again, i18n, keep, t, type MessageKey } from '$lib/i18n/index.svelte';
 	import { noteText, type Note } from '$lib/i18n/core.ts';
-	import { cutsBeforeEngraving, isGridLayer, layerLabel } from '$lib/layers';
+	import { cutsBeforeEngraving, isGridLayer, layerLabel, shortKindKey, unnamed } from '$lib/layers';
 	import type { Controller, Position } from '$lib/control.svelte';
 	import type { SeriesStore } from '$lib/series.svelte';
 	import { connection } from '$lib/connection.svelte';
@@ -377,11 +377,14 @@
 	// right material, and then that has to be at the top.
 	let mismatch = $derived(
 		layers
-			.filter((l) => l.burns !== false && l.warnings?.length)
+			// Not tested is one sentence for all of them, further down, and stands per layer in the
+			// table. Here it said the same thing four times above one button.
+			.map((l) => ({ ...l, warnings: (l.warnings ?? []).filter((w) => w.code !== 'nooit-gebrand') }))
+			.filter((l) => l.burns !== false && l.warnings.length)
 			.map((l) => ({
 				layer: layerLabel(l),
-				weight: Math.max(...(l.warnings ?? []).map((w) => w.ernst ?? 1)),
-				text: (l.warnings ?? []).map((w) => noteText({ ...w, code: w.note })).join(' ')
+				weight: Math.max(...l.warnings.map((w) => w.ernst ?? 1)),
+				text: l.warnings.map((w) => noteText({ ...w, code: w.note })).join(' ')
 			}))
 			.sort((a, b) => b.weight - a.weight)
 	);
@@ -513,7 +516,13 @@
 		new Set((design?.operations ?? []).filter((op) => op.grid || isGridLayer(op)).map((op) => op.id))
 	);
 	let risky = $derived(
-		layers.filter((l) => l.burns !== false && !l.tested && !(l.id && ofAGrid.has(l.id)))
+		layers.filter(
+			(l) =>
+				l.burns !== false &&
+				!l.tested &&
+				// A setting put on the cut-out of a board is not one the board tests.
+				(!(l.id && ofAGrid.has(l.id)) || l.warnings?.some((w) => w.code === 'nooit-gebrand'))
+		)
 	);
 
 	/** At full power without a test: what a new layer starts with, and seldom what the
@@ -1454,7 +1463,9 @@
 													aria-label={t('job.layerAria', { n: number })}
 												>{number}</span>
 											{/if}
-										{/if}<span class="pf-label">{layerLabel(layer)}</span>
+										{/if}<span
+											><span class="pf-label">{layerLabel(layer)}</span>{#if layer.type && !unnamed(layer)}<span
+													class="pf-kind">{t(shortKindKey(layer.type))}</span>{/if}</span>
 									</td>
 									<!-- A layer this engine does not carry out shows no speed and
 									     power as if something is going to happen. -->
@@ -2117,6 +2128,10 @@
 		max-width: 9em;
 	}
 	.pf-board span {
+		display: block;
+		color: var(--text-2);
+	}
+	.pf-kind {
 		display: block;
 		color: var(--text-2);
 	}

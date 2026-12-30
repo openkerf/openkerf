@@ -606,3 +606,24 @@ def test_the_open_project_can_be_deleted_before_it_has_a_file(projects, client):
     projects.document.touch()
     projects.delete("Fresh")
     assert projects.current is None and _files(projects) == []
+
+
+@pytest.mark.parametrize(
+    "drawing, empty",
+    [
+        ("<svg xmlns='http://www.w3.org/2000/svg'/>", True),
+        ("<svg xmlns='http://www.w3.org/2000/svg'><pa", False),
+        (None, False),
+    ],
+)
+def test_only_a_project_that_can_be_read_is_called_empty(tmp_path, drawing, empty):
+    """A damaged one was, and that invites somebody to remove what can still be saved."""
+    from openkerf_api.projects import _holds_nothing, _sheets_in
+
+    path = tmp_path / "a.openkerf"
+    with zipfile.ZipFile(path, "w") as bundle:
+        bundle.writestr("project.json", "{}")
+        if drawing is not None:
+            bundle.writestr("design.svg", drawing)
+    sheets = _sheets_in(path)
+    assert (bool(sheets) and all(map(_holds_nothing, sheets.values()))) is empty

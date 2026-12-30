@@ -215,6 +215,7 @@ for (const rotary of [false, true]) {
  * The API ranks a layer's objections in `ernst` (3 another material, 2 another thickness,
  * 1 never burned). The panel read a field called `weight`, which no answer holds, so every
  * objection weighed 1: the order was the order of the layers and "first" never showed.
+ * "Never burned" is not among these rows: one sentence says it for all layers together.
  */
 test('the layer with the heaviest objection stands on top and is marked first', async (t) => {
 	if (!reachable || !browser) return noServer(t, BASE);
@@ -227,7 +228,7 @@ test('the layer with the heaviest objection stands on top and is marked first', 
 			const body = await answer.json();
 			const burning = body.layers.filter((l: { burns?: boolean }) => l.burns !== false);
 			for (const layer of body.layers) layer.warnings = [];
-			burning[0].warnings = [{ code: 'nooit-gebrand', note: 'x', message: 'light', ernst: 1 }];
+			burning[0].warnings = [{ code: 'andere-dikte', note: 'x', message: 'light', ernst: 2 }];
 			burning[1].warnings = [{ code: 'ander-materiaal', note: 'x', message: 'heavy', ernst: 3 }];
 			labels = [burning[0].label, burning[1].label];
 			await route.fulfill({ response: answer, json: body });

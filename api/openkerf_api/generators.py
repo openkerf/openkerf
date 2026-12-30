@@ -1509,6 +1509,8 @@ class Generators:
             corners = [complex(px * UNITS_PER_MM, py * UNITS_PER_MM) for px, py in group]
             for start, end in zip(corners, corners[1:] + corners[:1]):
                 geometry.line(start, end)
+        if self.drawing is not None:
+            self.drawing.stand_apart()
         node = self.elements.elem_branch.add(
             geometry=geometry,
             type="elem path",
@@ -1538,6 +1540,8 @@ class Generators:
 
         scaled = Geomstr(geometry)
         scaled.uscale(UNITS_PER_MM)
+        if self.drawing is not None:
+            self.drawing.stand_apart()
         node = self.elements.elem_branch.add(
             geometry=scaled,
             type="elem path",
