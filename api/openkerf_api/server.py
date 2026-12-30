@@ -22,7 +22,6 @@ import threading
 import time
 import uuid
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -68,6 +67,7 @@ from . import sheet_settings
 from .sheets import Sheets
 from .svgtext import outline_texts
 from .starter import Starter
+from .threads import beside
 from .tilerun import TileRun
 from .testgrid import (
     LABEL_LAYERS,
@@ -471,8 +471,6 @@ class ApiServer:
         self._thread = None
         self._listeners = []
         self._signals_before = {}
-        #: Only for Stop, see `stop_job`.
-        self._stop_lane = ThreadPoolExecutor(2, thread_name_prefix="openkerf-stop")
         self._saving_the_last = False
 
         self.keeper.on_state = lambda state: self._say_project()
@@ -1229,12 +1227,10 @@ class ApiServer:
             """
             Realtime abort. Must stay reachable in one call, always.
 
-            In a lane of its own: the other routes share forty threads, and a stop pressed
+            On a thread of its own: the other routes share forty threads, and a stop pressed
             while forty of them wait for a save would wait along.
             """
-            return await asyncio.get_running_loop().run_in_executor(
-                self._stop_lane, act, self.commands.stop
-            )
+            return await beside(act, self.commands.stop)
 
         @app.post("/api/spooler/clear", dependencies=write)
         def clear_queue():

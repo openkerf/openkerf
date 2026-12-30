@@ -100,6 +100,11 @@
 	} = $props();
 
 	/** Not the signs that the drawing changed: those are for the canvas, not messages. */
+	/** The whole of it, as it was written: a fault cut off after one line helps nobody. */
+	const inFull = (args: unknown) =>
+		(Array.isArray(args) ? args : [args])
+			.map((one) => (typeof one === 'string' ? one : JSON.stringify(one)))
+			.join('\n');
 	let messages = $derived(events.filter((event) => !isDesignSignal(event.code)));
 	let spooler = $derived(device?.spooler ?? null);
 	let jobs = $derived(spooler?.jobs ?? []);
@@ -246,7 +251,7 @@
 		{:else}
 			<ul class="events mono">
 				{#each messages.slice(0, 12) as event (event.time + event.code)}
-					<li><span class="code">{event.code}</span><span class="args">{JSON.stringify(event.args)}</span></li>
+					<li><span class="code">{event.code}</span><span class="args">{inFull(event.args)}</span></li>
 				{/each}
 			</ul>
 		{/if}
@@ -374,19 +379,17 @@
 		font-size: var(--text-xs);
 	}
 	.events li {
-		display: flex;
-		gap: var(--space-2);
+		display: grid;
 		padding: var(--space-1) 0;
 		border-bottom: 1px solid var(--line);
 	}
 	.code {
 		color: var(--text-1);
-		flex: none;
 	}
 	.args {
 		color: var(--text-2);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
+		white-space: pre-wrap;
+		user-select: text;
 	}
 </style>
