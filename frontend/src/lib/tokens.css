@@ -148,6 +148,8 @@
 	--mat-stone: #6e757c;
 	--mat-rubber: #a9604f;
 	--mat-unknown: #c9ced3;
+	/* What a laser leaves where it cuts through. */
+	--char: #140d08;
 
 	/* Spacing on a 4px grid. */
 	--space-1: 4px;

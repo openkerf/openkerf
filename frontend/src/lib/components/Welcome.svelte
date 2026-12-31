@@ -19,7 +19,8 @@
 		{ head: t('setup.step.kind'), hint: t('welcome.asks.kind') },
 		{ head: t('setup.step.model'), hint: t('welcome.asks.model') },
 		{ head: t('setup.step.name'), hint: t('welcome.asks.name') },
-		{ head: t('welcome.asks.workarea'), hint: t('welcome.asks.workarea.body') }
+		{ head: t('setup.step.settings'), hint: t('welcome.asks.workarea.body') },
+		{ head: t('setup.step.done'), hint: t('welcome.asks.done') }
 	]);
 
 	const DAARNA = $derived([t('welcome.after.design'), t('job.frame'), t('welcome.after.cut')]);

@@ -118,6 +118,9 @@ export type MaterialLook =
 	| 'ply' | 'wood' | 'mdf' | 'acrylic' | 'leather' | 'card' | 'paper' | 'cork' | 'felt'
 	| 'metal' | 'glass' | 'stone' | 'rubber' | 'unknown';
 
+/** Where a CO2 laser leaves a light mark and not a dark one. */
+export const marksLight = (look: MaterialLook) => ['stone', 'glass', 'metal', 'acrylic'].includes(look);
+
 /**
  * What a material looks like, by its name.
  *

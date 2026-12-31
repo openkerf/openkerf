@@ -25,6 +25,7 @@ const device = (jobs: unknown[], ended: unknown = null) =>
 
 mkdirSync(work, { recursive: true });
 const source = readFileSync(join(here, '../src/lib/burn.svelte.ts'), 'utf8')
+	.replace("from './cutpath'", "from '../../src/lib/cutpath.ts'")
 	.replace("from './api'", "from '../../src/lib/api.ts'")
 	.replace("from './i18n/core.ts'", "from '../../src/lib/i18n/core.ts'")
 	.replace("from './i18n/index.svelte'", "from './words.js'");

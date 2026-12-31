@@ -57,7 +57,7 @@ test('from the empty bed to a layer that burns at the values of birch', async (t
 	assert.equal(said.match(/not tested/g)?.length, 3, said);
 	// Off a laser of the same power, so there is nothing to say about that.
 	assert.doesNotMatch(said, /laser of/);
-	await page.locator('.palette .memory', { hasText: /250 mm\/s · 30%\s*not tested/ }).waitFor();
+	await page.locator('.palette .memory', { hasText: /250 mm\/s · 30%\s*starting value, not tested/ }).waitFor();
 
 	await send('POST', '/api/design/elements', { type: 'rect', x_mm: 40, y_mm: 40, width_mm: 40, height_mm: 30 });
 	const [layer] = await working();

@@ -30,9 +30,9 @@
 	import { connection } from '$lib/connection.svelte';
 	import { gridRun } from '$lib/gridrun.svelte';
 	import { shown } from '$lib/shown.svelte';
-	import { drawnLayers, inkOn, layerNamed, layerNumber, needsTiles, type Design } from '$lib/design.svelte';
+	import { drawnLayers, inkOn, layerNamed, layerNumber, leftOut, needsTiles, type Design } from '$lib/design.svelte';
 	import type { TilingStore } from '$lib/tiling.svelte';
-	import JobPreview from './JobPreview.svelte';
+	import { sheetLabel } from '$lib/sheet-name';
 	import Dialog from './Dialog.svelte';
 	import { rotary } from '$lib/rotary.svelte';
 	import type { RotaryState } from '$lib/rotary';
@@ -69,7 +69,9 @@
 		onLayers,
 		onTestGrid,
 		onMaterial,
-		onBurnScreen
+		onBurnScreen,
+		onBringIn,
+		onShow
 	}: {
 		control: Controller;
 		device: Device | null;
@@ -140,6 +142,10 @@
 		onMaterial?: () => void;
 		/** The large picture of the job, for the tablet beside the laser. */
 		onBurnScreen?: () => void;
+		/** Put work that lies outside the bed or the sheet back on it, in one piece. */
+		onBringIn?: () => void;
+		/** Select these shapes, so they can be seen on the bed. */
+		onShow?: (ids: string[]) => void;
 	} = $props();
 
 	// Gap J9: one source for "where does this action live". See screen.svelte.ts.
@@ -414,9 +420,8 @@
 	 * only in `/api/job/estimate` — otherwise "falls off the bed" only appears once the
 	 * clock is back, and on a heavy design that can take seconds.
 	 *
-	 * What lies outside the *sheet* is said in `JobPreview`, under the drawing where the
-	 * shape can be seen. Outside the *bed* stands above the start button, because it is
-	 * what keeps that button off; the server refuses such a start as well.
+	 * Both stand above the start button. Outside the bed keeps that button off, and the
+	 * server refuses such a start as well.
 	 */
 	let bounds = $derived(overview?.bounds ?? null);
 	const frame = (f: { width_mm: number; height_mm: number } | null | undefined) =>
@@ -425,6 +430,22 @@
 	/** A tile run burns from its own card, one tile at a time. */
 	let tilesGoing = $derived(Boolean(tiling?.run));
 	let inTiles = $derived(needsTiles(frame(bounds?.sheet), frame(bounds?.bed)));
+	let left = $derived(
+		leftOut(design, bounds?.outside_sheet_ids ?? [], inTiles ? frame(bounds?.sheet) : null)
+	);
+	/** Beside the sheet and beside the bed is one mistake, and the bed is the heavier. */
+	let besideSheet = $derived(
+		inTiles ? left.beside : left.beside.filter((id) => !bounds?.outside_bed_ids.includes(id))
+	);
+	/** The work as one piece on the sheet, so nothing in it changes places. */
+	let fitsSheet = $derived(
+		Boolean(
+			bounds?.work &&
+				bounds.sheet &&
+				bounds.work.width_mm <= bounds.sheet.width_mm &&
+				bounds.work.height_mm <= bounds.sheet.height_mm
+		)
+	);
 
 	/**
 	 * Does this engine burn raster layers?
@@ -502,7 +523,7 @@
 	const UNMEASURED: Record<string, MessageKey> = {
 		geextrapoleerd: 'preset.source.extrapolated',
 		handmatig: 'preset.source.manual',
-		geimporteerd: 'preset.source.someoneElse'
+		geimporteerd: 'preset.source.starting'
 	};
 	const UNTESTED: Record<NonNullable<Layer['untested']>, MessageKey> = {
 		changed: 'preset.source.changed',
@@ -1161,8 +1182,21 @@
 				     acrylic. -->
 				<div class="pf-time sheet" class:unknown={!sheetText}>
 					<span class="field-label">{t('job.material')}</span>
-					<span class="v">{sheetText ?? t('job.material.none')}</span>
+					{#if onMaterial}
+						<button class="btn mini pf-material" title={t('job.material.choose')} onclick={() => onMaterial?.()}>
+							<span class="v">{sheetText ?? t('topbar.material.choose')}</span><Icon name="chevron-right" />
+						</button>
+					{:else}
+						<span class="v">{sheetText ?? t('job.material.none')}</span>
+					{/if}
 				</div>
+				{#if bounds?.work}
+					<!-- What you hold against your offcut. -->
+					<div class="pf-time sheet">
+						<span class="field-label">{t('job.workSize')}</span>
+						<span class="v mono">{size(bounds.work.width_mm)} × {size(bounds.work.height_mm)} mm</span>
+					</div>
+				{/if}
 				{#if control.origin}
 					<!-- Gap J12: a zero point moves the work on the bed, and the pre-flight
 					     is the last moment you can still see that. -->
@@ -1211,8 +1245,28 @@
 										})
 									: ''
 							})}</span>
+							<!-- A zero point or print and cut puts it there, not the drawing. -->
+							{#if control.origin}
+								<span class="ways"><button class="btn mini" title={t('job.origin.clearTitle')} onclick={() => control.clearOrigin()}>{t('job.clearZero')}</button></span>
+							{:else if cut?.aligned}
+								<span class="ways"><button class="btn mini" title={t('job.printcut.clearTitle')} onclick={() => control.clearPrintCut()}>{t('job.printcut.clear')}</button></span>
+							{:else}
+								{@render bringIn(bounds?.outside_bed_ids ?? [], true)}
+							{/if}
 						</Notice>
 					{/if}
+				{/if}
+				{#if besideSheet.length}
+					<!-- The machine can go there, but there is no material: it costs you material. -->
+					<Notice tone="warn" live>
+						<p class="grid-line">
+							{t('preview.outsideSheet', {
+								n: besideSheet.length,
+								sheet: overview?.sheet ? sheetLabel(overview.sheet.name) : t('preview.sheetFallback')
+							})}
+						</p>
+						{@render bringIn(besideSheet, fitsSheet)}
+					</Notice>
 				{/if}
 				{#if rasterOff && blindLayers.length}
 					<!-- The converter that turns a raster area into laser lines lives in the
@@ -1229,7 +1283,20 @@
 				{/if}
 				{#if device?.connection?.state === 'disconnected'}
 					<!-- A confirmed disconnection blocks the final start. -->
-					<Notice tone="warn" live>{t('job.notResponding')}</Notice>
+					<Notice tone="warn" live>
+						{#if control.capabilities?.connection?.connect}
+							<p class="grid-line">{t('job.notConnected')}</p>
+							<button
+								class="btn mini"
+								disabled={control.busy === 'connect'}
+								title={t(control.busy === 'connect' ? 'reason.busy' : 'status.connect.title')}
+								onclick={() => control.connect()}
+								>{t(control.busy === 'connect' ? 'status.connect.busy' : 'status.connect')}</button
+							>
+						{:else}
+							{t('job.notResponding')}
+						{/if}
+					</Notice>
 				{/if}
 				{#if mismatch.length}
 					<!-- A setting from *other* material is not a matter of trust but of the
@@ -1246,6 +1313,12 @@
 								</li>
 							{/each}
 						</ul>
+						<span class="ways after">
+							{#if onMaterial}
+								<button class="btn mini" onclick={() => onMaterial?.()}>{t('topbar.material.choose')}</button>
+							{/if}
+							<button class="btn mini" onclick={() => onLayers?.()}>{t('job.toLayers')}</button>
+						</span>
 					</Notice>
 				{/if}
 				{#if rotaryText}
@@ -1393,6 +1466,8 @@
 				</div>
 			{/if}
 
+			{@render machineControls()}
+
 			{#if !empty}
 				<!-- What the time on the button does not say: the afternoon behind one
 				     plate, an estimate still on its way, jobs ahead in the queue. -->
@@ -1491,14 +1566,22 @@
 					</table>
 				{/if}
 
-				<!-- The drawing, with the bed and sheet messages under the shape they are
-				     about (gaps J5 and C2). -->
-				<JobPreview
-					design={design}
-					sheet={overview?.sheet ?? null}
-					bounds={bounds}
-					{colorFor}
-				/>
+				<!-- What the machine skips, and the way to it. -->
+				{#if left.loose.length}
+					<p class="help pf-left">
+						{t('preview.silent', { n: left.loose.length })}
+						{#if onShow}<button class="link" title={t('job.showShapes.title')} onclick={() => onShow?.(left.loose)}>{t('job.showShapes')}</button>{/if}
+					</p>
+				{/if}
+				{#if left.off.length}
+					<p class="help pf-left">
+						{t('preview.silentOff', {
+							n: left.off.length,
+							layers: i18n.list(left.offLayers.map((op) => layerLabel(op)))
+						})}
+						{#if onLayers}<button class="link" onclick={() => onLayers?.()}>{t('job.toLayers')}</button>{/if}
+					</p>
+				{/if}
 			{/if}
 		</div>
 	{:else}
@@ -1622,13 +1705,41 @@
 		</div>
 	{/if}
 
+	{#if busyWithWork || phase === 'done'}
+		{@render machineControls()}
+	{/if}
+
+	{#if actions && !actions.pause}
+		<p class="help no-pause">{t('transport.pause.unsupported')}</p>
+	{/if}
+
+	<!-- The error message lives in the status bar, visible on every tab. -->
+</div>
+
+{#snippet bringIn(ids: string[], back: boolean)}
+	<span class="ways">
+		{#if back && onBringIn}
+			<button
+				class="btn mini"
+				disabled={blocked}
+				title={blockedReason ?? t('explain.rescue')}
+				onclick={() => onBringIn?.()}>{t('action.rescue')}</button
+			>
+		{/if}
+		{#if ids.length && onShow}
+			<button class="btn mini" title={t('job.showShapes.title')} onclick={() => onShow?.(ids)}>{t('job.showShapes')}</button>
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet machineControls()}
 	{#if !control.tokenProbleem}
 		<!--
 			The machine controls: moving, going to a point, the zero point, adjusting.
 
-			Getting-ready work. It sits *under* what is happening, starts closed, and folds
-			shut when work begins — shut and not gone, so it is there the moment you need
-			it again.
+			Getting-ready work: directly under the start button, before the table and what
+			follows it. During a job it stands under the progress and folds shut — shut and
+			not gone, so it is there the moment you need it again.
 		-->
 		<details class="fold machinevouw" bind:open={machineOpen}>
 			<summary>
@@ -1967,13 +2078,7 @@
 		</div>
 		</details>
 	{/if}
-
-	{#if actions && !actions.pause}
-		<p class="help no-pause">{t('transport.pause.unsupported')}</p>
-	{/if}
-
-	<!-- The error message lives in the status bar, visible on every tab. -->
-</div>
+{/snippet}
 
 <!-- Homing with the rotary in the bed. The head goes to the corner over the place where
      the rotary stands, so this is a question and not a confirmation of a click. -->
@@ -2078,6 +2183,19 @@
 		color: var(--text-2);
 		font-style: italic;
 	}
+	/* The value is the button: a value you can press reads as one, with an arrow after it. */
+	.pf-material {
+		max-width: 75%;
+		min-width: 0;
+		gap: var(--space-1);
+	}
+	.pf-material .v {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.pf-left { margin: 0; }
+	.ways.after { margin-top: var(--space-2); }
 	.pf-mismatch {
 		margin: 0;
 		padding: 0;
@@ -2438,6 +2556,7 @@
 	}
 
 	/* ── The machine controls ───────────────────────────────────────────────── */
+	.preflight .machinevouw { margin-top: var(--space-1); }
 	.machinevouw {
 		margin-top: var(--space-4);
 		border-top: 1px solid var(--line);

@@ -13,7 +13,7 @@
 	import { sheetLabel } from '$lib/sheet-name';
 	import { onMount } from 'svelte';
 	import { page } from '$app/stores';
-	import StarterOffer from '$components/StarterOffer.svelte';
+	import ConnectionTest from '$components/ConnectionTest.svelte';
 	import Notice from '$components/Notice.svelte';
 	import Why from '$components/Why.svelte';
 	import { again, i18n, t } from '$lib/i18n/index.svelte';
@@ -114,8 +114,8 @@
 	});
 
 	const STEPS = [
+		{ head: t('setup.done.material.title'), hint: t('setup.done.material.body') },
 		{ head: t('setup.done.draw.title'), hint: t('setup.done.draw.body') },
-		{ head: t('setup.done.layer.title'), hint: t('setup.done.layer.body') },
 		{ head: t('job.frame'), hint: t('setup.done.frame.body') },
 		{ head: t('job.startJob'), hint: t('setup.done.start.body') }
 	];
@@ -141,6 +141,14 @@
 						>{t('setup.address.enter')}</a
 					>
 				</Notice>
+			</div>
+		{:else if loaded && machine}
+			<div class="after">
+				<ConnectionTest
+					machine={machinePath}
+					address={String(address ?? '')}
+					change="/setup/settings?machine={encodeURIComponent(machinePath)}#address"
+				/>
 			</div>
 		{/if}
 		<p>{t('setup.firstJob')}</p>
@@ -197,11 +205,6 @@
 			{/each}
 		</ol>
 
-		<!-- The same card as at the top of the material library. Under the four steps: the
-		     page says the machine is ready, so what it still asks may wait. Above them it
-		     pushed the way to a first cut off a laptop screen. -->
-		<div class="offer"><StarterOffer framed={false} /></div>
-
 		<div class="ask-actions">
 			<a class="btn" href="/setup">{t('setup.anotherMachine')}</a>
 			<a class="btn primary" href="/">{t('setup.toWorkArea')}</a>
@@ -210,9 +213,6 @@
 </section>
 
 <style>
-	.offer:not(:empty) {
-		margin-top: var(--space-6);
-	}
 	.firstcut {
 		margin: var(--space-6) 0 var(--space-3);
 	}

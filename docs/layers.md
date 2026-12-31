@@ -307,7 +307,7 @@ These are two different things, and the panel keeps them apart.
 **On** in the list is the switch that decides whether a layer burns; the menu calls
 it **Burn this layer**, explained as **When this is off, the layer is not burned**.
 Switched off, the row turns grey and says **off** behind its kind, and the shapes are
-drawn dimmed. This is part of the job: it stays with the document.
+drawn dashed and faint. This is part of the job: it stays with the document.
 
 **Show on the bed**, in the menu of the layer, is only a way of looking. Its
 explanation says **Changes only what you see, not what burns**. A hidden layer
@@ -379,8 +379,8 @@ To the right of the swatches the strip says what the colour you are pointing at
 means. Either the layer that carries it — its number and its name — with its speed
 and power and the word **in use**, or, when no layer has that colour yet, the
 figures a new layer would start with. When your library has a setting for the material on
-this sheet they carry the words **from the material**, or **not tested** when it is a starting
-value. **last used** means they are what the colour had last time. When there is nothing at all it says **nothing used yet**.
+this sheet they carry the words **from the material**, or **starting value, not tested** when nobody burned
+it on your laser. **last used** means they are what the colour had last time. When there is nothing at all it says **nothing used yet**.
 
 That memory hangs on the machine and the colour: what you last set for red on
 this laser. Make a new layer in that colour, on a sheet without settings for its material, and

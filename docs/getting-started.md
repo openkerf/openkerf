@@ -133,7 +133,9 @@ and finish** both go on.
 
 For a Ruida there is one field more, right under the size of the bed: **Network address of
 the Ruida**, numbers only, as in 192.168.1.100. OpenKerf cannot reach the machine without
-it. "Numbers only. You find it in the network settings on the panel of the machine."
+it. "Numbers only. You find it in the network settings on the panel of the machine." An
+address that cannot be right is refused here: "Fill in four numbers with dots between them, such as
+192.168.1.100."
 
 For a Ruida that is the machine in use, this screen ends with one more section,
 **Settings in the controller**: press **Read settings** and it shows what the Ruida
@@ -144,7 +146,9 @@ machine](controller.md#what-the-controller-says).
 
 **Done.** The last screen says "<machine> is ready". As long as a Ruida has no usable
 network address it says "<machine> is added" and "First enter the network address of the Ruida. OpenKerf cannot
-connect without it.", with **Enter address** back to the screen before. Then comes the sentence worth
+connect without it.", with **Enter address** back to the screen before. With an address it asks
+the laser at once, which moves nothing: "The laser at 192.168.1.100 answers." When it does not,
+it says so, with **Try again** and **Change address**. Then comes the sentence worth
 following literally: "Press Show outline before your first job. The head moves
 without burning, so you see if it goes right."
 
@@ -175,7 +179,7 @@ library](library.md#starting-points-from-the-shared-catalogue). It is worth two 
 here: the second step of the list above it is giving your drawing a speed and a power,
 and this is where those can come from if you have not burned a test grid yet.
 
-Out of the wizard: **Add another machine** or **To the design**.
+Out of the wizard: **To the design**, or **Add another machine**.
 
 While a machine burns or receives a file you cannot go to another one: "This machine is still at work, and you could not stop it from another one. Wait until it is done, or press Stop first."
 
@@ -202,8 +206,8 @@ name. Both lead to the page **What is in the laser?**:
 2. **Pick the thickness.** A dot marks the thicknesses that have settings.
 
 Under **Settings for this sheet** you then see what the library has for cutting, for lines and
-for areas, and what each is worth: *tested*, *your own* or *not tested*. A starting value is
-always *not tested*. It was made on another laser, and when that one is stronger or weaker
+for areas, and what each is worth: *tested*, *your own* or
+*starting value, not tested*. That one was made on another laser, and when that one is stronger or weaker
 than yours the page says so. Try it on a scrap piece first, or press **Make a test grid**.
 
 Everything you draw or add after that starts with these settings. Layers that were there
@@ -373,8 +377,8 @@ The quickest way to put shapes in a layer is the colour strip along the bottom o
 the bed. With nothing selected it reads "Colour for new work": a click there is the
 colour of what you draw next. With a selection it becomes "Selection to layer" and "Click a colour to move these 4 shapes to that layer".
 
-If you do not know what speed and power your material wants, do not guess: the
-wizard's own advice is "Unsure? Burn a test grid first." A layer
+If you do not know what speed and power your material wants, do not guess: burn
+a [test grid](test-grid.md) first. A layer
 switched off shows the tag "switched off", and so does the Edit tab under the name
 of a shape that sits in it; a shape in no layer at all is labelled "This shape is
 not burned".
@@ -394,7 +398,7 @@ again.
 **Prepare job**, the one filled button on that tab, does not start anything. It
 arms the job — see "Burning" below.
 
-![The Burn tab: the row "Material" reading "not entered for this sheet", a box "Cutting comes before engraving." with the button "Sort by burn order", the line "3 layers have settings that are not tested. Try them on scrap first.", then the filled "Prepare job 3:26" with a plain arrow button joined to its right-hand end, and under it a "Show cut path" button, the table of layers, each with its kind under its name, with mm/s, %, passes and source, and a small picture of the sheet with "Sheet 1 500 × 300 mm" and "work 295 × 176 mm" under it](images/12-job-preflight.png)
+![The Burn tab before a burn: the material row, the box "Cutting comes before engraving." with "Sort by burn order", the line about three layers with settings that are not tested, the filled "Prepare job 3:26" with its arrow, the collapsed "Control the machine", the button "Preview", the four layers with their settings and the collapsed "Messages from the machine".](images/12-job-preflight.png)
 
 From top to bottom it holds:
 
@@ -402,12 +406,11 @@ From top to bottom it holds:
 - the zero point, when you have set one;
 - the warnings, each in a tinted box with an icon;
 - **Prepare job**, with the estimated time on it;
-- **Show cut path** and a table of the layers with their speed, power, passes and where those numbers
+- **Control the machine**, folded;
+- **Preview** and a table of the layers with their speed, power, passes and where those numbers
   came from;
-- a picture of the sheet with your work on it, its size, and the size of the work
-  itself — plus a note about anything that will be skipped, for example "2 shapes
-  are in a layer that is off (Fine lines), so the machine skips them. They are
-  dashed grey above.".
+- a line about anything that will be skipped, for example "2 shapes are in a layer that is off
+  (Fine lines), so the machine skips them. They are drawn dashed.".
 
 What it burns on and what is wrong with it come before the button; the evidence
 you work down comes after it. A picture you can scroll to; a warning you cannot

@@ -7,8 +7,7 @@
 	 * inside before outside, where does the head travel needlessly, and how long
 	 * until it is done — and none of them fit beside a 220 px panel.
 	 *
-	 * Deliberately separate from `JobPreview`, which shows *what* gets burned and is
-	 * free. This one costs a whole cut plan (measured 2.5 s on 960 shapes, quadratic
+	 * This costs a whole cut plan (measured 2.5 s on 960 shapes, quadratic
 	 * above it), so it is only built when somebody asks for it, and asking never
 	 * holds up starting a job: the API answers "building" and this window polls.
 	 *
@@ -19,6 +18,7 @@
 	 */
 	import { formatDuration } from '$lib/api';
 	import {
+		burnedAt,
 		contourCount,
 		contourStarts,
 		contours as contourList,
@@ -84,6 +84,7 @@
 	 * Alt+P, on 127.0.0.1, for a design that was already cached. A false claim about
 	 * the connection is worse than no claim.
 	 */
+	const ownId = $props.id();
 	let answer = $state<CutPathAnswer | null | undefined>(undefined);
 	let slow = $state(false);
 	let now = $state(0);
@@ -92,34 +93,32 @@
 	let steps = $derived<PathStep[]>(answer?.state === 'ready' ? (answer.steps ?? []) : []);
 	let total = $derived(answer?.state === 'ready' ? (answer.seconds ?? 0) : 0);
 	let fragments = $derived(steps.map(stepPath));
+	/** The lines to draw. A raster with its picture needs no frame: nothing burns there. */
+	let lines = $derived(fragments.map((d, i) => (steps[i].k === 'raster' && steps[i].img ? '' : d)));
 	let travel = $derived(travelPath(steps));
 	let reached = $derived(indexAt(steps, now));
-	let done = $derived(donePaths(steps, fragments, reached));
+	let done = $derived(donePaths(steps, lines, reached));
 	let head = $derived(headAt(steps, now));
 	let share = $derived(travelShare(steps));
 	let layers = $derived(answer?.state === 'ready' ? (answer.layers ?? []) : []);
-	/** The areas a raster layer sweeps, with the moment each one is finished. */
+	/** The areas a raster layer sweeps, each with what it leaves on the material. */
 	let rasters = $derived(
-		steps
-			.filter((step) => step.k === 'raster' && step.w !== undefined && step.h !== undefined)
-			.map((step) => ({
-				op: step.op,
-				x: step.x0 as number,
-				y: step.y0 as number,
-				w: step.w as number,
-				h: step.h as number,
-				t: step.t2
-			}))
+		steps.flatMap((step, i) =>
+			step.k === 'raster' && step.w !== undefined && step.h !== undefined
+				? [{ i, op: step.op, img: step.img, x: step.x0 as number, y: step.y0 as number, w: step.w, h: step.h }]
+				: []
+		)
 	);
+	let areas = $derived(rasters.length ? burnedAt(steps, fragments, now).areas : null);
 	/** The full path per layer, drawn once — this is what is still to come. */
 	let whole = $derived.by(() => {
 		const map = new Map<string, string[]>();
 		steps.forEach((step, i) => {
-			if (!fragments[i]) return;
+			if (!lines[i]) return;
 			const key = step.op ?? '';
 			const list = map.get(key);
-			if (list) list.push(fragments[i]);
-			else map.set(key, [fragments[i]]);
+			if (list) list.push(lines[i]);
+			else map.set(key, [lines[i]]);
 		});
 		return [...map].map(([id, list]) => ({ id, d: list.join('') }));
 	});
@@ -314,7 +313,10 @@
 				await new Promise((resolve) => (timer = setTimeout(resolve, POLL_MS)));
 			}
 			clearTimeout(patience);
-			if (!stopped) slow = false;
+			if (stopped) return;
+			slow = false;
+			// It opens on the whole result; Play goes back to the beginning.
+			now = total;
 		})();
 		return () => {
 			stopped = true;
@@ -353,6 +355,11 @@
 		// stopped — measured at 300, 900 and 1800 ms after the press.
 		if (!playing && now >= total - Math.max(scrubStep, 0.01)) now = 0;
 		playing = !playing;
+	}
+
+	/** "359.7 mm", and from a metre on "12.4 m". */
+	function length(value: number) {
+		return value < 1000 ? `${mm(value)} mm` : `${i18n.number(Math.round(value / 10) / 100)} m`;
 	}
 
 	function mm(value: number) {
@@ -396,7 +403,7 @@
 		</Notice>
 		<p class="help below">{t('cutpath.limited.totals', {
 			time: formatDuration(answer.seconds),
-			travel: mm(answer.travel_mm ?? 0)
+			travel: length(answer.travel_mm ?? 0)
 		})}</p>
 	{:else if frame}
 		<!-- The drawing with its player left, the numbers right: all of it in one look, at
@@ -427,23 +434,23 @@
 				     not cover the work. Dashed and thin, because it burns nothing. -->
 				<path class="travel" d={travel} style:stroke-width={unit} style:stroke-dasharray="{unit * 3} {unit * 3}" />
 
-				<!-- A raster layer burns its *area*, so it is drawn as an area. Without
-				     this a filled 60×40 mm rectangle looked exactly like a rectangle that
-				     is cut out — measured on the first shot, and it is the one difference
-				     that decides whether the head sweeps for six minutes or cuts for six
-				     seconds. -->
-				{#each rasters as box, i (i)}
-					<rect
-						class="raster"
-						x={box.x}
-						y={box.y}
-						width={box.w}
-						height={box.h}
-						style:fill={colour(box.op ?? '')}
-						style:stroke={colour(box.op ?? '')}
-						style:stroke-width={unit}
-						opacity={box.t <= now ? 0.55 : 0.18}
-					/>
+				<!-- A raster shows what it burns, as the burn screen does: faint where the head
+				     still has to come. Without a picture (past what the server sends) its area. -->
+				{#each rasters as box (box.i)}
+					{@const had = areas?.get(box.i)}
+					{#if box.img}
+						<image class="faint" href={box.img} x={box.x} y={box.y} width={box.w} height={box.h} preserveAspectRatio="none" />
+					{:else}
+						<rect class="faint" x={box.x} y={box.y} width={box.w} height={box.h} style:fill={colour(box.op ?? '')} />
+					{/if}
+					{#if had}
+						<clipPath id="{ownId}-{box.i}"><rect x={had.x} y={had.y} width={had.w} height={had.h} /></clipPath>
+						{#if box.img}
+							<image href={box.img} x={box.x} y={box.y} width={box.w} height={box.h} preserveAspectRatio="none" clip-path="url(#{ownId}-{box.i})" />
+						{:else}
+							<rect x={had.x} y={had.y} width={had.w} height={had.h} opacity="0.55" style:fill={colour(box.op ?? '')} />
+						{/if}
+					{/if}
 				{/each}
 
 				<!-- What is still to come, faint, per layer. -->
@@ -476,7 +483,7 @@
 					>
 				{/each}
 
-				{#if head}
+				{#if head && now < total}
 					<!-- The head. Hollow while it travels, solid while it burns: two codes
 					     for one state, because on a busy path a colour alone is lost. -->
 					<circle
@@ -527,12 +534,12 @@
 				<div><dt>{t('cutpath.sum.time')}</dt><dd class="mono">{formatDuration(total)}</dd></div>
 				<div>
 					<dt>{t('cutpath.sum.burning')}</dt>
-					<dd class="mono">{mm(answer.cut_mm ?? 0)} mm</dd>
+					<dd class="mono">{length(answer.cut_mm ?? 0)}</dd>
 				</div>
 				<div>
 					<dt>{t('cutpath.sum.travelling')}</dt>
 					<dd class="mono">
-						{mm(answer.travel_mm ?? 0)} mm · {i18n.number(Math.round(share * 100), 0)}%
+						{length(answer.travel_mm ?? 0)} · {i18n.number(Math.round(share * 100), 0)}%
 					</dd>
 				</div>
 				<div>
@@ -618,9 +625,7 @@
 		background: var(--surface-2);
 		border-radius: var(--radius-field);
 	}
-	/* The bed is the machine's reach; the sheet is your material on it. Same
-	   language as `JobPreview`, so the two windows do not each invent their own
-	   bed. */
+	/* The bed is the machine's reach; the sheet is your material on it. */
 	.bed {
 		fill: var(--bed);
 		stroke: var(--text-2);
@@ -639,11 +644,8 @@
 		stroke: var(--text-2);
 		opacity: 0.75;
 	}
-	/* Hatching would be truer to what a raster does, but a pattern that scales with
-	   the frame costs a pattern element per layer and reads as noise at this size;
-	   a translucent area says "this whole surface is worked" clearly enough. */
-	.raster {
-		stroke-linejoin: round;
+	.faint {
+		opacity: 0.18;
 	}
 	.ahead {
 		fill: none;

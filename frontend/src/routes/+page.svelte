@@ -39,7 +39,9 @@
 	import Projects from '$components/Projects.svelte';
 	import NameProject from '$components/NameProject.svelte';
 	import Versions from '$components/Versions.svelte';
+	import Message from '$components/Message.svelte';
 	import Notice from '$components/Notice.svelte';
+	import { passes } from '$lib/passing.svelte';
 	import MaterialLibrary from '$components/MaterialLibrary.svelte';
 	import ControllerFiles from '$components/ControllerFiles.svelte';
 	import TabletAccess from '$components/TabletAccess.svelte';
@@ -154,7 +156,7 @@ import { SeriesStore } from '$lib/series.svelte';
 	// The pair is now one "Project" button with a menu, which fits in the bar at every
 	// width — so there is no tight state any more.
 	/**
-	 * On the smallest tablet the panel starts closed (gap B2).
+	 * On the smallest tablet the panel starts closed (gap B2), unless it lies under the bed.
 	 *
 	 * The panel scales with the window, so it is never wider than the canvas — but
 	 * below 850px the bed keeps less than 400px, and then the first thing you see is a
@@ -175,9 +177,16 @@ import { SeriesStore } from '$lib/series.svelte';
 	});
 	/** What the panel takes of the window: a message stays beside it. Zero when it is folded in. */
 	let panelRoom = $state(0);
+	let panelHeight = $state(0);
 	$effect(() => {
-		document.documentElement.style.setProperty('--panel-room', `${panelRoom}px`);
-		return () => document.documentElement.style.removeProperty('--panel-room');
+		const beside = screen.panelBelow ? 0 : panelRoom;
+		document.documentElement.style.setProperty('--panel-room', `${beside}px`);
+		const under = screen.panelBelow ? panelHeight : 0;
+		document.documentElement.style.setProperty('--panel-under', `${under}px`);
+		return () => {
+			document.documentElement.style.removeProperty('--panel-room');
+			document.documentElement.style.removeProperty('--panel-under');
+		};
 	});
 	/** The material the test grid dialog opens with, when you jump there from the
 	    library. */
@@ -414,6 +423,7 @@ import { SeriesStore } from '$lib/series.svelte';
 					texts: i18n.list(unreadableTexts.map((text) => `“${text}”`))
 				})
 			);
+			unread = layoutNotice;
 			return;
 		}
 		// The API refuses a file without shapes, so an empty import does not get here;
@@ -517,6 +527,14 @@ import { SeriesStore } from '$lib/series.svelte';
 
 	/** What the last tidy-up action did (split, layer, clean up). */
 	let layoutNotice = $state<string | null>(null);
+	/** Texts that did not come in with a file: found out here, or else at the machine. */
+	let unread = $state<string | null>(null);
+	// What went well goes by itself; what asks something, or went wrong, stays.
+	/** Something that was asked for did not happen, or not for every shape. */
+	let notAll = $state<string | null>(null);
+	let warns = $derived(layoutNotice !== null && (layoutNotice === unread || layoutNotice === notAll));
+	passes(() => !warns && layoutNotice, () => (layoutNotice = null));
+	passes(() => projects.wentBack, () => (projects.wentBack = null));
 	/** A notice about where something burns is true for this drawing and this selection only. */
 	let burnsAt: { notice: string; about: string } | null = null;
 	const aboutNow = () => `${design.design?.work} ${design.selectedIds.join()}`;
@@ -558,7 +576,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		applyPage(async () => {
 			layoutNotice = null;
 			const outcome = await edits.corners(design.selectedIds, style, sizeMm);
-			if (outcome?.skipped) layoutNotice = keep(() => t('notice.corners.skipped', { n: outcome.skipped }));
+			if (outcome?.skipped) notAll = layoutNotice = keep(() => t('notice.corners.skipped', { n: outcome.skipped }));
 			// A shape that became a path has a new id; the selection goes along with it.
 			return outcome && { select: [...outcome.rounded, ...outcome.paths] };
 		});
@@ -573,10 +591,12 @@ import { SeriesStore } from '$lib/series.svelte';
 			}
 			if (!textAt) return null;
 			const at = { x_mm: textAt.x, y_mm: textAt.y };
-			if (!(await edits.draw({ type: 'text', ...at, ...options })).ok) return null;
+			const placed = await edits.draw({ type: 'text', ...at, ...options });
+			if (!placed.ok) return null;
 			// The typeface and the height stay for the next text; the words are used.
 			pages.newText.text = '';
-			return {};
+			// In hand at once, as a shape that was drawn.
+			return { select: placed.ids };
 		});
 		// One text per click, as with the other shapes.
 		if (!id && pages.open === null) tool = 'select';
@@ -595,7 +615,7 @@ import { SeriesStore } from '$lib/series.svelte';
 			design.selectMany(outcome.ids);
 			layoutNotice = keep(() => t('notice.split.done', { n: outcome.count }));
 		} else {
-			layoutNotice = keep(() => t('notice.split.nothing'));
+			notAll = layoutNotice = keep(() => t('notice.split.nothing'));
 		}
 	}
 
@@ -618,6 +638,7 @@ import { SeriesStore } from '$lib/series.svelte';
 				t(filled ? 'notice.fill.filled' : 'notice.fill.cleared', { n: count }) +
 				(outcome.skipped ? ` ${t('notice.fill.skipped', { n: outcome.skipped })}` : '')
 		);
+		if (outcome.skipped) notAll = layoutNotice;
 	}
 
 	/**
@@ -688,6 +709,14 @@ import { SeriesStore } from '$lib/series.svelte';
 		const work = design.design?.work;
 		if (untrack(() => tidied) && work !== untrack(() => tidied?.work)) tidied = null;
 	});
+
+	passes(
+		() => tidied,
+		() => {
+			tidied = null;
+			landFocus();
+		}
+	);
 
 	/** It does not ask first: undo brings every shape back in its layer, in one step. */
 	async function removeDuplicates() {
@@ -782,12 +811,16 @@ import { SeriesStore } from '$lib/series.svelte';
 		if (action === 'rescue') {
 			// Putting everything on the bed, including what you cannot point at because
 			// it is off screen.
-			await edits.send('/api/design/nest', {
+			tidied = null;
+			const answer = await edits.send('/api/design/nest', {
 				ids: design.elements.filter((e) => !e.hidden).map((e) => e.id),
 				margin_mm: 5,
 				onto_the_bed: true
 			});
 			await design.load();
+			// Too large as one piece: the parts lie elsewhere now, and that is not what was drawn.
+			if (answer && (await answer.json()).apart)
+				tidied = { text: keep(() => t('notice.rescue.apart')), undo: true, work: design.design?.work };
 			return;
 		}
 		if (action === 'nest') {
@@ -856,6 +889,8 @@ import { SeriesStore } from '$lib/series.svelte';
 	function selectTab(next: 'design' | 'layers' | 'job') {
 		pages.close();
 		tab = next;
+		// Under the bed the tabs stay in sight when the panel is folded away.
+		if (screen.panelBelow) panelOpen = true;
 		syncUrl();
 	}
 
@@ -1017,7 +1052,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		// which is the one thing a greyed row may never do.
 		series.load();
 		leesKlembord();
-		if (window.innerWidth < 850) panelOpen = false;
+		if (window.innerWidth < 850 && !screen.panelBelow) panelOpen = false;
 		const wantedTab = $page.url.searchParams.get('tab');
 		if (wantedTab === 'design' || wantedTab === 'layers') tab = wantedTab;
 		design.load().then(async () => {
@@ -1172,11 +1207,13 @@ import { SeriesStore } from '$lib/series.svelte';
 		step: (factor: number) => void;
 		snap: () => void;
 		layerNumbers: () => void;
+		asMaterial: () => void;
 		node: (verb: 'add' | 'remove' | 'curve' | 'corner') => void;
 		penBack: () => void;
 		state: () => {
 			snap: boolean;
 			layerNumbers: boolean;
+			asMaterial: boolean;
 			penDrawing: boolean;
 			nodeIndex: number;
 			nodeCount: number;
@@ -1325,6 +1362,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		zoom: (what) => canvasControl?.zoom(what),
 		snap: () => canvasControl?.snap(),
 		layerNumbers: () => canvasControl?.layerNumbers(),
+		asMaterial: () => canvasControl?.asMaterial(),
 		rescue: () => arrange('rescue'),
 		cutPath: () => (cutPathOpen = true),
 		selectOne: (id) => design.select(id),
@@ -1410,6 +1448,8 @@ import { SeriesStore } from '$lib/series.svelte';
 			},
 			snap: state?.snap ?? true,
 			layerNumbers: state?.layerNumbers ?? true,
+			asMaterial: state?.asMaterial ?? true,
+			material: sheetMaterial !== null,
 			empty: design.isEmpty,
 			project: Boolean(projects.current?.saved_at),
 			// By name, in the order they lie: the top one first. With the measure behind
@@ -1829,53 +1869,6 @@ import { SeriesStore } from '$lib/series.svelte';
 		     through it. The same approach as `--palette-height` below the canvas: measure,
 		     do not calculate. -->
 		<div class="bovenrand" bind:clientHeight={topEdgeHeight}>
-		{#if projects.wentBack}
-			<Notice tone="ok" live class="went-back">
-				<span>{t('versions.restored', { when: i18n.dateTime(projects.wentBack) })}</span>
-				<button class="link" onclick={() => (projects.wentBack = null)}>{t('common.close')}</button>
-			</Notice>
-		{/if}
-		<!-- How the last job ended, on every tab: whoever looked away for a minute came back to
-		     "Prepare" and nothing else. A test grid says it itself, with what to do next. -->
-		{#if burnScreen.news && !(burnScreen.outcome === 'done' && gridRun.phase === 'burned' && !burnScreen.asks.length && !burnScreen.verdict)}
-			<Notice tone={burnScreen.outcome === 'done' ? 'ok' : 'warn'} live class="job-ended">
-				<span>{t(HOW_IT_ENDED[burnScreen.outcome!], {
-					name: jobLabel(burnScreen.job),
-					time: formatDuration(burnScreen.job?.elapsed_seconds ?? null)
-				})}</span>
-				<button class="link" onclick={() => (burnScreen.open = true)}>{t('burn.open')}</button>
-				<button class="link" onclick={() => burnScreen.dismiss()}>{t('common.close')}</button>
-				<HowItCameOut
-					burn={burnScreen}
-					off={writeRefusal(actionContext)}
-					onKept={outcomeKept}
-					onTestGrid={() => {
-						burnScreen.dismiss();
-						makeGrid();
-					}}
-				/>
-			</Notice>
-		{/if}
-		{#if projects.current?.emptied && canEdit}
-			<Notice tone="info" live class="emptied">
-				<span>{t('projects.emptied')}</span>
-				<button class="link" onclick={() => projects.putBack()}
-					>{t('projects.emptied.back')}</button
-				>
-				<button class="link" onclick={() => projects.throwAway()}>{t('projects.emptied.drop')}</button>
-			</Notice>
-		{/if}
-		{#if projects.failed}
-			<Notice tone="danger" live class="not-saved">
-				<span>{t('keeping.failed.notice', { reason: projects.trouble ?? '' })}</span>
-				<button
-					class="link"
-					disabled={!canEdit}
-					title={!canEdit ? t('reason.needsToken') : undefined}
-					onclick={() => projects.busy || projects.save()}
-				>{t('keeping.retry')}</button>
-			</Notice>
-		{/if}
 		<!-- Align, group, mirror and the history: verbs on the selection, so against the
 		     bed and not in the properties panel. See DESIGN-SYSTEM v4, "Where does an
 		     action belong". -->
@@ -1917,6 +1910,9 @@ import { SeriesStore } from '$lib/series.svelte';
 			startOff={writeRefusal(actionContext)}
 			onOpenProject={() => handlers.openProjects()}
 			onAddDesign={() => handlers.addDesign()}
+			material={sheetMaterial}
+			progress={() => ({ burn: burnScreen, phase, live: progressIsLive(device, connection.online) })}
+			onBringIn={canEdit ? () => arrange('rescue') : undefined}
 			onMaterial={canEdit && sheets.active && sheets.active.material_id === null
 				? () => openPage('material')
 				: undefined}
@@ -1971,23 +1967,6 @@ import { SeriesStore } from '$lib/series.svelte';
 				await loadImageState();
 			}}
 		/>
-		{#if tidied}
-			<div class="tidied" style:top="calc({topEdgeHeight}px + var(--space-3))">
-				<Notice tone={tidied.undo ? 'ok' : 'info'} live>
-					<span>{again(tidied.text)}</span>
-					{#if tidied.undo}
-						<button class="link" onclick={() => history('undo')}>{t('action.undo')}</button>
-					{/if}
-					<button
-						class="link"
-						onclick={() => {
-							tidied = null;
-							landFocus();
-						}}>{t('common.close')}</button
-					>
-				</Notice>
-			</div>
-		{/if}
 		{#if wow}
 			<!-- Once, on starting: that is when it actually happens. -->
 			<JobStart label={status.activeJob?.label ?? null} />
@@ -2008,7 +1987,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		<span class="vw">{panelOpen ? t('panel.collapse') : t('panel.expand')}</span>
 	</button>
 {/if}
-<aside class="panel" bind:offsetWidth={panelRoom} class:job-panel={tab === 'job'} class:gone={tablet && !panelOpen} aria-label={t('panel.aria')}>
+<aside class="panel" bind:offsetWidth={panelRoom} bind:offsetHeight={panelHeight} class:job-panel={tab === 'job'} class:gone={tablet && !panelOpen} aria-label={t('panel.aria')}>
 		<!-- The bell is in the same row but outside the tablist: according to ARIA a
 		     tablist may only contain tabs, and axe otherwise counted the bell as a
 		     missing child (aria-required-children). -->
@@ -2160,7 +2139,6 @@ import { SeriesStore } from '$lib/series.svelte';
 					onSetPosition={setPosition}
 					onSetSize={setSize}
 					onArrange={arrange}
-					tidyNote={again(layoutNotice)}
 					image={imageState as never}
 					onImageSet={(name, enabled, values) =>
 						setImage({ adjustment: name, enabled, values })}
@@ -2213,6 +2191,8 @@ import { SeriesStore } from '$lib/series.svelte';
 					onTestGrid={makeGrid}
 					onMaterial={() => openPage('material')}
 					onBurnScreen={status.snapshot?.burn ? () => (burnScreen.open = true) : undefined}
+					onBringIn={() => arrange('rescue')}
+					onShow={(ids) => design.selectMany(ids)}
 					onCutPath={() => (cutPathOpen = true)}
 					colorFor={(id) => design.colorFor(id)}
 		onFocus={async (mm) => {
@@ -2269,6 +2249,79 @@ import { SeriesStore } from '$lib/series.svelte';
 	{/if}
 {/if}
 
+<!-- Everything the app has to say, in one place at the top of the bed and over it: nothing
+     on the page moves for a message. -->
+<Message {control} {edits}>
+	{#if projects.wentBack}
+		<Notice tone="ok" live class="went-back">
+			<span>{t('versions.restored', { when: i18n.dateTime(projects.wentBack) })}</span>
+			<button class="link" onclick={() => (projects.wentBack = null)}>{t('common.close')}</button>
+		</Notice>
+	{/if}
+	<!-- How the last job ended, on every tab: whoever looked away for a minute came back to
+	     "Prepare" and nothing else. A test grid says it itself, with what to do next. -->
+	{#if burnScreen.news && !(burnScreen.outcome === 'done' && gridRun.phase === 'burned' && !burnScreen.asks.length && !burnScreen.verdict)}
+		<Notice tone={burnScreen.outcome === 'done' ? 'ok' : 'warn'} live class="job-ended">
+			<span>{t(HOW_IT_ENDED[burnScreen.outcome!], {
+				name: jobLabel(burnScreen.job),
+				time: formatDuration(burnScreen.job?.elapsed_seconds ?? null)
+			})}</span>
+			<button class="link" onclick={() => (burnScreen.open = true)}>{t('burn.open')}</button>
+			<button class="link" onclick={() => burnScreen.dismiss()}>{t('common.close')}</button>
+			<HowItCameOut
+				burn={burnScreen}
+				off={writeRefusal(actionContext)}
+				onKept={outcomeKept}
+				onTestGrid={() => {
+					burnScreen.dismiss();
+					makeGrid();
+				}}
+			/>
+		</Notice>
+	{/if}
+	{#if projects.current?.emptied && canEdit}
+		<Notice tone="info" live class="emptied">
+			<span>{t('projects.emptied')}</span>
+			<button class="link" onclick={() => projects.putBack()}
+				>{t('projects.emptied.back')}</button
+			>
+			<button class="link" onclick={() => projects.throwAway()}>{t('projects.emptied.drop')}</button>
+		</Notice>
+	{/if}
+	{#if projects.failed}
+		<Notice tone="danger" live class="not-saved">
+			<span>{t('keeping.failed.notice', { reason: projects.trouble ?? '' })}</span>
+			<button
+				class="link"
+				disabled={!canEdit}
+				title={!canEdit ? t('reason.needsToken') : undefined}
+				onclick={() => projects.busy || projects.save()}
+			>{t('keeping.retry')}</button>
+		</Notice>
+	{/if}
+	{#if tidied}
+		<Notice tone={tidied.undo ? 'ok' : 'info'} live class="tidied">
+			<span>{again(tidied.text)}</span>
+			{#if tidied.undo}
+				<button class="link" onclick={() => history('undo')}>{t('action.undo')}</button>
+			{/if}
+			<button
+				class="link"
+				onclick={() => {
+					tidied = null;
+					landFocus();
+				}}>{t('common.close')}</button
+			>
+		</Notice>
+	{/if}
+	{#if layoutNotice}
+		<Notice tone={warns ? 'warn' : 'ok'} live class="said">
+			<span>{again(layoutNotice)}</span>
+			<button class="link" onclick={() => (layoutNotice = null)}>{t('common.close')}</button>
+		</Notice>
+	{/if}
+</Message>
+
 <StatusBar
 	pointerMm={pointerMm}
 	elementCount={design.loaded ? design.elements.length : null}
@@ -2277,7 +2330,6 @@ import { SeriesStore } from '$lib/series.svelte';
 	job={status.activeJob}
 	connected={status.connected}
 	{control}
-	{edits}
 	actions={!tablet}
 />
 
@@ -2476,7 +2528,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		/* --palette-height comes from the colour strip under the canvas (B2), which
 		   measures itself. Without that term the camera pill lay across the first colour
 		   swatches. Zero as long as there is no strip. */
-		bottom: calc(var(--statusbar-height) + var(--space-3) + var(--palette-height, 0px));
+		bottom: calc(var(--statusbar-height) + var(--space-3) + var(--palette-height, 0px) + var(--panel-under, 0px));
 		z-index: 5;
 		display: flex;
 		align-items: center;
@@ -2493,11 +2545,11 @@ import { SeriesStore } from '$lib/series.svelte';
 	@media (max-width: 1199px) {
 		.camstrip {
 			left: calc(var(--rail-width) + var(--space-3));
-			bottom: calc(var(--statusbar-height) + var(--space-3) + 56px + var(--palette-height, 0px));
+			bottom: calc(var(--statusbar-height) + var(--space-3) + 56px + var(--palette-height, 0px) + var(--panel-under, 0px));
 		}
 		.camerror {
 			left: calc(var(--rail-width) + var(--space-3));
-			bottom: calc(var(--statusbar-height) + var(--space-3) + 108px + var(--palette-height, 0px));
+			bottom: calc(var(--statusbar-height) + var(--space-3) + 108px + var(--palette-height, 0px) + var(--panel-under, 0px));
 		}
 	}
 	/* The shared ghost button, shaped to the pill it sits in. On is the current
@@ -2512,7 +2564,7 @@ import { SeriesStore } from '$lib/series.svelte';
 	.camerror {
 		position: absolute;
 		left: calc(var(--rail-width) + var(--space-4));
-		bottom: calc(var(--statusbar-height) + var(--space-3) + 40px + var(--palette-height, 0px));
+		bottom: calc(var(--statusbar-height) + var(--space-3) + 40px + var(--palette-height, 0px) + var(--panel-under, 0px));
 		z-index: 5;
 		max-width: 42ch;
 		box-shadow: var(--shadow-float);
@@ -2540,6 +2592,12 @@ import { SeriesStore } from '$lib/series.svelte';
 			/* Follows the panel width below; two rules that belong together. */
 			right: calc(clamp(280px, 38vw, 324px) + var(--space-4));
 			width: min(360px, calc(100vw - clamp(300px, 38vw + 20px, 344px) - 2 * var(--space-4)));
+		}
+	}
+	@media (max-width: 1199px) and (orientation: portrait) {
+		.vraagkaart {
+			right: var(--space-4);
+			bottom: calc(var(--statusbar-height) + var(--space-4) + var(--panel-under, 0px));
 		}
 	}
 
@@ -2673,24 +2731,6 @@ import { SeriesStore } from '$lib/series.svelte';
 	.bell.quiet {
 		color: var(--text-2);
 	}
-	/* Over the bed and not above it: a line in the flow would push the bed down. */
-	.tidied {
-		position: absolute;
-		left: 50%;
-		translate: -50% 0;
-		z-index: 60;
-		width: max-content;
-		max-width: min(480px, calc(100% - 2 * var(--space-4)));
-		border-radius: var(--radius-field);
-		background: var(--surface-1);
-		box-shadow: var(--lift-2);
-	}
-	.tidied :global(.notice-body) {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-1) var(--space-4);
-	}
 	.panel-scroll {
 		flex: 1;
 		overflow-y: auto;
@@ -2708,21 +2748,36 @@ import { SeriesStore } from '$lib/series.svelte';
 		padding: 0;
 	}
 
-	/* In a narrow window the panel folds below the canvas, the rail disappears. */
-	@media (max-width: 720px) {
+	/* A tablet held upright: the panel lies under the bed, over the full width. Beside it the
+	   bed kept half the screen at 820, with the panel closed to begin with. The same rule as
+	   `screen.panelBelow`. */
+	@media (max-width: 1199px) and (orientation: portrait) {
 		.main {
-			flex-direction: column;
+			display: grid;
+			grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr);
 		}
+		.main :global(.rail) { grid-row: 1 / 3; }
+		.stage { grid-area: 1 / 2; }
 		.panel {
-			width: 100%;
+			grid-area: 2 / 2;
+			width: auto;
+			height: 37vh;
 			border-left: none;
 			border-top: 1px solid var(--line);
-			max-height: 45vh;
 		}
+		/* Closed, the row of tabs stays: that is what opens it again. */
+		.panel.gone { display: flex; height: auto; }
+		.panel.gone > :global(:not(.tabsrij)) { display: none; }
+		.tabsrij { padding-right: 44px; }
 		.panelgrip {
-			align-self: flex-start;
-			height: 56px;
-			margin-left: 0;
+			grid-area: 2 / 2;
+			align-self: start;
+			justify-self: end;
+			height: 44px;
+			margin: 0;
 		}
+		.panelgrip .pill { width: 32px; height: 32px; border: none; box-shadow: none; }
+		.panelgrip .pill :global(svg) { transform: rotate(90deg); }
+		.panelgrip .pill.closed :global(svg) { transform: rotate(-90deg); }
 	}
 </style>

@@ -14,6 +14,8 @@ from fastapi.testclient import TestClient
 from meerk40t.svgelements import Color
 from PIL import Image
 
+from openkerf_api.drawing import Drawing
+from openkerf_api.edits import DesignEditor, DesignError
 from openkerf_api.palette import LOOKS_THE_SAME, colour_distance
 from openkerf_api.server import ApiServer
 
@@ -282,8 +284,50 @@ def test_a_file_beside_the_bed_comes_onto_it_as_a_whole(client):
     before = places(client)
     ok(client.post("/api/design/nest", json={"ids": ids, "margin_mm": 5, "onto_the_bed": True}))
     after = places(client)
-    assert min(after[i][0] for i in ids) == pytest.approx(0, abs=0.01)
+    assert ok(client.get("/api/job/layers"))["bounds"]["outside_bed"] == 0
     assert len({round(after[i][0] - before[i][0], 2) for i in ids}) == 1
+
+
+def onto_the_bed(client, ids):
+    return client.post("/api/design/nest", json={"ids": ids, "margin_mm": 5, "onto_the_bed": True})
+
+
+def test_loose_work_beside_the_bed_comes_back_as_it_was_drawn(client):
+    """A name without a group round it used to come apart from its frame."""
+    ids = rect(client, 20) + rect(client, 80)
+    ok(client.post("/api/design/move", json={"ids": ids, "dx_mm": 900, "dy_mm": 0}))
+    before = places(client)
+    assert not ok(onto_the_bed(client, ids)).get("apart")
+    after = places(client)
+    assert len({round(after[i][0] - before[i][0], 2) for i in ids}) == 1
+    assert ok(client.get("/api/job/layers"))["bounds"]["outside_bed"] == 0
+
+
+def test_what_lies_on_the_bed_already_stays_where_it_is(client):
+    ids = rect(client, 20) + rect(client, 80)
+    before = places(client)
+    assert ok(onto_the_bed(client, ids))["moved"] == 0
+    assert places(client) == before
+
+
+def test_work_too_far_apart_is_laid_side_by_side_with_frames_whole(client):
+    one, other = rect(client, 20), rect(client, 30)
+    far = rect(client, 80)
+    ok(client.post("/api/design/move", json={"ids": far, "dx_mm": 5000, "dy_mm": 0}))
+    before = places(client)
+    assert ok(onto_the_bed(client, [*one, *other, *far]))["apart"] is True
+    after = places(client)
+    assert len({round(after[i][0] - before[i][0], 2) for i in [*one, *other]}) == 1
+    assert ok(client.get("/api/job/layers"))["bounds"]["outside_bed"] == 0
+
+
+def test_work_larger_than_the_bed_is_refused_and_not_moved(client):
+    ids = rect(client)
+    ok(client.post("/api/design/resize", json={"ids": ids, "x_mm": 0, "y_mm": 0, "width_mm": 5000, "height_mm": 20}))
+    before = places(client)
+    answer = onto_the_bed(client, ids)
+    assert answer.headers["X-OpenKerf-Error"] == "nest.tooLarge"
+    assert places(client) == before
 
 
 @pytest.mark.parametrize("how", ["duplicate", "paste"])
@@ -305,3 +349,76 @@ def test_a_copy_of_loose_shapes_stays_loose(client):
     made = ok(client.post("/api/design/elements/duplicate", json={"ids": ids}))["ids"]
     of = {e["id"]: e["group_id"] for e in design(client)["elements"]}
     assert [of[i] for i in made] == [None, None]
+
+
+# ---------------------------------------------------------------- a text says what it is for
+
+
+def _layer_of(drawing, ids):
+    node = drawing.elements.find_node(ids[0])
+    return [r.parent for r in node._references if r.parent is not None]
+
+
+def test_a_text_to_engrave_stays_out_of_the_cutting_layer(kernel):
+    drawing = Drawing(kernel)
+    cut = drawing._operation(drawing.create_operation("cut")["id"])
+    drawing.set_default_color(drawing._usable_color(cut), cut.id)
+    drawing.create("rect", x_mm=5, y_mm=5, width_mm=60, height_mm=30)
+    assert drawing.current_layer() is cut
+    look = drawing.preview_text(
+        x_mm=10, y_mm=20, text="Jan", font="meerk40t.jhf", font_size_mm=8, burn="engrave"
+    )
+    assert look["layer"] == {"id": None, "type": "op engrave"}
+    made = drawing.create(
+        "text", x_mm=10, y_mm=20, text="Jan", font="meerk40t.jhf", font_size_mm=8, burn="engrave"
+    )
+    [layer] = _layer_of(drawing, made["ids"])
+    assert layer.type == "op engrave"
+    # Before the cut, or the sheet falls out before the name is on it.
+    order = [op.id for op in drawing.layers_in_the_list()]
+    assert order.index(layer.id) < order.index(cut.id)
+    # The next one joins it, and the page says so beforehand.
+    look = drawing.preview_text(x_mm=10, y_mm=26, text="Piet", font="meerk40t.jhf", burn="engrave")
+    assert look["layer"]["id"] == layer.id
+    again = drawing.create(
+        "text", x_mm=10, y_mm=26, text="Piet", font="meerk40t.jhf", burn="engrave"
+    )
+    assert _layer_of(drawing, again["ids"]) == [layer]
+    assert len(drawing.layers_in_the_list()) == 2
+
+
+def test_a_text_goes_to_a_layer_that_is_on(kernel):
+    """In a layer that is off it would not burn, with nothing on the bed to show for it."""
+    drawing = Drawing(kernel)
+    off = drawing._operation(drawing.create_operation("engrave")["id"])
+    off.output = False
+    look = {"x_mm": 10, "y_mm": 20, "text": "Jan", "font": "meerk40t.jhf", "burn": "engrave"}
+    # The only one that fits: the page says that it is off.
+    assert drawing.preview_text(**look)["layer"]["id"] == off.id
+    on = drawing._operation(drawing.create_operation("engrave")["id"])
+    assert drawing.preview_text(**look)["layer"]["id"] == on.id
+
+
+def test_a_text_to_cut_goes_to_the_cutting_layer(kernel):
+    drawing = Drawing(kernel)
+    drawing.create_operation("engrave")
+    made = drawing.create("text", x_mm=10, y_mm=20, text="Jan", font="meerk40t.jhf", burn="cut")
+    [layer] = _layer_of(drawing, made["ids"])
+    assert layer.type == "op cut"
+
+
+def test_placing_a_text_with_its_layer_is_one_undo(kernel):
+    drawing = Drawing(kernel)
+    drawing.create("rect", x_mm=5, y_mm=5, width_mm=60, height_mm=30)
+    before = len(drawing.layers_in_the_list())
+    drawing.create("text", x_mm=10, y_mm=20, text="Jan", font="meerk40t.jhf", burn="engrave")
+    DesignEditor(kernel).undo()
+    assert len(list(kernel.elements.elems())) == 1
+    assert len(drawing.layers_in_the_list()) == before
+
+
+def test_a_text_for_something_else_is_refused(kernel):
+    with pytest.raises(DesignError) as refused:
+        Drawing(kernel).create("text", x_mm=1, y_mm=1, text="Jan", burn="melt")
+    assert refused.value.code == "draw.textBurn"
+    assert not list(kernel.elements.elems())

@@ -181,7 +181,7 @@ await page.keyboard.press('Alt+p');
 await page.waitForTimeout(800);
 const empty = await page.evaluate(() => {
 	const row = [...document.querySelectorAll('[role="menuitem"], button')].find((n) =>
-		n.textContent.includes('Show cut path')
+		n.textContent.trim().startsWith('Preview')
 	);
 	return { dialog: !!document.querySelector('[role="dialog"]'), row: row?.textContent?.trim() ?? null };
 });

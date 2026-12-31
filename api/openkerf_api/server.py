@@ -607,13 +607,14 @@ class ApiServer:
             # A question is never worth a start.
             self.kernel.channel("console")(f"Nothing to ask after this job: {error!r}")
             asks = []
-        return {"names": self.cutpath.layer_names(), "asks": asks}
+        return {"names": self.cutpath.layer_names(), "asks": asks, "work": self._work()}
 
     def _path_of_a_burn(self, plan, noted=None) -> dict:
         """What the burn screen draws, and what it asks when the job is done."""
         noted = noted or self._layers_of_a_burn()
         path = self.cutpath.of_a_burn(plan, noted["names"])
-        return {**path, "asks": self.outcome.burned(noted["asks"], path)}
+        # Of which work it is: the bed shows the progress only on that same drawing.
+        return {**path, "work": noted["work"], "asks": self.outcome.burned(noted["asks"], path)}
 
     def _setting_for(self, layer_type: str) -> dict | None:
         return sheet_settings.setting_for(layer_type, *self._settings_here())
@@ -2209,7 +2210,7 @@ class ApiServer:
             fields = {
                 name: body.get(name)
                 for name in (
-                    "x_mm", "y_mm", "text", "font", "font_size_mm", "spacing", "align"
+                    "x_mm", "y_mm", "text", "font", "font_size_mm", "spacing", "align", "burn"
                 )
             }
             return await look(
@@ -3501,6 +3502,8 @@ class ApiServer:
 
         @app.post("/api/design/nest", dependencies=write)
         def nest_elements(body: dict):
+            sheet = self._active_sheet() or {}
+            size = (sheet.get("width_mm"), sheet.get("height_mm"))
             return manage(
                 self.nesting.nest,
                 body.get("ids") or [],
@@ -3508,6 +3511,8 @@ class ApiServer:
                 body.get("origin_x_mm", 0.0),
                 body.get("origin_y_mm", 0.0),
                 bool(body.get("onto_the_bed")),
+                size if all(size) else None,
+                self.drawing.bed_mm(),
             )
 
         @app.post("/api/design/generate/preview")

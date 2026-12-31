@@ -8,12 +8,14 @@
 	 */
 	import { i18n, t } from '$lib/i18n/index.svelte';
 	import { typed } from '$lib/i18n/core';
-	import type { DesignStore } from '$lib/design.svelte';
+	import { layerNamed, layerNumber, type DesignStore } from '$lib/design.svelte';
 	import type { EditController } from '$lib/edits.svelte';
 	import { NEW_TEXT, type PanelPages, type TextValues } from '$lib/panel-page.svelte';
 	import FontPicker from './FontPicker.svelte';
 	import NumberField from './NumberField.svelte';
 	import PanelPage from './PanelPage.svelte';
+	import Segmented from './Segmented.svelte';
+	import { kindKey, layerLabel } from '$lib/layers';
 
 	let {
 		pages,
@@ -63,7 +65,8 @@
 			font: values.font,
 			font_size_mm: typed(values.size),
 			spacing: typed(values.spacing),
-			align: values.align
+			align: values.align,
+			...(at ? { burn: values.burn } : {})
 		}
 	);
 	const why = $derived(
@@ -90,6 +93,15 @@
 		);
 	});
 
+	/** Where the new text goes, by the name the Layers tab has for it. */
+	const goesTo = $derived.by(() => {
+		const layer = at ? pages.preview?.layer : null;
+		if (!layer) return null;
+		const there = design.operations.find((op) => op.id === layer.id);
+		const number = there ? layerNumber(design.design, there.id) : null;
+		if (!there || number === null) return t('text.newLayer', { kind: t(kindKey(layer.type)) });
+		return t(there.output ? 'text.goesTo' : 'text.goesToOff', { layer: layerNamed(number, layerLabel(there)) });
+	});
 	const shown = $derived(pages.preview?.shapes[0]);
 	const short = $derived(
 		options && options.text.length > 24 ? `${options.text.slice(0, 23)}…` : (options?.text ?? '')
@@ -123,6 +135,22 @@
 				<span>{t('text.label')}</span>
 				<input type="text" bind:value={values.text} placeholder={t('text.placeholder')} />
 			</label>
+			{#if at}
+				<div class="burn">
+					<Segmented
+						label={t('text.burn')}
+						options={[
+							{ value: 'engrave' as const, label: t('text.burn.engrave') },
+							{ value: 'cut' as const, label: t('text.burn.cut') }
+						]}
+						bind:value={values.burn}
+					/>
+					<p class="help goes">
+						{#if values.burn === 'cut'}{t('text.burn.cutWarn')}{/if}
+						{goesTo ?? ''}
+					</p>
+				</div>
+			{/if}
 			<div class="row">
 				<NumberField label={t('text.height')} bind:value={values.size} step={0.5} min={0.5} max={500} />
 				<NumberField label={t('text.tracking')} bind:value={values.spacing} step={0.05} min={0.1} max={10} />
@@ -152,6 +180,9 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-3);
 	}
+	.burn { display: grid; gap: var(--space-2); }
+	/* Room for its line from the start, so nothing below it moves when the answer comes. */
+	.goes { min-height: 1.4em; margin: 0; }
 	.row {
 		display: grid;
 		grid-template-columns: 1fr 1fr;

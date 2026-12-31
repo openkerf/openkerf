@@ -71,7 +71,7 @@ const WINDOWS: Window[] = [
 			}),
 		open: fromProject(/^New/)
 	},
-	{ key: 'cutpath.title', open: fromBed(/^Show cut path/) },
+	{ key: 'cutpath.title', open: fromBed(/^Preview/) },
 	{ key: 'library.title', open: fromBed(/^Material library/) },
 	{ key: 'testgrid.title', open: fromBed(/^Test grid/) },
 	{ key: 'gen.title', open: fromBed(/^Generators/) },
@@ -94,13 +94,6 @@ const WINDOWS: Window[] = [
 		open: async (page) => {
 			await page.locator('.camstrip .cam').first().click();
 			await page.locator('.camstrip .cam').nth(1).click();
-		}
-	},
-	{
-		key: 'preview.whatBurns',
-		open: async (page) => {
-			await burnTab(page);
-			await page.locator('button.enlarge').first().click({ timeout: 15000 });
 		}
 	},
 	{

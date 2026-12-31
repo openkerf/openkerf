@@ -230,6 +230,9 @@ export type Context = {
 	snap: boolean;
 	/** Are the layer numbers shown? */
 	layerNumbers: boolean;
+	/** The bed as the material, and whether there is one to look like. */
+	asMaterial?: boolean;
+	material?: boolean;
 	/** Is the bed empty? */
 	empty: boolean;
 	/** Is there a project, with a file and versions of it? */
@@ -319,6 +322,7 @@ export type Handlers = {
 	zoom: (what: 'all' | 'selection' | 'bed' | 'hundred') => void;
 	snap: () => void;
 	layerNumbers: () => void;
+	asMaterial: () => void;
 	rescue: () => void;
 	/** Open the cut-path window: the order, the travel and the clock (gap S1). */
 	cutPath: () => void;
@@ -1080,6 +1084,14 @@ export function canvasMenu(
 					label: t('action.layerNumbers'),
 					on: ctx.layerNumbers,
 					run: h.layerNumbers
+				},
+				{
+					id: 'asMaterial',
+					label: t('action.asMaterial'),
+					on: Boolean(ctx.asMaterial && ctx.material),
+					explain: t('explain.asMaterial'),
+					off: ctx.material ? undefined : t('canvas.asMaterial.none'),
+					run: h.asMaterial
 				}
 			]
 		},

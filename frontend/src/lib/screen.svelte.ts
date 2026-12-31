@@ -24,9 +24,12 @@ function matches(query: string): boolean {
 /** A screen under a finger, of any width: an iPad of 1366 px is a tablet too. */
 const TOUCH = '(hover: none) and (pointer: coarse)';
 const TABLET = `(max-width: ${TABLET_MAX}px)`;
+const UPRIGHT = `${TABLET} and (orientation: portrait)`;
 
 class Screen {
 	tablet = $state(matches(TABLET));
+	/** Held upright: the panel lies under the bed and not beside it. */
+	panelBelow = $state(matches(UPRIGHT));
 
 	get desktop() {
 		return !this.tablet;
@@ -73,13 +76,17 @@ class Screen {
 	follow(): () => void {
 		if (typeof window === 'undefined' || !window.matchMedia) return () => {};
 		const tablet = window.matchMedia(TABLET);
+		const upright = window.matchMedia(UPRIGHT);
 		const update = () => {
 			this.tablet = tablet.matches;
+			this.panelBelow = upright.matches;
 		};
 		update();
 		tablet.addEventListener('change', update);
+		upright.addEventListener('change', update);
 		return () => {
 			tablet.removeEventListener('change', update);
+			upright.removeEventListener('change', update);
 		};
 	}
 }

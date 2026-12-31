@@ -1213,7 +1213,7 @@ if (wanted('29')) {
 		// The pre-flight builds its estimate first; the button under the drawing only
 		// exists once the panel has drawn the pre-flight at all.
 		await page.waitForTimeout(3000);
-		await page.locator('button', { hasText: 'Show cut path' }).first().click();
+		await page.locator('button', { hasText: 'Preview' }).first().click();
 		await page.waitForSelector(`${DIALOG} .cp`, { timeout: 30000 });
 		const scrub = page.locator(`${DIALOG} input[type="range"]`).first();
 		const max = Number(await scrub.getAttribute('max'));
@@ -2475,6 +2475,22 @@ if (wanted('59')) {
 		});
 	} finally {
 		await machineState(AT_REST);
+		await api('PATCH', `/api/sheets/${sheet.id}`, { material_id: null, thickness_mm: null });
+	}
+}
+
+/** The bed as the material, at a desk, and the same on a tablet held upright. */
+if (wanted('61') || wanted('62')) {
+	await seed();
+	const sheet = (await api('GET', '/api/sheets')).sheets.find((one) => one.active);
+	const birch =
+		(await api('GET', '/api/library/materials')).find((one) => one.name === 'Berkentriplex') ??
+		(await api('POST', '/api/library/materials', { name: 'Berkentriplex' }));
+	await api('PATCH', `/api/sheets/${sheet.id}`, { material_id: birch.id, thickness_mm: 3 });
+	try {
+		await scene('61-bed-material.png', '/?tab=layers', {});
+		await scene('62-upright.png', '/?tab=layers', { width: 820, height: 1180 });
+	} finally {
 		await api('PATCH', `/api/sheets/${sheet.id}`, { material_id: null, thickness_mm: null });
 	}
 }

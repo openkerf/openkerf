@@ -6,8 +6,17 @@
  * was made of (`/api/job/burning`) and not the drawing: with a zero point, a tile or a
  * series those two are not the same.
  */
-import { currentJob, gotThrough, isFinished, type Device, type Job, type JobEnded } from './api';
-import type { CutPathAnswer } from './cutpath';
+import {
+	currentJob,
+	gotThrough,
+	isFinished,
+	jobFigures,
+	type Device,
+	type Job,
+	type JobEnded,
+	type JobPhase
+} from './api';
+import { burnedAt, planSeconds, stepPath, type CutPathAnswer } from './cutpath';
 import { apiError } from './i18n/core.ts';
 import { keep, t } from './i18n/index.svelte';
 
@@ -23,7 +32,7 @@ export type Ask = {
 	material_name: string | null;
 	thickness_mm: number;
 };
-type Burning = CutPathAnswer & { id?: string; asks?: Ask[] };
+export type Burning = CutPathAnswer & { id?: string; asks?: Ask[]; /** The drawing it was made from (`Document.work`). */ work?: string };
 
 /** `over`: it is gone and nobody said how. Never read as done. */
 export type Outcome = 'done' | 'stopped' | 'failed' | 'over';
@@ -283,6 +292,47 @@ export class BurnScreen {
 			if (this.#burn === burn) this.loading = false;
 		}
 	}
+}
+
+/**
+ * What of the job is burned by now, for every place that draws it: the burn screen and the
+ * bed. Call it while a component is made; `live` is hearing from the machine.
+ */
+export function burnedSoFar(get: () => { burn: BurnScreen; phase: JobPhase; live: boolean }) {
+	const steps = $derived(get().burn.path?.steps ?? []);
+	const fragments = $derived(steps.map((step) => (step.k === 'move' ? '' : stepPath(step))));
+	const goes = $derived(get().live && get().phase === 'burning' && get().burn.outcome === null);
+	// Two heartbeats are two seconds apart; in between the clock runs on by itself.
+	let now = $state(Date.now());
+	$effect(() => {
+		if (!goes) return;
+		const timer = setInterval(() => (now = Date.now()), 500);
+		return () => clearInterval(timer);
+	});
+	const seconds = $derived.by(() => {
+		const { burn, phase } = get();
+		if (burn.outcome === 'done') return Infinity;
+		if (!burn.job) return 0;
+		const { estimated } = jobFigures(burn.job, phase);
+		const since = goes ? (now - burn.heard) / 1000 : 0;
+		return planSeconds(
+			{ ...burn.job, estimated },
+			burn.path?.seconds ?? 0,
+			Math.min(3, Math.max(0, since))
+		);
+	});
+	const burned = $derived(burnedAt(steps, fragments, seconds));
+	return {
+		get steps() {
+			return steps;
+		},
+		get fragments() {
+			return fragments;
+		},
+		get burned() {
+			return burned;
+		}
+	};
 }
 
 export const burnScreen = new BurnScreen();

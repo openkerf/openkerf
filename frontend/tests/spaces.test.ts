@@ -292,7 +292,7 @@ test('the cut path: drawing, player and numbers in one look', async (t) => {
 	await twoLayers();
 	for (const size of SIZES)
 		await on(size, async (page) => {
-			await press(page, page.getByRole('button', { name: 'Show cut path' }).first());
+			await press(page, page.getByRole('button', { name: 'Preview' }).first());
 			await page.waitForSelector('[role="dialog"] svg[role="img"]', { timeout: 40000 });
 			await page.waitForTimeout(800);
 			const seen = await page.evaluate(() => {

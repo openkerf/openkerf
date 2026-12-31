@@ -130,8 +130,9 @@ export type SourceLabel = {
 export function sourceLabel({
 	source,
 	tested,
-	tested_in
-}: Pick<Preset, 'source' | 'tested' | 'tested_in'>): SourceLabel {
+	tested_in,
+	import_batch
+}: Pick<Preset, 'source' | 'tested' | 'tested_in' | 'import_batch'>): SourceLabel {
 	if (tested_in === 'job')
 		return {
 			text: t('source.verified'),
@@ -147,6 +148,16 @@ export function sourceLabel({
 			icon: 'pen',
 			means: t('source.changed.means'),
 			advice: t('source.changed.advice')
+		};
+	// Taken from the starting values, by the button or with a material (`starter.BATCH_PREFIX`).
+	// "Imported" is for a file somebody chose: whoever tapped a material imported nothing.
+	if (source === 'geimporteerd' && import_batch?.startsWith('presetariat'))
+		return {
+			text: t('source.starting'),
+			tone: 'warn',
+			icon: 'alert',
+			means: t('source.starting.means'),
+			advice: t('source.starting.advice')
 		};
 	const table: Record<Preset['source'], SourceLabel> = {
 		testraster: {

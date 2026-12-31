@@ -81,6 +81,16 @@ def test_each_job_in_the_queue_keeps_its_own_picture(client, server, kernel, mon
     assert burning() == two
 
 
+def test_the_picture_says_which_drawing_it_is_of(client, server):
+    """The bed shows the progress on that drawing only, and not on what it became."""
+    a_square(client)
+    server.commands.start_job("One")
+    work = lambda: client.get("/api/design").json()["work"]  # noqa: E731
+    assert client.get("/api/job/burning").json()["work"] == work()
+    a_square(client)
+    assert client.get("/api/job/burning").json()["work"] != work()
+
+
 def test_the_picture_belongs_to_the_machine_it_burns_on(client, server, kernel, monkeypatch):
     a_square(client)
     server.commands.start_job("One")
@@ -122,9 +132,9 @@ def test_a_raster_comes_with_its_picture_the_right_way_round(server, kernel):
     alpha = picture.getchannel("A")
     left = alpha.crop((0, 0, alpha.width // 6, alpha.height)).resize((1, 1)).getpixel((0, 0))
     assert left > 200
-    # The window that is looked at before a burn stays as light as it was.
-    assert all("img" not in s for s in
-               server.commands.preview_plan(server.cutpath.harvest)["steps"])
+    # The preview before a burn shows the same picture.
+    seen = [s for s in server.commands.preview_plan(server.cutpath.harvest)["steps"] if s["k"] == "raster"]
+    assert [s["img"] for s in seen] == [s["img"] for s in rasters]
 
 
 def test_it_costs_a_start_next_to_nothing(server, kernel):

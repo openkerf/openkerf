@@ -309,6 +309,7 @@ const BOARD_OR_SNAP = [
 	'import.', // "op een testraster gebrand"
 	'library.', // the evidence behind a setting
 	'source.verified',
+	'source.starting',
 	'source.changed',
 	'sheetMat.noPresets',
 	'sheetMat.noCommon',

@@ -37,9 +37,22 @@ class Nesting:
         return self.kernel.elements
 
     def nest(
-        self, ids, margin_mm=3.0, origin_x_mm=0.0, origin_y_mm=0.0, onto_the_bed=False
+        self,
+        ids,
+        margin_mm=3.0,
+        origin_x_mm=0.0,
+        origin_y_mm=0.0,
+        onto_the_bed=False,
+        sheet_mm=None,
+        bed_mm=None,
     ) -> dict:
-        """`onto_the_bed`: to get at work beside the bed; then one thing is enough."""
+        """
+        `onto_the_bed`: to get at work beside the bed; then one thing is enough.
+
+        Where the work fits it moves as one piece, onto the sheet or else onto the bed, and
+        nothing in it changes places: a name keeps its frame. Only what is too far apart for
+        that is laid side by side, and then shapes that lie over each other stay together.
+        """
         from meerk40t.core.units import UNITS_PER_MM
 
         margin = _finite(margin_mm, "margin_mm")
@@ -93,7 +106,21 @@ class Nesting:
                 code="nest.needsTwo",
             )
 
-        width_mm = self._bed_width()
+        if onto_the_bed:
+            whole = self._around(boxes)
+            for frame in (sheet_mm, bed_mm):
+                if frame and whole["width"] <= frame[0] + 0.01 and whole["height"] <= frame[1] + 0.01:
+                    to_x = min(max(whole["x"], 0.0), frame[0] - whole["width"])
+                    to_y = min(max(whole["y"], 0.0), frame[1] - whole["height"])
+                    moved = self._place([{**whole, "to_x": to_x, "to_y": to_y}])
+                    return {
+                        "moved": moved,
+                        "used_width_mm": round(whole["width"], 1),
+                        "used_height_mm": round(whole["height"], 1),
+                    }
+            boxes = self._together(boxes)
+
+        width_mm = bed_mm[0] if onto_the_bed and bed_mm else self._bed_width()
         widest = max(box["width"] for box in boxes)
         usable = max(width_mm - 2 * origin_x, widest + margin)
 
@@ -110,9 +137,29 @@ class Nesting:
             x += box["width"] + margin
             shelf = max(shelf, box["height"])
 
+        used_height = (y + shelf) - origin_y
+        if onto_the_bed and bed_mm and (
+            widest > bed_mm[0] + 0.01 or used_height > bed_mm[1] + 0.01
+        ):
+            width, height = round(bed_mm[0]), round(bed_mm[1])
+            raise DesignError(
+                f"The work does not fit on the bed of {width} × {height} mm. Make it smaller "
+                "or spread it over more sheets.",
+                code="nest.tooLarge",
+                values={"width": width, "height": height},
+            )
+        return {
+            "moved": self._place(placed),
+            #: Laid side by side: the distances between the shapes are not what they were.
+            "apart": onto_the_bed and len(placed) > 1,
+            "used_width_mm": round(usable, 1),
+            "used_height_mm": round(used_height, 1),
+        }
+
+    def _place(self, boxes) -> int:
         moved = 0
         with self.elements.undoscope("Nest"):
-            for box in placed:
+            for box in boxes:
                 dx = box["to_x"] - box["x"]
                 dy = box["to_y"] - box["y"]
                 if abs(dx) < 0.001 and abs(dy) < 0.001:
@@ -121,13 +168,41 @@ class Nesting:
                 # selection, so the distances between them stay exact.
                 self.editor.move(box["ids"], dx, dy)
                 moved += len(box["ids"])
+        return moved
 
-        used_height = (y + shelf) - origin_y
+    @staticmethod
+    def _around(boxes) -> dict:
+        """One box around several, with everything that is in them."""
+        x = min(box["x"] for box in boxes)
+        y = min(box["y"] for box in boxes)
         return {
-            "moved": moved,
-            "used_width_mm": round(usable, 1),
-            "used_height_mm": round(used_height, 1),
+            "ids": [i for box in boxes for i in box["ids"]],
+            "x": x,
+            "y": y,
+            "width": max(box["x"] + box["width"] for box in boxes) - x,
+            "height": max(box["y"] + box["height"] for box in boxes) - y,
         }
+
+    @classmethod
+    def _together(cls, boxes) -> list[dict]:
+        """Boxes that lie over each other become one: a name goes with its frame."""
+        apart: list[dict] = []
+        for box in boxes:
+            while True:
+                over = [
+                    other
+                    for other in apart
+                    if box["x"] <= other["x"] + other["width"]
+                    and other["x"] <= box["x"] + box["width"]
+                    and box["y"] <= other["y"] + other["height"]
+                    and other["y"] <= box["y"] + box["height"]
+                ]
+                if not over:
+                    break
+                apart = [other for other in apart if other not in over]
+                box = cls._around([box, *over])
+            apart.append(box)
+        return apart
 
     @classmethod
     def _members(cls, groep) -> list:

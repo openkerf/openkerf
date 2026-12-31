@@ -962,25 +962,22 @@ class MachineScanner:
     # -------------------------------------------------------------------- usb
 
     def _scan_usb(self, notes: list, searched: list) -> list[dict]:
+        # pyusb is there or not, and so is the library it needs (libusb): on a Mac without it
+        # the search said "NoBackendError" on the screen.
         try:
             import usb.core
-        except ImportError:
+            devices = list(usb.core.find(find_all=True))
+        except Exception as e:  # noqa: BLE001 — libusb throws a whole zoo
+            missing = isinstance(e, ImportError) or type(e).__name__ == "NoBackendError"
             notes.append(
                 note(
                     "machine.scan.noUsb",
-                    "USB was not searched: this computer misses the software for it (pyusb).",
+                    "USB was not searched: this computer misses the software for it.",
                 )
-            )
-            return []
-
-        try:
-            devices = list(usb.core.find(find_all=True))
-        except Exception as e:  # noqa: BLE001 — libusb throws a whole zoo
-            notes.append(
-                note(
+                if missing
+                else note(
                     "machine.scan.usbDenied",
-                    "USB was not searched: this computer gave no access to it ({error}).",
-                    error=type(e).__name__,
+                    "USB was not searched: this computer gave no access to it.",
                 )
             )
             return []

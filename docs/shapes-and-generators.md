@@ -22,6 +22,8 @@ Pick **Text** in the tool rail and click the bed. The page **Place text** opens 
 
 ![The page Place text in the panel on the right, with an arrow back beside its title: the field Text reading "Made on the 5030", Height (mm) 10, Letter spacing 1, Alignment on Left and a closed fold "Font: Default". On the bed the same words stand in the accent colour, larger than the lettering that is already there. At the foot of the page “Made on the 5030” comes at X 270.7 and Y 182.8 mm., with Cancel and Place.](images/20-text.png)
 
+Under the text you choose what happens to it: **Engrave** or **Cut**. Engraving comes first, because letters that are cut fall out of the material, and the page says so when you choose it. The line under it says where the text goes, for example `Goes in Layer 2 · Name.` A layer that is on goes first; when only one that is off fits, the line says that the text does not burn. When there is no layer for it yet, one is made. After **Place** the text stays selected.
+
 Four fields decide the shape:
 
 - **Text** — one line. Enter places it straight away.

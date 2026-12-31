@@ -65,7 +65,7 @@ PLANNED_SEGMENT_LIMIT = 8000
 #: hatch effect multiplies inside the plan, not in the tree).
 STEP_LIMIT = 20000
 
-#: A raster on the burn screen: its longest side in pixels, and what all of them together
+#: A raster in a picture of the job: its longest side in pixels, and what all of them together
 #: may weigh. Past that the rest is drawn as a box.
 PICTURE_PIXELS = 480
 PICTURE_BYTES = 1_500_000
@@ -469,12 +469,12 @@ class CutPath:
                     burn["burned"].append(str(layer))
         if steps > STEP_LIMIT:
             return {**burn, "state": "limited"}
-        payload = self.harvest(plan, pictures=True, names=names)
+        payload = self.harvest(plan, names=names, lengths=False)
         return {**payload, **burn, "state": "limited" if payload["limited"] else "ready"}
 
     # --------------------------------------------------------------- harvest
 
-    def harvest(self, plan, pictures=False, names=None) -> dict:
+    def harvest(self, plan, names=None, lengths=True) -> dict:
         """
         The built plan as plain data, while the lock is still held.
 
@@ -531,11 +531,11 @@ class CutPath:
                 continue
             # The lengths are for the window. Not for a burn, where the start waits: this
             # sum is quadratic, 8.4 s for 12,800 steps.
-            last = {} if pictures else flat.provide_statistics(include_start=False)[-1]
+            last = flat.provide_statistics(include_start=False)[-1] if lengths else {}
             for item, times in zip(items, self._clock(flat, items, clock, self.kernel.device)):
                 step = self._step(item, times, mm, names, used)
                 if step is not None:
-                    if pictures and step["k"] == "raster" and drawn < PICTURE_BYTES:
+                    if step["k"] == "raster" and drawn < PICTURE_BYTES:
                         step["img"] = _picture(item, step.pop("mirrored"))
                         drawn += len(step["img"] or "")
                     step.pop("mirrored", None)
