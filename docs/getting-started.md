@@ -338,8 +338,10 @@ new one.
 
 A version is kept before your first change after opening, at most every ten minutes while
 you work, each time you press **Save**, before the project becomes empty and before you go
-back. The twenty newest stay, and the last one of each day for two weeks. Together the
-versions of all projects take 500 MB at most; then the oldest go first.
+back. The twenty newest stay, and the last one of each day for two weeks. The last one of
+each project always stays; the older ones of all projects together take 500 MB at most. Over
+that, the project that takes the most room gives up its oldest ones, so a project full of
+photos does not cost another its history.
 
 ![The Previous versions window: a row per version with a small picture, the date and time, and the buttons Open as a copy and Restore this version.](images/55-versions.png)
 

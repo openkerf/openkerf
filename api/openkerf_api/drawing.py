@@ -358,6 +358,7 @@ class Drawing:
                 geometry.line(at(start), at(end))
 
         self.stand_apart()
+        before_ops = {id(o) for o in self.elements.ops()}
         with self.elements.undoscope("Draw path"):
             node = self.elements.elem_branch.add(
                 geometry=geometry,
@@ -372,7 +373,7 @@ class Drawing:
             # stroke #e5484d, so it drew itself grey-dotted on the bed and burned nothing.
             # Inside the same undoscope, for the same reason as in `create`: laying down a
             # shape is one step, so one undo.
-            self._single_layer(node)
+            self._file_drawn(node, before_ops, closed=closed)
         self.elements.set_emphasis([node])
         self._refresh()
         return {"ids": [node.id], "type": node.type}
@@ -409,7 +410,7 @@ class Drawing:
             if created:
                 self.elements.validate_ids()
                 for node in created:
-                    self._single_layer(node)
+                    self._file_drawn(node, before_ops, closed=kind in ("rect", "ellipse", "circle"))
                 self._seed_from_memory(before_ops)
         if not created:
             raise fault("The engine drew nothing.")
@@ -465,6 +466,54 @@ class Drawing:
             yield
         finally:
             root.last_font = previous
+
+    def current_layer(self):
+        """
+        The layer new work goes to: the one that was chosen, as long as it is there in the
+        colour for new work, and otherwise the first one in that colour.
+
+        Two layers can share a colour. Measured with an area layer chosen beside a cut layer
+        in the same red: the row of the area was in hand, and the rectangle was cut.
+        """
+        try:
+            colour = normalise(str(self.elements.default_stroke.hexrgb))
+        except (AttributeError, TypeError, ValueError):
+            return None
+        same = [op for op in self.layers_in_the_list() if self._usable_color(op) == colour]
+        return next((op for op in same if op.id == self._layer_chosen), same[0] if same else None)
+
+    def _file_drawn(self, node, before_ops: set, closed: bool = False) -> None:
+        """
+        A shape that was just drawn, in the current layer when that can hold it.
+
+        The engine only looks for a line layer. Measured with an area layer in the colour
+        for new work, where the strip says "Your next drawing goes on" that layer: a
+        rectangle got a new line layer beside it, in the same colour. In an area layer a
+        closed shape is filled as well (see `fill`): without it only its outline burns, and
+        nobody draws in an area layer for that. A text counts as closed when its letters
+        have an inside; those of a single-line font do not.
+        """
+        from meerk40t.svgelements import Color
+
+        from .nodes import Nodes
+
+        current = self.current_layer()
+        if current is None or node.type not in getattr(current, "_allowed_elements", ()):
+            self._single_layer(node)
+            return
+        if effects.wobbled(node):
+            effects.leave_layers(node)
+            return
+        if [r.parent for r in getattr(node, "_references", []) if r.parent] == [current]:
+            return
+        effects.leave_layers(node)
+        current.add_reference(node)
+        if current.type == "op raster" and node.type in self.FILLABLE:
+            if closed or Nodes(self.kernel).closed(node.as_geometry()):
+                node.fill = Color(self._shape_color(node))
+        for op in list(self.elements.ops()):
+            if id(op) not in before_ops and not op.children:
+                op.remove_node()
 
     def _single_layer(self, node) -> None:
         """
@@ -2695,6 +2744,8 @@ class Drawing:
         self.elements.validate_ids()
         self.user_operations.discard(operation_id)
         self.user_operations.add(fresh.id)
+        if self._layer_chosen == operation_id:
+            self._layer_chosen = fresh.id
         self._refresh()
         return {
             "id": fresh.id,
@@ -3062,7 +3113,7 @@ class Drawing:
                 through |= {id(node) for node in chosen}
         return through
 
-    def set_default_color(self, color: str) -> dict:
+    def set_default_color(self, color: str, layer_id: str | None = None) -> dict:
         """
         De colour waarin fresh work getekend wordt.
 
@@ -3075,14 +3126,17 @@ class Drawing:
         wanted = self._valid_color(color)
         self.elements.default_stroke = Color(wanted)
         self._colour_chosen = normalise(wanted)
+        self._layer_chosen = layer_id
         return {"color": wanted}
 
     #: The colour somebody took for new work, as opposed to one we moved to.
     _colour_chosen: str | None = None
+    #: The layer that was chosen with it, for when another one has that colour too.
+    _layer_chosen: str | None = None
 
     def default_color(self) -> str | None:
         """
-        The colour new work is drawn in, always a colour from the palette.
+        The colour new work is drawn in: one of the palette, or of a layer somebody chose.
 
         The engine starts at `#0000ff`, and that colour is in none of the ten swatches
         under the canvas. That produced a strip in which no swatch was on while a colour
@@ -3099,6 +3153,10 @@ class Drawing:
         except (AttributeError, TypeError, ValueError):
             colour = None
         palet = {normalise(c) for c in self.PALETTE}
+        if colour == self._colour_chosen:
+            # A layer with a colour of its own can be in hand too: a photo's area layer, or
+            # one of an imported file. For as long as it is there.
+            palet |= {self._usable_color(op) for op in self.layers_in_the_list()}
         if colour is not None and colour not in palet:
             self._shift_default(self.PALETTE[0])
         return self.stand_apart() or colour

@@ -343,15 +343,53 @@ function halfToEven(value: number): number {
  *
  * The one the user chose for as long as it exists; a layer that is gone (removed, undone,
  * turned into another kind) is never shown. Then the first layer of the selection in burn
- * order, and otherwise the first of the list.
+ * order, then the layer new work goes to, and otherwise the first of the list.
  */
 export function chosenLayer(
 	wanted: string | null,
 	layerIds: string[],
-	selectionLayers: string[]
+	selectionLayers: string[],
+	current: string | null = null
 ): string | null {
 	if (wanted && layerIds.includes(wanted)) return wanted;
-	return layerIds.find((id) => selectionLayers.includes(id)) ?? layerIds[0] ?? null;
+	return (
+		layerIds.find((id) => selectionLayers.includes(id)) ??
+		(current && layerIds.includes(current) ? current : null) ??
+		layerIds[0] ??
+		null
+	);
+}
+
+type Inked = Pick<DesignOperation, 'id' | 'type' | 'color'>;
+const ink = (colour: string | null | undefined) => (colour ?? '').trim().toLowerCase();
+
+/** What the server says about new work: its colour, and the layer that was chosen. */
+type ForNewWork = { default_color: string | null; default_layer: string | null };
+
+/**
+ * The layer new work goes to: the one that was chosen, as long as it has the colour for new
+ * work, and otherwise the first in that colour. The server files a drawn shape by the same
+ * rule (`Drawing.current_layer`).
+ */
+export function currentLayer(
+	layers: Inked[],
+	forNew: ForNewWork | null | undefined
+): string | null {
+	const wanted = ink(forNew?.default_color);
+	const same = wanted ? layers.filter((op) => ink(op.color) === wanted) : [];
+	return (same.find((op) => op.id === forNew?.default_layer) ?? same[0])?.id ?? null;
+}
+
+/**
+ * The colour that new work gets when this layer is chosen, or null when nothing changes:
+ * new work goes there already, or nothing can be drawn into it (a photo, points).
+ */
+export function colourForNewWork(
+	layer: Inked | null | undefined,
+	current: string | null
+): string | null {
+	if (!layer?.color || !['op cut', 'op engrave', 'op raster'].includes(layer.type)) return null;
+	return layer.id === current ? null : layer.color;
 }
 
 /** What tells one layer from another, beyond an id the engine may hand out again. */

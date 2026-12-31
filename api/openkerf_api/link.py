@@ -171,7 +171,7 @@ class MachineLink(Protocol):
     carries_jobs: bool
 
     def start_job(self, rd: bytes, name: str | None = None,
-                  estimate_seconds: float | None = None) -> None:
+                  estimate_seconds: float | None = None, head=None) -> None:
         """
         Stream a complete RD file (`CommandRunner.build_job_bytes()`) to the machine, which
         burns it as it arrives. Returns once streaming has *started* — the file goes out on
@@ -181,19 +181,21 @@ class MachineLink(Protocol):
 
         `estimate_seconds` is how long the job's own cut plan says the burn takes
         (`CommandRunner.build_job_bytes`); the link keeps it with the job and hands it
-        back in `job()`, so the estimate belongs to the job it was made for.
+        back in `job()`, so the estimate belongs to the job it was made for. `head` is
+        the `HeadClock` of that same plan: the link tells it where the head is.
         """
 
     def job(self) -> dict | None:
         """
         The job this link last started, or `None` if none:
         `{"name", "phase", "sent", "total", "detail", "started", "finished",
-        "estimate_seconds", "running_seconds"}` where `phase` is "sending" | "running" |
+        "estimate_seconds", "running_seconds", "head"}` where `phase` is "sending" | "running" |
         "paused" | "done" | "stopped" | "failed", `sent`/`total` count confirmed packets,
         `started`/`finished` are `time.time()` stamps, `detail` is a sentence for
         "failed"/"stopped", `estimate_seconds` is what `start_job` was given and
-        `running_seconds` the time the job has spent in "running" (`BurnClock`). Never
-        raises.
+        `running_seconds` the time the job has spent in "running" (`BurnClock`). `head` is
+        `None` until the head was seen on the plan, then `{"plan_seconds",
+        "left_seconds", "followed"}`. Never raises.
         """
 
 
@@ -234,6 +236,12 @@ class BurnClock:
         if self._since is None:
             return self._ran
         return self._ran + max(0.0, self._now() - self._since)
+
+    def seconds_at(self, moment: float) -> float | None:
+        """The same at a moment just past, or `None` when it was not burning then."""
+        if self._since is None or moment < self._since:
+            return None
+        return self._ran + moment - self._since
 
 
 #: The phases of `MachineLink.job()` in which the job is still on the line: the machine
@@ -412,7 +420,7 @@ class EngineLink:
     carries_jobs = False
 
     def start_job(self, rd: bytes, name: str | None = None,
-                  estimate_seconds: float | None = None) -> None:
+                  estimate_seconds: float | None = None, head=None) -> None:
         raise ConnectionError(
             "The engine's line does not take an RD file; this machine burns through "
             "the spooler. Nothing has been sent.")

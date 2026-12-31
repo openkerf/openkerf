@@ -518,15 +518,30 @@ export function burnedAt(
 /**
  * Where a job is on the clock of its plan.
  *
- * A Ruida's job counts its own burning time, and that is the clock of the plan. Another
+ * A Ruida's job counts its own burning time, and that is the clock of the plan until the
+ * head was seen on it: from then on the server says the moment (`plan_seconds`). Another
  * laser reports steps, so there the share of the steps is taken as the share of the time.
  * A job that outruns its estimate waits just before the end: what is not reported as done
  * is never drawn as done.
  */
 export function planSeconds(
-	job: { progress: number | null; elapsed_seconds: number | null; estimated: boolean },
-	total: number
+	job: {
+		progress: number | null;
+		elapsed_seconds: number | null;
+		plan_seconds?: number | null;
+		estimated: boolean;
+	},
+	total: number,
+	/** Seconds since these figures came in. */
+	since = 0
 ): number {
-	const seconds = job.estimated ? (job.elapsed_seconds ?? 0) : (job.progress ?? 0) * total;
+	const ran = job.elapsed_seconds ?? 0;
+	const at = job.plan_seconds;
+	const seconds = !job.estimated
+		? (job.progress ?? 0) * total
+		: typeof at === 'number'
+			? // On at the pace of the job so far, not of the plan.
+				at + since * (ran > 0 ? Math.min(1.2, at / ran) : 1)
+			: ran + since;
 	return Math.min(seconds, total * 0.99);
 }

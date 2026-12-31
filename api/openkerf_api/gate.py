@@ -19,6 +19,10 @@ Measured afterwards with the same test: 0 of 3609 lost, and an edit waited 0.25 
 with 800 shapes on the bed 0.44 s, with a photo of 12 MB 1.19 s. Status and Stop together
 took 0.2 s at most in all of them.
 
+A burn is alone for as long as it reads the drawing, and that is short: it copies it into its
+plan first (`Gate.copied`). Working that plan out may take a minute on a large design, and
+drawing goes on meanwhile. That does not reach the job, which burns what was there at the press.
+
 Against a deadlock there is one order: first through here, then `Document.lock`. Nobody who
 holds that lock comes here, and saving by itself does not either.
 """
@@ -34,6 +38,7 @@ from .document import (
     BY_WHAT_THEY_ASK,
     HOLDS_BACK,
     STEPS,
+    UNDOES,
     burns_the_work,
     changes_the_work,
     exchanges_the_work,
@@ -47,9 +52,15 @@ PATIENCE_SECONDS = 20.0
 BURN_PATIENCE_SECONDS = 5.0
 
 
+#: What somebody comes to do. Edits and steps of a run may be in together; the rest is alone:
+#: an order that puts other work on the bed, undo (which puts another state of the same work
+#: there) and a burn.
+EDIT, STEP, ORDER, UNDO, BURN = "edit", "step", "order", "undo", "burn"
+
+
 class _Waiting:
-    def __init__(self, alone: bool):
-        self.alone = alone
+    def __init__(self, kind: str):
+        self.kind = kind
         self.loop = asyncio.get_running_loop()
         self.turn = self.loop.create_future()
         self.granted = False
@@ -67,17 +78,21 @@ class Gate:
         self._state = threading.Lock()
         self._together = 0
         self._alone = False
+        #: A burn that has copied the drawing and is only calculating: "job", or "run" for
+        #: the tile or the row of a series, which writes that run when it is done.
+        self._burn: str | None = None
         self._queue: deque[_Waiting] = deque()
         self._shut = False
 
-    async def enter(self, alone: bool, patience: float | None = None) -> None:
+    async def enter(self, kind: str, patience: float | None = None) -> None:
         """In turn: who came first goes first, so an order is not kept waiting by new edits."""
         with self._state:
             self._refuse_when_shut()
-            if not self._queue and not self._alone and not (alone and self._together):
-                self._take(alone)
+            ahead = any(not self._waits_for_the_burn(one.kind) for one in self._queue)
+            if self._free(kind) and not ahead:
+                self._take(kind)
                 return
-            waiting = _Waiting(alone)
+            waiting = _Waiting(kind)
             self._queue.append(waiting)
         try:
             await asyncio.wait({waiting.turn}, timeout=patience)
@@ -89,7 +104,7 @@ class Gate:
                     self._next()
             if inside and not waiting.turn.done():
                 # The turn came while we were being called off.
-                self.leave(alone)
+                self.leave(kind)
                 inside = False
         if not inside:
             self._refuse_when_shut()
@@ -99,28 +114,55 @@ class Gate:
                 code="project.stillBusy",
             )
 
-    def leave(self, alone: bool) -> None:
+    def copied(self, what: str = "job") -> None:
+        """
+        From the burn that is alone: the drawing has been read, so a change to it does no harm.
+
+        Not to a step or another burn: those are about the machine and the run. And while a
+        `run` is burned no other work comes on the bed either, because its list is written
+        when it is done.
+        """
         with self._state:
-            if alone:
+            if self._alone:
                 self._alone = False
-            else:
+                self._burn = what
+                self._next()
+
+    def leave(self, kind: str) -> None:
+        with self._state:
+            if kind == BURN and self._burn:
+                self._burn = None
+            elif kind in (EDIT, STEP):
                 self._together -= 1
+            else:
+                self._alone = False
             self._next()
 
-    def _take(self, alone: bool) -> None:
-        if alone:
-            self._alone = True
-        else:
+    def _waits_for_the_burn(self, kind: str) -> bool:
+        return bool(self._burn) and (
+            kind in (STEP, BURN) or (kind == ORDER and self._burn == "run")
+        )
+
+    def _free(self, kind: str) -> bool:
+        if self._alone or self._waits_for_the_burn(kind):
+            return False
+        return kind in (EDIT, STEP) or not self._together
+
+    def _take(self, kind: str) -> None:
+        if kind in (EDIT, STEP):
             self._together += 1
+        else:
+            self._alone = True
 
     def _next(self) -> None:
-        while self._queue and not self._alone:
-            first = self._queue[0]
-            if first.alone and self._together:
+        for one in list(self._queue):
+            if self._free(one.kind):
+                self._queue.remove(one)
+                self._take(one.kind)
+                one.go()
+            elif not self._waits_for_the_burn(one.kind):
+                # Who came first goes first; only who waits for the end of a burn is passed.
                 return
-            self._queue.popleft()
-            self._take(first.alone)
-            first.go()
 
     def _refuse_when_shut(self) -> None:
         if self._shut:
@@ -143,7 +185,7 @@ class Gate:
                     lambda turn=one.turn: turn.done() or turn.set_result(None)
                 )
         end = time.monotonic() + seconds
-        while (self._together or self._alone) and time.monotonic() < end:
+        while (self._together or self._alone or self._burn) and time.monotonic() < end:
             time.sleep(0.01)
 
     def open(self) -> None:
@@ -155,6 +197,7 @@ class Pass:
 
     def __init__(self, document, method: str, path: str):
         self.document = document
+        self.path = path
         self.alone = exchanges_the_work(method, path)
         self.burns = burns_the_work(method, path)
         self.changes = changes_the_work(method, path)
@@ -193,11 +236,13 @@ class Pass:
             patience = BURN_PATIENCE_SECONDS
         elif self.alone and not self.changes:
             patience = None
-        await self.document.gate.enter(self._takes_all, patience)
+        await self.document.gate.enter(self._kind, patience)
         self.inside = True
         there = self.document.still_at(self.meant_for)
         if self.burns:
             self.document.burn_asked_at = self.stops
+            what = "job" if self.path == "/api/job/start" else "run"
+            self.document.copied = lambda: self.document.gate.copied(what)
             wanted = body.get("work")
             if not there or (wanted and wanted != self.document.work()):
                 raise ProjectError(
@@ -214,8 +259,12 @@ class Pass:
             )
 
     @property
-    def _takes_all(self) -> bool:
-        return bool(self.alone or self.burns)
+    def _kind(self) -> str:
+        if self.burns:
+            return BURN
+        if self.alone:
+            return UNDO if UNDOES.match(self.path) else ORDER
+        return STEP if self.steps else EDIT
 
     def leave(self) -> None:
         """
@@ -228,7 +277,8 @@ class Pass:
                 self.document.exchanging = False
             if self.burns:
                 self.document.burn_asked_at = None
-            self.document.gate.leave(self._takes_all)
+                self.document.copied = lambda: None
+            self.document.gate.leave(self._kind)
 
 
 class Passing:

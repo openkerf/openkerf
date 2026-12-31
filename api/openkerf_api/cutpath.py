@@ -443,7 +443,7 @@ class CutPath:
 
     # -------------------------------------------------------------- burning
 
-    def of_a_burn(self, plan) -> dict:
+    def of_a_burn(self, plan, names=None) -> dict:
         """
         The plan a job is made of, for the screen beside the laser.
 
@@ -469,12 +469,12 @@ class CutPath:
                     burn["burned"].append(str(layer))
         if steps > STEP_LIMIT:
             return {**burn, "state": "limited"}
-        payload = self.harvest(plan, pictures=True)
+        payload = self.harvest(plan, pictures=True, names=names)
         return {**payload, **burn, "state": "limited" if payload["limited"] else "ready"}
 
     # --------------------------------------------------------------- harvest
 
-    def harvest(self, plan, pictures=False) -> dict:
+    def harvest(self, plan, pictures=False, names=None) -> dict:
         """
         The built plan as plain data, while the lock is still held.
 
@@ -492,7 +492,7 @@ class CutPath:
         from meerk40t.core.units import UNITS_PER_MM
 
         started = time.monotonic()
-        names = self._layer_names()
+        names = self.layer_names() if names is None else names
         steps: list[dict] = []
         used: dict[str, dict] = {}
         clock = 0.0
@@ -698,7 +698,7 @@ class CutPath:
             step["f"] = True
         return step
 
-    def _layer_names(self) -> dict:
+    def layer_names(self) -> dict:
         """
         Layer id to the name and colour the rest of the app uses.
 

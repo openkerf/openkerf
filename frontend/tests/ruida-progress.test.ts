@@ -155,6 +155,7 @@ test('the status bar and the job block call an estimated time an estimate', () =
 	// Packets are not steps of work: no "13 / 13 steps" beside an estimated bar.
 	assert.match(controls, /job\?\.steps_total && !estimated/);
 	assert.match(controls, /job\.progressEstimated/);
+	assert.match(controls, /progress_basis === 'head' \? t\('job\.progressFollowed'\)/);
 });
 
 test('the watchdog does not call a Ruida burn at its 99 % cap stalled', async () => {

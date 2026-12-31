@@ -1868,7 +1868,7 @@ if (wanted('39')) {
 	// without a scroll bar across the picture. Which three is fixed by id, so the
 	// picture is the same next month; what each one says comes out of the file.
 	const seed = JSON.parse(
-		readFileSync(join(dirname(OUT), '..', 'api', 'openkerf_api', 'starter_seed.json'), 'utf8')
+		readFileSync(new URL('../../api/openkerf_api/starter_seed.json', import.meta.url), 'utf8')
 	);
 	const wantedRows = [
 		'berkentriplex-3mm-snijden-co2-80w',

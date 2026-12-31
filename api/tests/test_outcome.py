@@ -194,13 +194,13 @@ def test_a_job_too_large_to_draw_asks_only_about_what_was_in_it(server, cutting,
     monkeypatch.setattr(cutpath, "STEP_LIMIT", 1)
     path = burn(server, cutting)
     assert path["state"] == "limited" and path["burned"] == [path["asks"][0]["id"]]
-    assert server.outcome.asks({**path, "burned": []}) == []
+    assert server.outcome.burned(server.outcome.asks(), {**path, "burned": []}) == []
 
 
 def test_a_cut_that_goes_down_between_the_passes_is_not_asked_about(server, cutting):  # noqa: F811
     """The setting has no place for the step, so "tested" would leave it out."""
     (layer,) = server.drawing.layers_in_the_list()
     layer.passes_custom, layer.passes = True, 3
-    assert len(server.outcome.asks({"burned": [layer.id]})) == 1
+    assert len(server.outcome.asks()) == 1
     layer.z_step_mm = 1.0
-    assert server.outcome.asks({"burned": [layer.id]}) == []
+    assert server.outcome.asks() == []

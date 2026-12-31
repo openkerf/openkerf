@@ -336,7 +336,7 @@ of greyed-out reasons below.
 The same menu opens from the **⋯** beside the name of the chosen layer, at the bottom of the
 Layers tab.
 
-![The Layers tab: a table of four layers — Logo area, Fine lines, Caption and Outline — each with its number in its colour, its kind, speed, power, passes and a switch. "Fine lines" is grey, its switch is off and it says "Lines, off". Under the list the edit area of the first layer.](images/09-layers.png)
+![The Layers tab: a table of four layers — Logo area, Fine lines, Caption and Outline — each with its number in its colour, its kind, speed, power, passes and a switch. "Fine lines" is grey, its switch is off and it says "Lines, off". Under the list the edit area of "Outline", the layer in the colour for new work.](images/09-layers.png)
 
 | Row | What it does | |
 |---|---|---|

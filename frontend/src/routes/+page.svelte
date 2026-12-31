@@ -90,7 +90,7 @@ import { SeriesStore } from '$lib/series.svelte';
 	import { controllerRefusal } from '$lib/controller';
 	import { again, i18n, keep, t } from '$lib/i18n/index.svelte';
 	import { apiError } from '$lib/i18n/core.ts';
-	import { isGridLayer, layerLabel } from '$lib/layers';
+	import { currentLayer, isGridLayer, layerLabel } from '$lib/layers';
 	import AlarmCard from '$components/AlarmCard.svelte';
 	import NotificationCard from '$components/NotificationCard.svelte';
 	import { Notifications, Watchdog } from '$lib/notifications.svelte';
@@ -2399,6 +2399,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		sheetMaterialId={sheets.active?.material_id ?? null}
 		sheetMaterialName={sheetMaterial}
 		targetLayer={libraryLayer}
+		currentLayer={currentLayer(drawnLayers(design.operations), design.palette)}
 		sheetThicknessMm={sheets.active?.thickness_mm ?? null}
 		{canEdit}
 		onApplied={() => design.load()}

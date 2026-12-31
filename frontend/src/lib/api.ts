@@ -32,10 +32,12 @@ export type Job = {
 	/**
 	 * What `progress` is made of. "steps": the engine counted what it executed, a
 	 * measurement. "estimate": burning time over the cut plan's estimate — a Ruida's,
-	 * whose controller says nothing of how far the head has got
-	 * (`StatusReader.line_job_snapshot`). Absent from a server older than the field.
+	 * whose controller says nothing of how far the job is. "head": the same, put right by
+	 * where the head is seen on the plan (`StatusReader.line_job_snapshot`, `HeadClock`). Absent from a server older than the field.
 	 */
-	progress_basis?: 'steps' | 'estimate' | null;
+	progress_basis?: 'steps' | 'estimate' | 'head' | null;
+	/** Where in its plan the job is, in seconds, once the head was seen on it. */
+	plan_seconds?: number | null;
 	loops_executed: number | null;
 	loops: number | null;
 	elapsed_seconds: number | null;
@@ -434,7 +436,8 @@ export function panelJob(device: Device | null, job: Job | null): 'burning' | 'p
 }
 
 /**
- * Is this job's progress a clock against an estimate rather than a measurement?
+ * Is this job's progress a clock against an estimate rather than a measurement? Also when
+ * that clock is put right by the head: it still waits at its cap.
  *
  * The one question every surface asks before it shows a Ruida's percentage: the bar
  * and the status bar to call it an estimate, `totalSeconds` not to divide the clock
@@ -442,7 +445,9 @@ export function panelJob(device: Device | null, job: Job | null): 'burning' | 'p
  * machine that stopped.
  */
 export function progressFromEstimate(job: Job | null): boolean {
-	return job?.progress_basis === 'estimate' && job.progress !== null;
+	return (
+		(job?.progress_basis === 'estimate' || job?.progress_basis === 'head') && job.progress !== null
+	);
 }
 
 /**

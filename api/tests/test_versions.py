@@ -281,7 +281,36 @@ def test_the_limit_for_all_projects_takes_the_oldest_and_leaves_each_its_newest(
         put(shelf, "New", now - timedelta(hours=hour), str(hour) * 300)
     assert len(versions.list("Old")) == 1
     kept = [v["saved_at"] for v in versions.list("New")]
-    assert len(kept) == 2 and kept[0] > kept[1]
+    # Three older ones of 300, and the last one does not count.
+    assert len(kept) == 4 and kept == sorted(kept, reverse=True)
+    monkeypatch.setattr(versions_module, "KEEP_BYTES", 700)
+    versions.tidy()
+    assert [v["saved_at"] for v in versions.list("New")] == kept[:3]
+
+
+def test_one_large_project_that_cannot_shrink_costs_the_others_nothing(shelf, monkeypatch):
+    """Nine of the ten versions of the small project went, and it did not help."""
+    versions, clock, _ = shelf
+    monkeypatch.setattr(versions_module, "KEEP_BYTES", 5000)
+    now = datetime.fromtimestamp(clock.now)
+    for n in range(10):
+        put(shelf, "Small", now - timedelta(hours=30, minutes=-n), f"{n:010}")
+    put(shelf, "Photos", now, "p" * 5200)
+    assert len(versions.list("Small")) == 10
+
+
+def test_a_project_full_of_photos_costs_only_its_own_history(shelf, monkeypatch):
+    """By age alone nine of the ten versions of the small project went, and none of these."""
+    versions, clock, _ = shelf
+    monkeypatch.setattr(versions_module, "KEEP_BYTES", 5000)
+    now = datetime.fromtimestamp(clock.now)
+    for n in range(10):
+        put(shelf, "Small", now - timedelta(hours=30, minutes=-n), f"{n:010}")
+    for n in range(8):
+        put(shelf, "Photos", now - timedelta(minutes=30 - n), str(n) * 1100)
+    assert len(versions.list("Small")) == 10
+    # The last one, and four older ones of 1,100.
+    assert len(versions.list("Photos")) == 5
 
 
 def test_versions_go_along_with_a_rename_and_away_with_a_delete(client, server):

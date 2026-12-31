@@ -113,7 +113,7 @@
 
 	async function pick(colour: string) {
 		if (!canEdit || edits.busy) return;
-		const ok = await edits.paletteColor(colour, design.selectedIds);
+		const ok = await edits.paletteColor(colour, design.selectedIds, layerOf(colour)?.op.id);
 		if (!ok) return;
 		await design.load();
 		onChanged?.();
@@ -209,7 +209,9 @@
 		border-top: 1px solid var(--line);
 		background: var(--surface-1);
 		min-height: 40px;
-		flex-wrap: wrap;
+		/* One row, whatever it says. At 1200 px a long layer name with its values went to a
+		   second line, and selecting a shape moved the bed 6 px between two clicks. */
+		flex-wrap: nowrap;
 		/* At 768px this strip ran 91px off screen, and with `visible` that means
 		   clipped rather than scrollable. Since decision B2 the swatches are a
 		   control: a swatch you cannot reach is a lost function, not lost
@@ -222,19 +224,15 @@
 		white-space: nowrap;
 		flex: 0 0 auto;
 	}
-	/* The swatches always stay whole — they are the only thing here you touch —
-	   but on a tablet they are 44px, and ten of those is 476px. Beside the heading
-	   and the state that does not fit in 768. So wrap: two rows of swatches beats
-	   one row with the last three off screen. */
+	/* The swatches always stay whole — they are the only thing here you touch. They give
+	   nothing: at 1200 px one pixel less put the tenth on a second row. What a tablet does
+	   is at the end. */
 	.strip {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-1);
 		min-width: 0;
-		/* `auto` as the basis keeps the ten swatches on one row as long as they fit;
-		   only when that is no longer possible does it break. With basis 0 it wrapped
-		   into four rows at 1024 as well, and that is worse than the problem. */
-		flex: 0 1 auto;
+		flex: none;
 	}
 	.swatch {
 		width: 26px;
@@ -326,7 +324,6 @@
 	   swatches as wide as fits. They give a little of their width and none of their height.
 	   What a colour remembers was a third row, and stands in the layer once it is used. */
 	@media (max-width: 1199px) {
-		.palette { flex-wrap: nowrap; }
 		.head {
 			width: min-content;
 			min-width: 9ch;

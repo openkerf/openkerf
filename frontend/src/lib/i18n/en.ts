@@ -854,10 +854,13 @@ export const en = {
 	'burn.tooMuch': 'This job is too large to draw here.',
 	'burn.noPicture': 'There is no picture of this job.',
 	'burn.layer': 'Now: {layer}',
+	'burn.followed': 'Black is burned. OpenKerf follows the head of the laser for this.',
 	'burn.estimated': 'Black is burned, by the clock. The machine does not report how far it is.',
 	'job.elapsed': '{time} elapsed',
 	'job.progressEstimated':
 		'This percentage is an estimate based on time. The machine does not report how far it is.',
+	'job.progressFollowed':
+		'This percentage is an estimate. OpenKerf follows the head of the laser for it.',
 	'job.clearQueue': 'Clear queue ({n})',
 	'job.queueEmpty': 'The queue is already empty',
 	'job.machineControls': 'Control the machine',

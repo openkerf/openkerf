@@ -9,7 +9,24 @@ That checkout should be MeerK40t at the revision `deploy/Dockerfile` pins
 (`MEERK40T_REV`), **unpatched**; see the README's "Running it". A checkout that
 still carries the old Ruida session patch is not what was tested; reinstall it
 clean. Rebuild the frontend with `cd frontend && npm run build` after frontend
-changes. OpenKerf listens only on localhost.
+changes. OpenKerf listens only on this Mac itself.
+
+## Looking along on a tablet
+
+Stop OpenKerf and start it from Terminal in the repository root, so that it listens on the
+network as well:
+
+```
+.venv/bin/meerk40t --no-gui -d -e "openkerf -p 8080 -b 0.0.0.0 -f frontend/build"
+```
+
+On the tablet, on the same network, open `http://<address of this Mac>:8080`; the address is
+in System Settings under Wi-Fi, Details. Without the access code a tablet can look and not
+change anything. The code is in the Terminal window, behind "Token for write actions",
+and goes in on the Burn tab. It is another one at every start; `-t yourcode` behind `0.0.0.0`
+keeps one. Whoever has it can start the laser.
+
+## The profile and the library
 
 The existing KH-5030 profile and library in macOS Application Support are used.
 A backup made before first launch is in `.venv/mac-profile-backup-20260916`.

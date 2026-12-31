@@ -811,10 +811,13 @@ export const nl: Catalogue = {
 	'burn.tooMuch': 'Deze opdracht is te groot om hier te tekenen.',
 	'burn.noPicture': 'Van deze opdracht is er geen tekening.',
 	'burn.layer': 'Nu: {layer}',
+	'burn.followed': 'Zwart is gebrand. OpenKerf volgt daarvoor de kop van de laser.',
 	'burn.estimated': 'Zwart is gebrand, volgens de klok. De machine meldt niet hoe ver hij is.',
 	'job.elapsed': '{time} verstreken',
 	'job.progressEstimated':
 		'Dit percentage is een schatting op basis van tijd. De machine meldt niet hoe ver hij is.',
+	'job.progressFollowed':
+		'Dit percentage is een schatting. OpenKerf volgt daarvoor de kop van de laser.',
 	'job.clearQueue': 'Wachtrij leegmaken ({n})',
 	'job.queueEmpty': 'De wachtrij is al leeg',
 	'job.machineControls': 'Machine bedienen',

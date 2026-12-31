@@ -15,6 +15,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	chosenLayer,
+	colourForNewWork,
+	currentLayer,
 	cutsBeforeEngraving,
 	kindRefusal,
 	knownSetting,
@@ -237,6 +239,31 @@ test('the chosen layer stays, and a layer that is gone is never shown', () => {
 	assert.equal(chosenLayer('L9', ids, []), 'L1');
 	assert.equal(chosenLayer(null, ids, []), 'L1');
 	assert.equal(chosenLayer('L1', [], ['L1']), null);
+	// Without a choice or a selection it is the layer new work goes to.
+	assert.equal(chosenLayer(null, ids, [], 'L3'), 'L3');
+	assert.equal(chosenLayer(null, ids, ['L2'], 'L3'), 'L2');
+	assert.equal(chosenLayer(null, ids, [], 'L9'), 'L1');
+});
+
+test('the current layer is the one in the colour for new work, and choosing one makes it so', () => {
+	const layers = [
+		{ id: 'A', type: 'op cut', color: '#FF0000' },
+		{ id: 'B', type: 'op raster', color: '#00ff00' },
+		{ id: 'C', type: 'op engrave', color: '#ff0000' },
+		{ id: 'P', type: 'op image', color: '#0000ff' }
+	];
+	const forNew = (default_color: string | null, default_layer: string | null = null) =>
+		currentLayer(layers, { default_color, default_layer });
+	assert.equal(forNew('#ff0000'), 'A');
+	assert.equal(forNew('#ff0000', 'C'), 'C', 'two in one colour: the one that was chosen');
+	assert.equal(forNew('#ff0000', 'B'), 'A');
+	assert.equal(forNew('#123456'), null, 'no layer yet');
+	assert.equal(currentLayer(layers, null), null);
+	assert.equal(colourForNewWork(layers[1], 'A'), '#00ff00');
+	assert.equal(colourForNewWork(layers[2], 'A')?.toLowerCase(), '#ff0000', 'the other one in that colour');
+	assert.equal(colourForNewWork(layers[0], 'A'), null, 'already');
+	assert.equal(colourForNewWork(layers[3], 'A'), null, 'nothing is drawn into a photo layer');
+	assert.equal(colourForNewWork(null, 'A'), null);
 });
 
 test('an id that has been handed out again is not the same layer', () => {

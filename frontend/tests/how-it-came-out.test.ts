@@ -138,7 +138,7 @@ test('a test grid without a photo and without a material is read by tapping its 
 	assert.equal(await squares.nth(5).getAttribute('aria-pressed'), 'true', 'the choice is still there');
 	await save.click();
 	await page.getByText('1 setting saved with').waitFor();
-	assert.equal(await page.getByRole('button', { name: 'Change', exact: true }).filter({ visible: true }).and(page.locator('.burned-in button')).count(), 0);
+	await page.locator('.burned-in button').filter({ visible: true, hasText: 'Change' }).waitFor({ state: 'detached' });
 	const [kept] = await get(`/api/library/presets?material_id=${material.id}`);
 	const cell = grid.cells.find((one: { row: number; column: number }) => one.row === 1 && one.column === 1);
 	assert.deepEqual([kept.speed_mm_s, kept.power_percent, kept.thickness_mm, kept.tested_in], [cell.speed_mm_s, cell.power_percent, 3, 'grid']);

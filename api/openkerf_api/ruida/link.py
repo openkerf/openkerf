@@ -190,11 +190,14 @@ def _stopped(job, error: Exception | None) -> str:
 class _Job:
     """One streamed job; every field is read and written under `RuidaLink._lock`."""
 
-    def __init__(self, name: str | None, total: int, estimate: float | None = None):
+    def __init__(self, name: str | None, total: int, estimate: float | None = None,
+                 head=None):
         self.name = name
         self.phase = "sending"
         #: The cut plan's estimate of the burn, as `start_job` was given it.
         self.estimate = estimate
+        #: The plan's `HeadClock`, or None: then the job goes by the estimate alone.
+        self.head = head
         #: Seconds spent in "running"; moved by every phase change below.
         self.clock = BurnClock()
         self.sent = 0
@@ -214,12 +217,16 @@ class _Job:
         self.ended = threading.Event()
 
     def snapshot(self) -> dict:
+        ran, head = self.clock.seconds(), None
+        if self.head is not None and self.head.seen:
+            head = {"plan_seconds": self.head.at(ran), "left_seconds": self.head.left(ran),
+                    "followed": self.head.followed(ran)}
         return {"name": self.name, "phase": self.phase, "sent": self.sent,
                 "total": self.total, "detail": self.detail,
                 "code": self.said.get("code"), "values": self.said.get("values"),
                 "started": self.started,
                 "finished": self.finished, "estimate_seconds": self.estimate,
-                "running_seconds": self.clock.seconds()}
+                "running_seconds": ran, "head": head}
 
 
 class RuidaLink:
@@ -734,7 +741,7 @@ class RuidaLink:
     WATCH_SECONDS = 0.05
 
     def start_job(self, rd: bytes, name: str | None = None,
-                  estimate_seconds: float | None = None) -> None:
+                  estimate_seconds: float | None = None, head=None) -> None:
         """
         The `MachineLink` contract: stream `rd` on a worker of our own and return as
         soon as it has started. Refused with `ConnectionError` — nothing sent — when
@@ -758,7 +765,7 @@ class RuidaLink:
                 generation = session.generation
                 stopped = threading.Event()
                 self._file_stop = stopped
-                job = _Job(name, len(blocks), estimate_seconds)
+                job = _Job(name, len(blocks), estimate_seconds, head)
                 self._job = job
                 # A job moves the head and ends where the controller puts it (this
                 # one goes to (0, 0)); the last move's target says nothing any more.
@@ -886,7 +893,10 @@ class RuidaLink:
           detail rather than a line held forever.
         - **No words, no verdict.** A silent controller or a closed line leaves the
           phase where it is; `stop()` and `close()` end it.
+
+        Beside it the plan's `HeadClock` is told where the head is, from the same reads.
         """
+        follow = self._follower(job)
         busy_seen = False
         idle = 0
         with self._lock:
@@ -894,6 +904,7 @@ class RuidaLink:
         last = since
         while not job.ended.wait(self.WATCH_SECONDS):
             monitor = self._monitor
+            follow(monitor)
             reading = None if monitor is None else monitor.reading(MEM_MACHINE_STATUS)
             if reading is None or reading.at <= last:
                 continue
@@ -911,6 +922,40 @@ class RuidaLink:
                         if job.stopping:
                             continue
                     self._end(job, "done", None if busy_seen else NEVER_SEEN_RUNNING)
+
+    #: How often the readings of the head are held against the plan, in seconds.
+    FOLLOW_SECONDS = 1.0
+
+    def _follower(self, job: _Job):
+        """What `_watch` calls every round: new readings to the plan, now and then a fit."""
+        told: dict[int, float] = {}
+        fitted = 0.0
+
+        def follow(monitor) -> None:
+            nonlocal fitted
+            if job.head is None or monitor is None:
+                return
+            for axis, address in enumerate((MEM_CURRENT_X, MEM_CURRENT_Y)):
+                reading = monitor.reading(address)
+                if reading is None or reading.at <= told.get(axis, 0.0):
+                    continue
+                told[axis] = reading.at
+                with self._lock:
+                    ran = job.clock.seconds_at(reading.at)
+                if ran is None:
+                    continue
+                try:
+                    job.head.note(axis, reading.value, ran)
+                    if ran - fitted >= self.FOLLOW_SECONDS:
+                        fitted = ran
+                        job.head.fit()
+                except Exception:
+                    # Knowing better how far a job is, is not worth losing its end for.
+                    log.exception("the head is not followed any more")
+                    job.head = None
+                    return
+
+        return follow
 
     # -- reading the controller (read-only) -----------------------------------------
 

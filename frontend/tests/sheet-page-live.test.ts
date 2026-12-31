@@ -173,6 +173,7 @@ test('pressing another sheet and then remove takes no sheet with work', async (t
 	if (!reachable) return noServer(t, BASE);
 	const page = await twoSheets();
 	await ask('POST', '/api/design/elements', { type: 'rect', x_mm: 40, y_mm: 40, width_mm: 40, height_mm: 30 });
+	const work = (await sheets())[0].name;
 	await chosen(page).click();
 	await page.locator('.page .drop').waitFor();
 	// The other sheet is on at the server, and the answer is a while on its way back.
@@ -185,7 +186,9 @@ test('pressing another sheet and then remove takes no sheet with work', async (t
 	await until(async () => (await sheets())[1]?.active === true, 'the other sheet');
 	await page.locator('.page .drop').dispatchEvent('click');
 	await page.waitForTimeout(1500);
-	assert.equal((await sheets()).length, 2);
+	// On a busy computer the page is on Lid by then, and that one is empty and may go.
+	const left = (await sheets()).map((one) => one.name);
+	assert.ok(left.includes(work), `the sheet with work is gone: ${left}`);
 	await page.close();
 });
 

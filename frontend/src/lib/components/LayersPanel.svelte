@@ -3,7 +3,7 @@
 	 * Which row was chosen, for as long as the page is open. The panel goes away with its
 	 * tab, and coming back from *Edit* to another layer than you left is a small puzzle.
 	 */
-	const kept = { wanted: null as string | null, followed: '', more: false };
+	const kept = { wanted: null as string | null, followed: '', more: false, colour: '' };
 </script>
 
 <script lang="ts">
@@ -23,6 +23,8 @@
 	import {
 		LAYER_NUMBERS,
 		chosenLayer,
+		colourForNewWork,
+		currentLayer,
 		cutsBeforeEngraving,
 		kindKey,
 		knownSetting,
@@ -151,6 +153,9 @@
 	// ── Which one is chosen ───────────────────────────────────────────────────
 
 	let wanted = $state<string | null>(kept.wanted);
+	/** The layer new work goes to. The row in hand is that one, unless a selection leads. */
+	let inkForNew = $derived((design.palette?.default_color ?? '').toLowerCase());
+	let current = $derived(currentLayer(layers, design.palette));
 	/**
 	 * While a layer is being turned into another kind its id goes out and a new one comes
 	 * in, in an order nobody promises. Until the new one is in the list the edit area
@@ -160,7 +165,7 @@
 	let chosen = $derived.by(() => {
 		if (converting && !(wanted && rowIds.includes(wanted)))
 			return rowIds.includes(converting.id) ? converting.id : (rowIds[converting.index] ?? null);
-		return chosenLayer(wanted, rowIds, selectionRows);
+		return chosenLayer(wanted, rowIds, selectionRows, current);
 	});
 	let chosenOp = $derived(layers.find((op) => op.id === chosen) ?? null);
 	let chosenIndex = $derived(layers.findIndex((op) => op.id === chosen));
@@ -180,18 +185,51 @@
 		list?.querySelector<HTMLElement>(`[data-layer="${CSS.escape(id)}"]`) ?? null;
 
 	function choose(id: string) {
+		go(id);
+		pressed = id;
+		// Said by hand, so the selection on the bed no longer decides.
+		kept.followed = design.selectedIds.join(' ');
+	}
+	function go(id: string) {
 		commit();
 		wanted = id;
 		converting = null;
-		// Said by hand, so the selection on the bed no longer decides.
-		kept.followed = design.selectedIds.join(' ');
 		question = null;
 	}
+
+	// The layer somebody chooses is the one the next drawing goes in, so its colour becomes
+	// the colour for new work. Not for a selection that passes by: that only shows its layer.
+	/** The layer that was chosen by hand, until the list has it and its colour is said. */
+	let pressed = $state<string | null>(null);
+	$effect(() => {
+		const op = pressed ? layers.find((one) => one.id === pressed) : null;
+		if (!op || !design.palette || !canEdit) return;
+		untrack(() => {
+			pressed = null;
+			const colour = colourForNewWork(op, current);
+			if (colour) design.newWorkIn(op.id, colour, () => edits.newWorkColor(colour, op.id));
+		});
+	});
+	// And the other way round: a colour taken in the strip brings its layer into hand.
+	$effect(() => {
+		const colour = inkForNew;
+		untrack(() => {
+			if (!colour || colour === kept.colour) return;
+			const first = !kept.colour;
+			kept.colour = colour;
+			if (!first && !design.selectedIds.length && !converting) wanted = current ?? wanted;
+		});
+	});
 
 	/** Choose a row that may be out of sight, and bring it in. */
 	async function reveal(id: string, focus = false) {
 		choose(id);
 		await show(id, focus);
+	}
+	/** The same for a selection on the bed, which chooses no layer for new work. */
+	async function follow(id: string) {
+		go(id);
+		await show(id);
 	}
 	async function show(id: string, focus = false) {
 		await tick();
@@ -229,7 +267,9 @@
 			}
 			if (selection === kept.followed) return;
 			if (!selection) {
+				// Nothing in hand any more, so back to where the next drawing goes.
 				kept.followed = '';
+				if (current) wanted = current;
 				return;
 			}
 			// Not in a layer yet, or the layers have not caught up: ask again when they do.
@@ -239,7 +279,7 @@
 			// The selection may have got its layer only now, while a number is being typed.
 			// Nobody finished that number, so going there lets it go.
 			draft = null;
-			void reveal(rows[0]);
+			void follow(rows[0]);
 		});
 	});
 
@@ -374,7 +414,10 @@
 	function patch(id: string, fields: Record<string, unknown>, layer?: LayerIdentity) {
 		return run(async () => {
 			const to = layer ? still(layer) : idNow(id);
-			if (to && (await edits.updateLayer(to, fields)).ok) return { layer: to };
+			// Another colour for the layer new work goes to is another colour for new work.
+			const stays = 'color' in fields && to === current;
+			if (!to || !(await edits.updateLayer(to, fields)).ok) return;
+			return { layer: to, after: () => void (stays && (pressed = to)) };
 		});
 	}
 

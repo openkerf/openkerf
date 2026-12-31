@@ -122,10 +122,10 @@
 		const job = burn.job;
 		if (!job) return 0;
 		const since = over || !live || phase !== 'burning' ? 0 : (now - burn.heard) / 1000;
-		const elapsed = (job.elapsed_seconds ?? 0) + Math.min(3, Math.max(0, since));
 		return planSeconds(
-			{ progress: job.progress, elapsed_seconds: elapsed, estimated: figures.estimated },
-			total
+			{ ...job, estimated: figures.estimated },
+			total,
+			Math.min(3, Math.max(0, since))
 		);
 	});
 	let burned = $derived(burnedAt(steps, fragments, seconds));
@@ -246,7 +246,11 @@
 					<p class="help">{t('job.lastKnown.ago', { ago: i18n.ago(heardAt) })}</p>
 				{/if}
 				<p class="help">{phaseBody(phase)}</p>
-				{#if figures.estimated}<p class="help">{t('burn.estimated')}</p>{/if}
+				{#if figures.estimated}
+					<p class="help">
+						{burn.job?.progress_basis === 'head' ? t('burn.followed') : t('burn.estimated')}
+					</p>
+				{/if}
 				<button class="link" onclick={onClose}>{t('burn.close')}</button>
 			{:else if burn.outcome === 'over'}
 				<p class="help">{t('burn.over.body')}</p>

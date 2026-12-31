@@ -502,7 +502,7 @@ called the Presetariat and lives in a public repository,
 licence **CC-BY-4.0** — free to use, on the condition that the credit travels with the
 numbers. OpenKerf reads a *tagged release* of that repository rather than whatever is on its
 main branch, so a row reaches you only after somebody merged it and then decided it was worth
-shipping. Fifty-three starting points also travel inside OpenKerf itself, 26 for a laser of 80
+shipping. Fifty-four starting points also travel inside OpenKerf itself, 27 for a laser of 80
 W and 27 for one of 50 W, so the offer works on a laptop with no network and on a day when the
 repository has no release yet.
 
@@ -538,7 +538,7 @@ was: a control at the far right of an otherwise empty band.
 **Stop asking** puts the card away for good on this machine — the tooltip says so: *Hides
 this for good for this machine.*
 
-![The page Find starting values inside the Material library, with "Back to the library" at its top left. The card reads "This machine has no settings yet." with "Stop asking" beside it; under it the machine name, KH-5030 (emulated), Kind of laser "CO2 with a glass tube" and Tube power 80 W, and the line "None of the 20 materials in the library has a setting for it." with "Hide list" at its end. The list is open: where it comes from, the date of this copy and the CC-BY credit, the sentence that someone typed these values, "Starting values for 2 materials.", and then one block per material: "Berkentriplex" with an "Add" button and the rows "3 mm · Cut", "12 mm/s at 65%" and "3 mm · Engrave area", "350 mm/s at 25%", then "MDF" with its own "Add" and one row.](images/39-starter.png)
+![The page Find starting values inside the Material library, with "Back to the library" at its top left. The card reads "This machine has no settings yet." with "Stop asking" beside it; under it the machine name, KH-5030 (emulated), Kind of laser "CO2 with a glass tube" and Tube power 80 W, and the line "None of the 20 materials in the library has a setting for it." with "Hide list" at its end. The list is open: where it comes from, the date of this copy and the CC-BY credit, the sentence that someone typed these values, "Starting values for 2 materials.", and then one block per material: "Berkentriplex" with an "Add" button and the rows "3 mm · Cut", "15 mm/s at 70%" and "3 mm · Engrave area", "400 mm/s at 25%", then "MDF" with its own "Add" and one row.](images/39-starter.png)
 
 ### When the machine has not said what it is
 
@@ -618,8 +618,8 @@ tagged onto every row:
 > before you trust them.
 
 That is the honest state of the catalogue today: **no setting in it has been measured by
-anybody.** All of them are starting points. The ones for 50 W were looked up in tables that
-makers and workshops publish for 40 to 60 W, and the note of each setting names them.
+anybody.** All of them are starting points, looked up in tables that makers and workshops
+publish. The note of each setting names them, and says so when there was none for that power.
 
 When the machine has answered "Power not known" to the tube power, the same thing happens with the
 power tag — said once, above the list: *The power of this laser is not known, so these only
