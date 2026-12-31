@@ -102,6 +102,8 @@ test('a machine profile that is refused keeps you on the page that says why', as
 		await page.getByRole('link', { name: 'Settings' }).or(page.getByRole('button', { name: 'Settings' })).first().click();
 		await page.waitForURL(/setup\/settings/);
 		await page.waitForTimeout(1500);
+		// Without a power the page asks for that first.
+		await page.getByLabel('Power not known').check();
 		await page.locator('.setup .btn.primary').last().click();
 		await page.getByText(SENTENCE).first().waitFor({ timeout: 5000 });
 		assert.match(page.url(), /setup\/settings/);

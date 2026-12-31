@@ -126,9 +126,9 @@ bed.
 |---|---|---|
 | 1 | 100% (actual size) | `zoomHundred` |
 | 2 | Show the selection | `zoomSelection` |
-| 3 | Show everything | `zoomAll` |
+| 3 | Zoom to your work | `zoomAll` |
 | 0 | Show the whole bed | `zoomBed` |
-| ⇧1 | Show everything — the older key, still working | `zoomAllOld` |
+| ⇧1 | Zoom to your work — the older key, still working | `zoomAllOld` |
 | ⇧2 | Show the selection — the older key, still working | `zoomSelectionOld` |
 | ⌘⇧A / Ctrl+Shift+A | Show the selection — LightBurn's key | `zoomSelectionLightburn` |
 | + | Zoom in a step | `zoomIn` |
@@ -138,7 +138,7 @@ bed.
 
 | Keys | What it does | |
 |---|---|---|
-| ⌥P / Alt+P | Open the **Cut path** window: the order, the travel and the clock | `cutPath` |
+| ⌥P / Alt+P | Open the **Preview**: what burns, the order, the travel and the clock | `cutPath` |
 
 Alt+P is LightBurn's own key for its preview, and the browser hands it over — with
 the bed focused the window opens and nothing else moves.
@@ -306,14 +306,15 @@ This menu is about the view and the whole design, not about one shape.
 | Paste here | Paste at the point you right-clicked: "The top left corner lands where you clicked". Away from a click point the row simply reads "Paste". | `paste` |
 | Select all | Everything on this sheet | `selectAll` |
 | Deselect | Nothing selected any more (Esc) | `clearSelection` |
-| Show everything | Under the heading "View" | `zoom-all` |
+| Zoom to your work | Under the heading "View" | `zoom-all` |
 | Show the selection | Zoom to what is selected | `zoom-selection` |
 | Show the whole bed | Zoom to the bed, whether there is work on it or not | `zoom-bed` |
 | 100% (actual size) | A millimetre on screen is a millimetre on the bed | `zoom-hundred` |
 | Snap | On or off; the explanation reads "To the grid and other shapes. Hold Alt to skip it once" | `snap` |
 | Show layer numbers | On or off; the small numbers beside each shape | `layerNumbers` |
-| Move design to bed | Pulls the whole design back inside the bed, "Also what lies off screen, where you cannot click it" | `rescue` |
-| Show cut path | Opens the **Cut path** window: in what order the machine burns, where it travels without burning, and how the time builds up (⌥P) | `cut-path` |
+| Show the material | On or off; on, the bed looks like the material; off, it shows the colours of the layers | `asMaterial` |
+| Move design to bed | Moves the whole design back inside the bed, in one piece as long as it fits, "Also what lies off screen, where you cannot click it" | `rescue` |
+| Preview | Opens the window **Preview**: what burns, in what order the machine burns, where it travels without burning, and how the time builds up (⌥P) | `cut-path` |
 | Files on the machine | Opens the **Files on the machine** window: the files a Ruida keeps in its own memory, read from the controller. Read-only; a stored file is started on the machine's panel. See [On the machine](controller.md) | `controller-files` |
 | Set up series | Opens the **Series** window: "Give every copy its own text from a list". The same door as the button on the tool rail; no shortcut. See [Variable text](variable-text.md) | `series` |
 | Remove duplicates | The same operation as in the shape menu, over the whole sheet | `canvas-duplicates` |
@@ -537,7 +538,7 @@ the Burn tab, at the top, labelled "Access code", with the hint "On the computer
 runs on, press “Use on a tablet” at the top. The code is in that window." Capitals and the
 dash do not matter. Press Save, and the tools come to life.
 
-![The Burn tab with the job getting ready: the row "Material" reading "not entered for this sheet", a box "Cutting comes before engraving." with the button "Sort by burn order", the line "3 layers have settings that are not tested. Try them on scrap first.", a green "Prepare job 3:26" with a narrower arrow button joined to its right, a "Show cut path" button, the layer table with its speed, power and passes and, under those, a thumbnail of the sheet.](images/12-job-preflight.png)
+![The Burn tab before a burn: the material row, the box "Cutting comes before engraving." with "Sort by burn order", the line about three layers with settings that are not tested, the filled "Prepare job 3:26" with its arrow, the collapsed "Control the machine", the button "Preview", the four layers with their settings and the collapsed "Messages from the machine".](images/12-job-preflight.png)
 
 **When it goes wrong.** An access code OpenKerf does not accept turns the label into
 "This access code is not right". The field stays, so you can put a different one in.

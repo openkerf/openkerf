@@ -27,6 +27,8 @@ export type Preview = {
 		code: string | null;
 		values?: Record<string, unknown>;
 	}[];
+	/** The layer a new text goes in; without an `id` that layer is still to be made. */
+	layer?: { id: string | null; type: string } | null;
 	[more: string]: unknown;
 };
 
@@ -38,6 +40,8 @@ export type TextValues = {
 	size: string;
 	spacing: string;
 	align: string;
+	/** What a new text is for; without it the text would go in whatever layer is in hand. */
+	burn: 'engrave' | 'cut';
 };
 export const NEW_TEXT: TextValues = {
 	text: '',
@@ -45,7 +49,8 @@ export const NEW_TEXT: TextValues = {
 	fontName: '',
 	size: '10',
 	spacing: '1',
-	align: 'start'
+	align: 'start',
+	burn: 'engrave'
 };
 
 /** After the last change, before the question goes out: a held step button is one question. */

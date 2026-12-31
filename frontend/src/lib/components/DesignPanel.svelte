@@ -61,7 +61,6 @@
 		onRotate,
 		onUnlock,
 		onArrange,
-		tidyNote = null,
 		onImage,
 		onImageDpi,
 		box = null,
@@ -94,8 +93,6 @@
 		/** Only for "put everything on the bed" now: since v4 the rest of the arranging
 		 *  lives in the action bar and the context menu. */
 		onArrange?: (action: string) => void;
-		/** What the last tidy-up action has to report. */
-		tidyNote?: string | null;
 		onImage?: (adjustment: string) => void;
 		onImageDpi?: (dpi: number) => void;
 		/** Live measures while dragging; falls back on the selection itself. */
@@ -142,18 +139,6 @@
 	let selected = $derived(design.selected);
 	let size = $derived(design.selectedSize);
 
-	// What lies off the bed does not burn and is hard to grab. Better to report it with
-	// a way out than to let the user discover something is missing.
-	let strays = $derived.by(() => {
-		const perMm = design.design?.units_per_mm;
-		// A sheet larger than the bed burns in tiles: nothing on it is astray.
-		if (!bed || !perMm || needsTiles(sheet, bed)) return [];
-		return design.elements.filter((element) => {
-			if (!element.bounds) return false;
-			const [x0, y0, x1, y1] = element.bounds.map((v) => v / perMm);
-			return outsideFrame({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, bed);
-		});
-	});
 	// While dragging the canvas layer shows a preview frame; those measures belong here
 	// as well then, otherwise panel and canvas drift apart.
 	let live = $derived(box ?? size);
@@ -617,22 +602,6 @@
 	);
 </script>
 
-{#if strays.length}
-	<div class="section stray">
-		<!-- The same words as the strip under the canvas (gap C2): there says what is
-		     going on, here says the way out. Two places naming the same problem
-		     differently makes the reader think there are two problems. -->
-		<Notice tone="warn">
-			<p>{t('canvas.outsideBed', { n: strays.length })}</p>
-			{#if canEdit}
-				<button class="btn mini" disabled={edits.busy} title={edits.busy ? t('reason.busy') : undefined} onclick={() => onArrange?.('rescue')}>
-					{t('action.rescue')}
-				</button>
-			{/if}
-		</Notice>
-	</div>
-{/if}
-
 <!-- A "Design" heading with the element count beside it used to stand here, on the
      Edit tab and on the Layers tab both. It headed nothing: the tab strip two lines
      above already says which tab you are on, and everything under it is the
@@ -923,9 +892,6 @@
 				<p class="help">
 					{t('panel.splittable', { n: toSplit.shapes, pieces: toSplit.stukken })}
 				</p>
-			{/if}
-			{#if tidyNote}
-				<p class="help" role="status">{tidyNote}</p>
 			{/if}
 
 			<!-- Bridges (tabs): the gaps that keep a cut part in the sheet. A value you set
@@ -1235,11 +1201,6 @@
 	.fx-value select { flex: 1 1 0; }
 	.fx-num { min-width: 3em; text-align: right; }
 	.fx-actions { display: grid; gap: var(--space-1); margin-top: var(--space-1); }
-	.stray p { margin: 0; }
-	/* The button under the sentence and no wider than its own words: the card is a grid,
-	   which stretched it to the full 245 px of the panel, and a full-width button in a
-	   warning card reads as a banner rather than as the way out. */
-	.stray .btn { justify-self: end; }
 	.locked-note { display: grid; gap: var(--space-1); }
 	.locked-note .btn { justify-self: end; }
 	/* The read-back line under a text. Wraps rather than clips: it carries somebody's own
@@ -1398,5 +1359,17 @@
 		   chain and the folds — the number fields bring their 44 px with them, from the one
 		   component they are all made of. */
 		.figures { gap: var(--space-2) var(--space-3); }
+	}
+	/* Under the bed the panel is as wide as the screen: two pairs side by side, not five boxes
+	   of 600 px under each other. */
+	@media (max-width: 1199px) and (orientation: portrait) {
+		.figures { grid-template-columns: 1fr 1fr var(--target-min); }
+		.figures > :global(:nth-child(1)),
+		.figures > :global(:nth-child(4)) { grid-column: 1; }
+		.figures > :global(:nth-child(2)),
+		.figures > :global(:nth-child(5)) { grid-column: 2; }
+		.figures > .chain { grid-area: 1 / 3; }
+		.figures > :global(:nth-child(1)),
+		.figures > :global(:nth-child(2)) { grid-row: 1; }
 	}
 </style>

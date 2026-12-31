@@ -18,8 +18,8 @@
  * - As opened, at four viewports and once more with a rotary fitted: the material row
  *   and every warning lie wholly above the action row and are each the topmost element
  *   at their own middle, and the start button is on screen and answers for itself.
- * - Below it, the "Show cut path" button, the first rows of the layer table and the
- *   drawing (the picture is the enlarge control) each stand clear when scrolled to.
+ * - Below it, the machine controls, the "Preview" button and the first rows of the layer
+ *   table each stand clear when scrolled to.
  *
  * The rotary case is the longest column the pre-flight has: two more sentences among the
  * warnings. They are put into the DOM here with the words `job.rotary.chuck`,
@@ -163,34 +163,34 @@ for (const rotary of [false, true]) {
 							start: { ...box(start), viewport: window.innerHeight }
 						};
 
-						// Below the action row: the cut-path button, the table and the drawing.
+						// Below the action row: the machine controls, the preview button and the table.
 						// Each, scrolled to, stands clear of the row — sticky or not, the row
 						// never lies over what you scroll to.
 						const below: { what: string; node: Element }[] = [];
 						const order = document.querySelector('.pf-order');
-						if (order) below.push({ what: 'the "Show cut path" button', node: order });
+						const machine = document.querySelector('.preflight .machinevouw');
+						if (machine) below.push({ what: 'the machine controls', node: machine });
+						if (order) below.push({ what: 'the "Preview" button', node: order });
 						[...document.querySelectorAll('.pf-layers thead tr, .pf-layers tbody tr')]
 							.slice(0, 3)
 							.forEach((row, i) =>
 								below.push({ what: i === 0 ? 'the table header' : `table row ${i}`, node: row })
 							);
-						const drawing = document.querySelector('.pf-beeld button');
-						if (drawing) below.push({ what: 'the drawing you press to enlarge', node: drawing });
 						const scrolledTo = below.map(({ what, node }) => {
 							node.scrollIntoView({ block: 'center' });
 							return { what, ...box(node) };
 						});
 						scroller.scrollTop = 0;
-						return { asOpened, scrolledTo, hasOrder: Boolean(order), hasDrawing: Boolean(drawing) };
+						return { asOpened, scrolledTo, hasOrder: Boolean(order), hasMachine: Boolean(machine) };
 					},
 					[rotary, ROTARY_LINES] as [boolean, string[]]
 				);
 				assert.ok(measured.asOpened.items.length >= 1, 'the pre-flight did not open with its material row');
 				assert.ok(
 					measured.hasOrder,
-					'the "Show cut path" button is not on the pre-flight at all — the seed hands `onCutPath` in'
+					'the "Preview" button is not on the pre-flight at all — the seed hands `onCutPath` in'
 				);
-				assert.ok(measured.hasDrawing, 'the pre-flight opened without its drawing');
+				assert.ok(measured.hasMachine, 'the machine controls are not under the start button');
 				for (const item of measured.asOpened.items) {
 					assert.ok(
 						item.bottom <= measured.asOpened.stickTop,

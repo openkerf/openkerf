@@ -220,7 +220,7 @@ test('a stencil of nothing loose is refused on the page, before and after Apply'
 		assert.equal(await page.locator('.page .refusal').count(), 1);
 		assert.equal(await kept(), was);
 		// Not a second time in the corner of the screen.
-		assert.equal(await page.locator('.notices').count(), 0);
+		assert.equal(await page.locator('.notices .notice').count(), 0);
 	} finally {
 		await close();
 	}
@@ -610,8 +610,8 @@ test('a text that was changed on its page is not "scaled" afterwards', async (t)
 test('a hatch and a wobble say in which layer they burn, for as long as that is so', async (t) => {
 	if (!reachable || !browser) return noServer(t, BASE);
 	for (const [name, row, said] of [
-		['Hatch', /^Hatch/, /The hatch is in its own layer “Hatch”: \d+ mm\/s, \d+%\./],
-		['Wobble', /^Wobble/, /The wobble is in its own layer “Wobble” and replaces the outline: \d+ mm\/s/]
+		['Hatch', /^Hatch/, /The hatch is in its own layer “Hatch”: [\d.]+ mm\/s, [\d.]+%\./],
+		['Wobble', /^Wobble/, /The wobble is in its own layer “Wobble” and replaces the outline: [\d.]+ mm\/s/]
 	] as const) {
 		await fresh();
 		const id = await rect(40);
@@ -622,14 +622,15 @@ test('a hatch and a wobble say in which layer they burn, for as long as that is 
 			await page.getByRole('menuitem', { name: /^Edit path/ }).first().click();
 			await page.getByRole('menuitem', { name: row }).first().click();
 			const panel = page.locator('#panel-tabpanel');
-			await panel.getByText(said).waitFor({ timeout: 10000 });
+			const message = page.locator('.notices .said');
+			await message.getByText(said).waitFor({ timeout: 10000 });
 			const layer = (await design()).operations.find((one: { label: string }) => one.label === name);
-			const [speed, power] = ((await panel.innerText()).match(/(\d+) mm\/s, (\d+)%/) ?? []).slice(1);
+			const [speed, power] = ((await message.innerText()).match(/([\d.]+) mm\/s, ([\d.]+)%/) ?? []).slice(1);
 			assert.deepEqual([Number(speed), Number(power)], [layer.speed, layer.power / 10]);
 
 			// Without the layer the sentence is not true any more, and a wobbled shape burns nowhere.
 			await ask('DELETE', `/api/design/operations/${layer.id}`);
-			await panel.getByText(said).waitFor({ state: 'detached', timeout: 10000 });
+			await message.waitFor({ state: 'detached', timeout: 5000 });
 			assert.equal(/in no layer/.test(await panel.innerText()), name === 'Wobble');
 		} finally {
 			await close();

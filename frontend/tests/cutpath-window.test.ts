@@ -85,7 +85,7 @@ test('on an empty bed the key obeys the row that says why not', async (t) => {
 	await page.waitForTimeout(400);
 	const row = await page.$$eval('[role="menu"] button', (nodes) =>
 		(nodes as HTMLButtonElement[])
-			.filter((n) => n.textContent?.includes('Show cut path'))
+			.filter((n) => n.textContent?.trim().startsWith('Preview'))
 			.map((n) => ({ off: n.disabled, why: n.title }))
 	);
 	assert.equal(row.length, 1, 'no cut-path row in the canvas menu');
@@ -168,10 +168,12 @@ test('every contour is numbered once, and no number lies on another', async (t) 
 	assert.match(lines[0], /1: .*60 × 40 mm.*20, 20.*3/);
 });
 
-test('the scrubber reaches the end, and Play there starts over', async (t) => {
+test('it opens on the finished work, the scrubber reaches the end, and Play there starts over', async (t) => {
 	if (!reachable) return noServer(t, BASE);
 	const clock = () =>
 		page.$eval('[role="dialog"] .clock', (n) => (n.textContent ?? '').trim());
+	const [opened, whole] = (await clock()).split('/').map((part) => part.trim());
+	assert.equal(opened, whole, `opened at ${opened} of ${whole}`);
 	const range = (await page.$('[role="dialog"] input[type=range]'))!;
 	const box = (await range.boundingBox())!;
 

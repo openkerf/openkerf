@@ -57,7 +57,7 @@ has settings for — plus the field **Another thickness in millimetres** for any
 dot marks a thickness with settings. Tapping the chip that is already on switches it off again.
 
 Underneath stand the **Settings for this sheet**, one for each kind of layer, with *tested*,
-*your own* or *not tested* behind them. When a value comes from a laser with another power than
+*your own* or *starting value, not tested* behind them. When a value comes from a laser with another power than
 yours, the page says both:
 
 > Not tested, and meant for a laser of {theirs} W. Yours has {mine} W, so cuts may stop halfway. Try a scrap piece first.
@@ -136,7 +136,8 @@ tooltip spells the meaning out, and where there is risk it adds what to do about
 | **Changed since the test** | From a test grid, but with numbers that were not burned there | Try it on scrap material first. |
 | **Entered by you** | Entered by you, not measured | — |
 | **Calculated** | Calculated from another thickness — never burned | Try it on scrap material first; start lower in power. |
-| **Imported** | From someone else's machine | Another laser, another result — treat this as a starting value. |
+| **Starting value, not tested** | One of the values OpenKerf offers to begin with, from another laser | Try it on scrap material first, or burn a test grid. |
+| **Imported** | From someone else's machine, in a file you brought in | Another laser, another result — treat this as a starting value. |
 
 The badge is not just a colour: each kind has its own icon and its own word, so a row
 does not lose its warning while you scroll. It is the only place the source is shown —
@@ -245,15 +246,15 @@ Applying a setting leaves a note on that layer of that sheet: which setting, whi
 material, which thickness, which source, and the numbers as they landed. Before a job,
 the layer table in the Burn tab has a **Source** column that reads that note back (the
 table itself is described in [Burning](job.md#the-layer-table)) — *tested*, *changed
-since the test*, *not tested*, *entered by you*, *calculated, not tested*, *from
-someone else's machine*, *other kind of layer*, *other machine*.
+since the test*, *not tested*, *entered by you*, *calculated, not tested*,
+*starting value, not tested*, *other kind of layer*, *other machine*.
 
 Two of those entries are not about trust but about the wrong material, and they take
 precedence: **other material** and **other thickness**, spelled out under the table as
 *This setting is for {material}; this sheet is {material}.* and *This setting is for
 {n} mm; this sheet is {n} mm.*
 
-![The Burn tab in the check. Under the row "Material" reading "not entered for this sheet" stand a box "Cutting comes before engraving." with the button "Sort by burn order" and the line "3 layers have settings that are not tested. Try them on scrap first.", then a green "Prepare job 3:26" with a narrower arrow button joined to its right, a "Show cut path" button and the table of layers with their speed, power and passes and a Source column reading "not tested". Below the table a thumbnail of the sheet.](images/12-job-preflight.png)
+![The Burn tab before a burn: the material row, the box "Cutting comes before engraving." with "Sort by burn order", the line about three layers with settings that are not tested, the filled "Prepare job 3:26" with its arrow, the collapsed "Control the machine", the button "Preview", the four layers with their settings and the collapsed "Messages from the machine".](images/12-job-preflight.png)
 
 The summary underneath counts them:
 

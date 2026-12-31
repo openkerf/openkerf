@@ -412,7 +412,7 @@ test('the known setting says where it comes from, and Use puts it on this layer'
 		await sheetMaterial(material.id, null);
 		assert.equal(await line(), null, 'a sheet without a thickness is offered a setting');
 		await sheetMaterial(material.id, 3);
-		assert.equal(await line(), 'Starting value, not tested here: 10 mm/s, 55%, 2× Use');
+		assert.equal(await line(), 'Starting value, not tested: 10 mm/s, 55%, 2× Use');
 		await preset('handmatig', 3, 11);
 		assert.equal(await line(), 'Your setting for this material: 11 mm/s, 55%, 2× Use');
 		// One pass goes without saying, until the layer makes more: then it is what *Use* changes.

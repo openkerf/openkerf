@@ -185,7 +185,7 @@
 						: { starting: t('palette.starting.why'), material: t('palette.fromMaterial.why'), remembered: t('palette.memory') }[origin(shown)]}
 				>{found
 						? t('palette.inUse')
-						: { starting: t('preset.source.unmeasured'), material: t('palette.fromMaterial'), remembered: t('palette.remembered') }[origin(shown)]}</span>
+						: { starting: t('preset.source.starting'), material: t('palette.fromMaterial'), remembered: t('palette.remembered') }[origin(shown)]}</span>
 			{:else}
 				<span class="badge">{t('palette.nothingRemembered')}</span>
 			{/if}

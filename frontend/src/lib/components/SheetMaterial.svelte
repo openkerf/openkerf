@@ -378,7 +378,7 @@
 											? t('preset.source.measured')
 											: setting.kind === 'own'
 												? t('sheetMat.own')
-												: t('preset.source.unmeasured')}</span
+												: t('preset.source.starting')}</span
 									>
 								</dd>
 							{:else}

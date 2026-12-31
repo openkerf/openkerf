@@ -20,9 +20,10 @@
 		STOP_KEY,
 		type JobPhase
 	} from '$lib/api';
-	import type { BurnScreen } from '$lib/burn.svelte';
+	import { burnedSoFar, type BurnScreen } from '$lib/burn.svelte';
+	import BurnTrace from './BurnTrace.svelte';
 	import HowItCameOut from './HowItCameOut.svelte';
-	import { burnBox, burnedAt, planSeconds, stepPath } from '$lib/cutpath';
+	import { burnBox } from '$lib/cutpath';
 	import { gridRun } from '$lib/gridrun.svelte';
 	import { layerLabel } from '$lib/layers';
 	import { translateCode } from '$lib/i18n/core.ts';
@@ -98,39 +99,16 @@
 			: null
 	);
 
-	let steps = $derived(burn.path?.steps ?? []);
-	let fragments = $derived(steps.map((step) => (step.k === 'move' ? '' : stepPath(step))));
-	let waiting = $derived(fragments.filter((_, i) => steps[i].k !== 'raster').join(''));
-	let rasters = $derived(steps.flatMap((step, i) => (step.k === 'raster' ? [{ step, i }] : [])));
+	const trace = burnedSoFar(() => ({ burn, phase, live }));
 	let box = $derived.by(() => {
-		const work = burnBox(steps);
+		const work = burnBox(trace.steps);
 		if (!work) return null;
 		const edge = Math.max(work.w, work.h, 20) * 0.06;
 		return { x: work.x - edge, y: work.y - edge, w: work.w + 2 * edge, h: work.h + 2 * edge };
 	});
 
-	// Two heartbeats are two seconds apart; in between the clock runs on by itself.
-	let now = $state(Date.now());
-	$effect(() => {
-		if (over || !live || phase !== 'burning') return;
-		const timer = setInterval(() => (now = Date.now()), 500);
-		return () => clearInterval(timer);
-	});
-	let seconds = $derived.by(() => {
-		const total = burn.path?.seconds ?? 0;
-		if (burn.outcome === 'done') return Infinity;
-		const job = burn.job;
-		if (!job) return 0;
-		const since = over || !live || phase !== 'burning' ? 0 : (now - burn.heard) / 1000;
-		return planSeconds(
-			{ ...job, estimated: figures.estimated },
-			total,
-			Math.min(3, Math.max(0, since))
-		);
-	});
-	let burned = $derived(burnedAt(steps, fragments, seconds));
 	let layer = $derived(
-		over ? null : (burn.path?.layers?.find((one) => one.id === burned.op) ?? null)
+		over ? null : (burn.path?.layers?.find((one) => one.id === trace.burned.op) ?? null)
 	);
 	let headIn = $derived(
 		head && box && !over && live && head[0] >= box.x && head[1] >= box.y &&
@@ -156,25 +134,7 @@
 				role="img"
 				aria-label={t('burn.picture', { percent: i18n.number(Math.round((part ?? 0) * 100)) })}
 			>
-				{#each rasters as { step, i } (i)}
-					{@const had = burned.areas.get(i)}
-					{#if step.img}
-						<image class="waits" href={step.img} x={step.x0} y={step.y0} width={step.w} height={step.h} preserveAspectRatio="none" />
-					{:else}
-						<rect class="waits area" x={step.x0} y={step.y0} width={step.w} height={step.h} />
-					{/if}
-					{#if had}
-						<clipPath id="burned-{i}"><rect x={had.x} y={had.y} width={had.w} height={had.h} /></clipPath>
-						{#if step.img}
-							<image href={step.img} x={step.x0} y={step.y0} width={step.w} height={step.h} preserveAspectRatio="none" clip-path="url(#burned-{i})" />
-						{:else}
-							<rect class="area" x={had.x} y={had.y} width={had.w} height={had.h} />
-						{/if}
-					{/if}
-				{/each}
-				<path class="line waits" d={waiting} />
-				<path class="line" d={burned.lines} />
-				<path class="line now" d={burned.now} />
+				<BurnTrace {trace} waiting />
 				{#if headIn}
 					<!-- Reported by the machine, so it may be a little off the picture. -->
 					<path class="head" d="M{headIn[0]} {headIn[1]}h0" />
@@ -283,27 +243,6 @@
 		background: var(--bed);
 		border: 1px solid var(--line);
 		border-radius: var(--radius-card);
-	}
-	.waits {
-		opacity: 0.16;
-	}
-	.area {
-		fill: var(--text-1);
-	}
-	.line {
-		fill: none;
-		stroke: var(--text-1);
-		stroke-width: 3px;
-		stroke-linecap: round;
-		vector-effect: non-scaling-stroke;
-	}
-	.line.waits {
-		stroke-width: 2px;
-		opacity: 0.28;
-	}
-	.line.now {
-		stroke: var(--accent);
-		stroke-width: 5px;
 	}
 	.head {
 		stroke: var(--accent);

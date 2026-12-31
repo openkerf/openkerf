@@ -214,13 +214,13 @@ test('the pre-flight names the switched-off layer, in the same word', async (t) 
 		await page.waitForSelector('.pf-layers tbody tr', { timeout: 20000 });
 		// The drawing and its sentence come with the overview, not with the clock;
 		// wait for the sentence itself rather than for a guess about how long it takes.
-		// The two "skips it" sentences are shared `.help` lines now, named `.silent`.
-		await page.waitForSelector('.help.silent', { timeout: 20000 });
+		// The two "skips it" sentences are shared `.help` lines now, named `.pf-left`.
+		await page.waitForSelector('.help.pf-left', { timeout: 20000 });
 		const seen = await page.evaluate(() => ({
 			rows: [...document.querySelectorAll('.pf-layers tbody tr')].map((row) =>
 				(row.textContent ?? '').replace(/\s+/g, ' ').trim()
 			),
-			notices: [...document.querySelectorAll('.help.silent')].map((n) =>
+			notices: [...document.querySelectorAll('.help.pf-left')].map((n) =>
 				(n.textContent ?? '').replace(/\s+/g, ' ').trim()
 			)
 		}));

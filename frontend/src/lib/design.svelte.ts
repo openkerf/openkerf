@@ -19,6 +19,7 @@
  * What a shape is called here: what it *is*, and for text what it says.
  */
 import { t, type MessageKey } from './i18n/core.ts';
+import { burnBox, type PathStep } from './cutpath.ts';
 import type { CurrentProject } from './projects.svelte.ts';
 
 const KINDS: Record<string, MessageKey> = {
@@ -494,6 +495,63 @@ export function burnVerdict(
 		.filter((op): op is { id: string; output: boolean } => Boolean(op));
 	if (!known.length) return 'noLayer';
 	return known.some((op) => op.output) ? 'burns' : 'layerOff';
+}
+
+/**
+ * Is this drawing what is burning, in the place where it burns? Then the bed may show the
+ * progress on it. Not on another sheet, not once the drawing has changed, and not when a zero
+ * point, a tile or a series has the machine burn something else or somewhere else: a faint
+ * shape promises that it still comes, and a dark line lies where nothing burned.
+ */
+export function burnsThis(path: { steps?: PathStep[]; work?: string } | null, design: Design | null): boolean {
+	if (!design?.work || path?.work !== design.work) return false;
+	const plan = burnBox(path.steps ?? []);
+	if (!plan) return false;
+	const drawn = [Infinity, Infinity, -Infinity, -Infinity];
+	for (const element of design.elements) {
+		if (element.hidden || !element.bounds) continue;
+		if (burnVerdict(element.operation_ids, design.operations) !== 'burns') continue;
+		element.bounds.forEach((v, i) => (drawn[i] = (i < 2 ? Math.min : Math.max)(drawn[i], v / design.units_per_mm)));
+	}
+	const burns = [plan.x, plan.y, plan.x + plan.w, plan.y + plan.h];
+	return burns.every((edge, i) => Math.abs(edge - drawn[i]) <= SAME_PLACE_MM);
+}
+/** A wobble lies up to its radius around its line; a zero point is mostly further off. */
+const SAME_PLACE_MM = 2;
+
+/**
+ * What the next burn leaves out, or burns beside the material, for the Burn tab.
+ *
+ * `sheet` only when the work goes in tiles: then the server counts everything past the
+ * bed, and what misses the sheet is measured here.
+ */
+export function leftOut(design: Design | null, offSheet: string[], sheet: { width: number; height: number } | null) {
+	const layers = design?.operations ?? [];
+	const loose: string[] = [];
+	const off: string[] = [];
+	const names = new Set<string>();
+	const beside: string[] = [];
+	const perMm = design?.units_per_mm ?? 1;
+	for (const element of design?.elements ?? []) {
+		if (element.hidden) continue;
+		const parts = burnedParts(element);
+		const verdict = burnVerdict([...(parts.outline ?? []), ...parts.lines], layers);
+		if (verdict === 'noLayer') loose.push(element.id);
+		if (verdict === 'layerOff') {
+			off.push(element.id);
+			for (const id of element.operation_ids ?? []) names.add(id);
+		}
+		if (sheet && element.bounds && verdict === 'burns') {
+			const [x0, y0, x1, y1] = element.bounds.map((v) => v / perMm);
+			if (outsideFrame({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, sheet, 0.05)) beside.push(element.id);
+		}
+	}
+	return {
+		loose,
+		off,
+		offLayers: layers.filter((op) => names.has(op.id) && !op.output),
+		beside: sheet ? beside : offSheet
+	};
 }
 
 /**
@@ -1025,7 +1083,8 @@ export class DesignStore {
 		if (best < 0) return { ...loose, dashed: false, visible: false };
 		return {
 			color: this.colorFor(order[best].id),
-			dashed: false,
+			// Dashed is what the machine skips: in no layer, or in one that is off.
+			dashed: !order[best].output,
 			dimmed: !order[best].output,
 			visible: true,
 			filled: order[best].type === 'op raster' && Boolean(element.fill)

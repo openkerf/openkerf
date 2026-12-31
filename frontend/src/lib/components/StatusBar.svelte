@@ -21,7 +21,6 @@
 	import { t } from '$lib/i18n/index.svelte';
 	import ConnectionCard from './ConnectionCard.svelte';
 	import Dialog from './Dialog.svelte';
-	import Notice from './Message.svelte';
 
 	let {
 		device,
@@ -29,7 +28,6 @@
 		job,
 		connected,
 		control,
-		edits = null,
 		pointerMm = null,
 		elementCount = null,
 		actions = true
@@ -39,8 +37,6 @@
 		job: Job | null;
 		connected: boolean;
 		control: Controller;
-		/** Refused edits ride along with the machine's complaints: see Message.svelte. */
-		edits?: { error: string | null } | null;
 		/** Pointer position on the bed; sits beside the machine position. */
 		pointerMm?: { x: number; y: number } | null;
 		/**
@@ -156,7 +152,6 @@
      component that runs along on every tab. Without it a failed import landed in
      a panel you did not have open at that moment — and a refused edit landed in the
      design panel, which is just as easy not to be looking at. -->
-<Notice {control} {edits} />
 
 <!-- Words in the interface face, values in mono: the bar used to be mono from end to
      end, so "Connect" and "Server connected" read as data. Only the coordinates, the
@@ -333,17 +328,15 @@
 	@media (max-width: 1199px) {
 		.pointerpart { display: none; }
 	}
-	/* Below 900 px the head position, the job's figures, the machine link and the
-	   server state no longer fit one line: at 800 the server state stood 86 px past
-	   the edge of the screen. The bar takes a second line rather than hide any of
-	   them — each is a fact you may need at the machine. */
+	/* Below 900 px one line has no room for everything (at 800 the server state stood 86 px
+	   past the edge). What goes is what you can see elsewhere or what only says that all is
+	   well: the count of shapes, the total beside the time left, and "connected to
+	   OpenKerf". When that line is gone it does say so. */
 	@media (max-width: 899px) {
-		.statusbar {
-			flex-wrap: wrap;
-			row-gap: 0;
-			column-gap: var(--space-3);
-		}
-		.statusbar .sep { display: none; }
+		.statusbar { gap: var(--space-3); }
+		.docpart,
+		.of,
+		.right:not(.offline) { display: none; }
 	}
 	.statusbar > span { white-space: nowrap; }
 

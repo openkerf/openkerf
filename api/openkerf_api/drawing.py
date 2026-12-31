@@ -393,6 +393,9 @@ class Drawing:
                 if positive
                 else _finite(fields.get(name), name)
             )
+        # Before anything is drawn: a refusal leaves the bed as it was.
+        if kind == "text" and fields.get("burn") is not None:
+            self._text_kinds(fields["burn"])
 
         self.stand_apart()
         before = {id(n) for n in self.elements.elems()}
@@ -409,8 +412,16 @@ class Drawing:
             created = [n for n in self.elements.elems() if id(n) not in before]
             if created:
                 self.elements.validate_ids()
+                into = None
+                if kind == "text" and fields.get("burn") is not None:
+                    into = self._layer_for_text(fields["burn"], created[0].as_geometry())
+                    # Made with the values of its own kind; what the colour did before was
+                    # perhaps cutting.
+                    before_ops.add(id(into))
                 for node in created:
-                    self._file_drawn(node, before_ops, closed=kind in ("rect", "ellipse", "circle"))
+                    self._file_drawn(
+                        node, before_ops, closed=kind in ("rect", "ellipse", "circle"), into=into
+                    )
                 self._seed_from_memory(before_ops)
         if not created:
             raise fault("The engine drew nothing.")
@@ -482,9 +493,59 @@ class Drawing:
         same = [op for op in self.layers_in_the_list() if self._usable_color(op) == colour]
         return next((op for op in same if op.id == self._layer_chosen), same[0] if same else None)
 
-    def _file_drawn(self, node, before_ops: set, closed: bool = False) -> None:
+    #: What a new text may be for, and the kinds of layer that do that.
+    TEXT_LAYERS = {"engrave": ("op raster", "op engrave"), "cut": ("op cut",)}
+
+    def _text_kinds(self, burn) -> tuple:
+        if burn not in self.TEXT_LAYERS:
+            raise DesignError(
+                f"Unknown choice for a text: {burn}. Choose from "
+                f"{', '.join(sorted(self.TEXT_LAYERS))}.",
+                code="draw.textBurn",
+                values={"kind": str(burn), "known": ", ".join(sorted(self.TEXT_LAYERS))},
+            )
+        return self.TEXT_LAYERS[burn]
+
+    def _text_layer(self, burn, geometry):
         """
-        A shape that was just drawn, in the current layer when that can hold it.
+        Where a new text goes: the layer, or None when there is none yet, and its kind.
+
+        A text in the layer in hand was cut whenever that layer cuts: measured, "Hallo Jan"
+        in a drawing with one cut layer landed there at 12 mm/s and 75 %, and the letters fall
+        out of the sheet. So the text says what it is for. The layer in hand stays when it does
+        that; otherwise the first one that does. Letters with an inside look for an area layer
+        first, because their outline alone is seldom what somebody means by engraving; those
+        of a single-line font have nothing to fill. A layer that is on goes before one that is
+        off: in an off one the text does not burn, and the page then says so.
+        """
+        from .nodes import Nodes
+
+        kinds = self._text_kinds(burn)
+        if burn == "engrave" and not Nodes(self.kernel).closed(geometry):
+            kinds = ("op engrave",)
+        fit = [op for kind in kinds for op in self.layers_in_the_list() if op.type == kind]
+        current = self.current_layer()
+        if current is not None and current.type in kinds:
+            fit.insert(0, current)
+        layer = next((op for op in fit if op.output), fit[0] if fit else None)
+        return (layer, layer.type) if layer is not None else (None, kinds[0])
+
+    def _layer_for_text(self, burn, geometry):
+        """The layer of `_text_layer`, made when it is not there: engraving before the first cut."""
+        layer, kind = self._text_layer(burn, geometry)
+        if layer is not None:
+            return layer
+        layer = self._operation(self.create_operation(kind.replace("op ", "", 1))["id"])
+        if burn == "engrave":
+            cut = next((op for op in self.layers_in_the_list() if op.type == "op cut"), None)
+            if cut is not None and layer.parent is cut.parent:
+                cut.insert_sibling(layer, below=False)
+        return layer
+
+    def _file_drawn(self, node, before_ops: set, closed: bool = False, into=None) -> None:
+        """
+        A shape that was just drawn, in the current layer when that can hold it; or `into`
+        the layer that was asked for.
 
         The engine only looks for a line layer. Measured with an area layer in the colour
         for new work, where the strip says "Your next drawing goes on" that layer: a
@@ -497,7 +558,7 @@ class Drawing:
 
         from .nodes import Nodes
 
-        current = self.current_layer()
+        current = into or self.current_layer()
         if current is None or node.type not in getattr(current, "_allowed_elements", ()):
             self._single_layer(node)
             return
@@ -508,6 +569,9 @@ class Drawing:
             return
         effects.leave_layers(node)
         current.add_reference(node)
+        if into is not None and self._usable_color(into):
+            # The colour of its layer, or the next classification moves it.
+            node.stroke = Color(self._usable_color(into))
         if current.type == "op raster" and node.type in self.FILLABLE:
             if closed or Nodes(self.kernel).closed(node.as_geometry()):
                 node.fill = Color(self._shape_color(node))
@@ -942,13 +1006,14 @@ class Drawing:
             )
         return registry
 
-    def preview_text(self, element_id=None, check=wanted, **fields) -> dict:
+    def preview_text(self, element_id=None, check=wanted, burn=None, **fields) -> dict:
         """
         The text as it will stand on the bed, without putting it there.
 
         With an `element_id` what `update_text` would make of that text, without one what
         `create("text")` would place at `x_mm`, `y_mm`. Refused for the same reasons, and
-        drawn by the engine's own two functions (`LookingFonts`).
+        drawn by the engine's own two functions (`LookingFonts`). With `burn` also the layer
+        it goes to; without an `id` in it that layer is still to be made.
         """
 
         from meerk40t.core.units import Length
@@ -981,9 +1046,14 @@ class Drawing:
 
             likeness = self._looking_fonts.draw(registry, place)
         shapes = []
+        layer = None
         if likeness is not None and likeness.geometry.index:
-            shapes = picture([(element_id, likeness.as_geometry())])
-        return {"shapes": shapes, "left_out": []}
+            geometry = likeness.as_geometry()
+            shapes = picture([(element_id, geometry)])
+            if burn is not None:
+                there, kind = self._text_layer(burn, geometry)
+                layer = {"id": there.id if there is not None else None, "type": kind}
+        return {"shapes": shapes, "left_out": [], "layer": layer}
 
     #: The default bridge: four of two millimetres.
     #:

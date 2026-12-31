@@ -4,7 +4,7 @@ Everything that puts light on material lives on the **Burn** tab of the
 right-hand panel, and in the transport buttons at the right of the top bar. This
 page walks that panel from top to bottom: what the check shows you before
 anything moves, how to send the job to a Ruida's own memory instead of burning it
-from here, the cut path you can walk through before pressing anything, what the
+from here, the preview you can play through before pressing anything, what the
 two taps that start a job do, what you can see and change while the machine is
 burning, and the controls for moving the head when it is not.
 
@@ -36,19 +36,19 @@ second later.
 It reads top to bottom the way you check a job: what it burns on (the material,
 and the zero point or print-and-cut alignment when one is set), what is wrong with
 it (the warnings, each in a tinted box with an icon), then **Prepare job** with the
-time on it, and then the evidence you can work down — **Show cut path**, the layer
-table and the drawing. The button row stays put where it fits; should the warnings
+time on it, and then what you may want to check first: the machine controls, folded, the
+button **Preview** and the layer table. The button row stays put where it fits; should the warnings
 ever run past the foot of the panel, it stops at the bottom edge rather than
 scrolling away. Explanations that are reasons rather than instructions wait behind
 a **Why?** fold, so they do not push the buttons down on a tablet.
 
-![The Burn tab before a burn: the material row, the box "Cutting comes before engraving." with "Sort by burn order", the line about three layers with settings that are not tested, the filled "Prepare job 3:26" with its arrow, "Show cut path", the four layers with their settings — "Fine lines" as "switched off" — the drawing preview with the sheet and work sizes, and the collapsed "Control the machine" and "Messages from the machine".](images/12-job-preflight.png)
+![The Burn tab before a burn: the material row, the box "Cutting comes before engraving." with "Sort by burn order", the line about three layers with settings that are not tested, the filled "Prepare job 3:26" with its arrow, the collapsed "Control the machine", the button "Preview", the four layers with their settings and the collapsed "Messages from the machine".](images/12-job-preflight.png)
 
 ### Time, material and zero point
 
 **How long it takes** stands on the start button, under the warnings, and nowhere
 else: "Prepare job 3:26". After the first press it stands on **Start now** as well. It is the
-time of the cut plan itself: the same one the [cut path](#what-the-clock-does-and-does-not-promise)
+time of the cut plan itself: the same one the [preview](#what-the-clock-does-and-does-not-promise)
 shows and the running job counts against. While OpenKerf works it out, the last known time stays where it is, at the contrast it
 always has, with a small ellipsis after it: "Prepare job 3:26…". The button keeps
 its width through that, so nothing moves under your cursor, and a screen reader
@@ -65,8 +65,11 @@ it stands: on the last sheet of a sheetful, the places the list has no rows left
 already taken out of it. See [Variable text](variable-text.md#the-run).
 
 **Material** shows the material and thickness of the sheet you are burning on, or
-*not entered for this sheet*. The line is always there, because saying nothing
+*not entered for this sheet*. It is a button: press it to choose the material. The line is always there, because saying nothing
 reads as "not needed" — and then you run a birch setting on acrylic.
+
+**Size of the work** is the width and height of everything that burns. That is the number to
+hold against your offcut.
 
 **Zero point** only appears when one is set, with its coordinates in
 millimetres. A zero point moves your work on the bed, and this is the last screen
@@ -85,7 +88,7 @@ laser cutter checks before putting material in the machine: **mm/s**, **%**,
 the passes (**×**) and **Source**.
 
 Source says where those numbers came from, in a few words: *tested*, *not tested*,
-*calculated, not tested*, *entered by you*, *from someone else's machine*, or *changed
+*calculated, not tested*, *entered by you*, *starting value, not tested*, or *changed
 since the test* when a verified setting, or the passes or the DPI of this layer, are no
 longer what was burned on the test grid. That last one counts as unverified, and so do
 *other kind of layer*, for a cut setting put on lines, and *other machine*, when you
@@ -142,7 +145,11 @@ its own page: [The rotary](rotary.md).
 
 The head cannot get there, so the job does not start. Above the start button stands in a red
 box "Outside the bed." followed by, for one shape, "One shape is outside the reach of the machine, which is
-500 × 300 mm. Move it or make it smaller.", and **Prepare job** and **Start now** are off. OpenKerf
+500 × 300 mm. Move it or make it smaller.", and **Prepare job** and **Start now** are off.
+**Move design to bed** in the same box moves all of it at once, by the shortest way and without
+changing the distances between the shapes. Work that is larger than the bed cannot stay together:
+then its parts are laid side by side, and a message says so, with **Undo**. When a zero point is what puts the work there, the
+box offers to take that away instead. OpenKerf
 refuses the job as well, whichever button or program asks for it, and it refuses to send it to
 the machine's memory. It counts where the work really lands: with the zero point, or with
 the sheet as print and cut measured it. A shape that does not burn may lie beside the bed.
@@ -152,30 +159,19 @@ larger than the bed, so it does not burn in one go." with the button **Burn in t
 [Sheets larger than the bed](tiling.md). While the tiles are going, the ordinary start stays off
 and each tile starts from its own block at the top of the tab.
 
-### The drawing
+### Work the machine leaves out
 
-At the foot of the column, under the table: what is going to be burned, drawn on
-the sheet. The sheet is the
-plain rectangle; everything beyond its edge is hatched, because there is no
-material there. Each shape is drawn in the colour of its layer. A shape in no
-burning layer is dotted grey — the machine will skip it.
-
-Tap the drawing to open it large in a window headed **What burns**.
-
-Under it are two sizes: the sheet with its measurements, and **work** with the
-measurements of everything on it. That second number is the one you hold against
-your offcut.
-
-Then, in words, what the picture says. Work outside the *bed* is not among these: it
-stands [above the start button](#work-outside-the-bed), because it keeps the job from starting.
+Two things are said in words, each with the button **Show them**, which selects the shapes on
+the bed. Work outside the *bed* is not among these: it stands [above the start
+button](#work-outside-the-bed), because it keeps the job from starting.
 
 - "One shape is outside Sheet 1. There is no material there, so it burns into
-  the honeycomb or your bench." In an amber box. You lose the workpiece, not the
-  machine.
-- "One shape is in no layer that burns, so the machine skips it. It is dashed
-  grey above." Grey; a statement, not a warning.
+  the honeycomb or your bench." In an amber box above the start button. You lose the
+  workpiece, not the machine.
+- "One shape is in no layer that burns, so the machine skips it. It is drawn
+  dashed." Grey, under the layers; a statement, not a warning.
 - "2 shapes are in a layer that is off (Fine lines), so the machine skips them.
-  They are dashed grey above." Grey as well, and a separate sentence because the
+  They are drawn dashed." Grey as well, and a separate sentence because the
   way out of it is another one: the shapes have a layer, the layer has its switch
   off.
 
@@ -332,17 +328,16 @@ On an empty bed there is no clock, no checklist and no start button — only
 **There is nothing to burn** with: "Draw or add something, and put it in a layer
 that is on."
 
-## The cut path
+## The preview
 
-The check says *what* burns. The cut path says *in what order*, *where the
-head goes without burning*, and *how the time adds up*. It is a workspace you look
-at and compare in, so it opens in a window of its own, headed **Cut path**.
+The layer table says *what* burns. The preview shows what it will look like, *in what
+order* it burns, *where the head goes without burning*, and *how the time adds up*. It is a
+workspace you look at and compare in, so it opens in a window of its own.
 
 Three ways in, and they are the same window:
 
-- **Show cut path** heading the layer table in the check — beside the layers
-  whose order it is about, and the moment you actually want it, just before pressing
-  start.
+- **Preview** above the layer table on the Burn tab — the moment you actually want it, just
+  before pressing start.
 - The same row in the right-click menu on the empty bed, for while you are still
   drawing.
 - **⌥P** (Alt+P on Windows and Linux), from anywhere on the bed.
@@ -351,10 +346,10 @@ The drawing takes the left of the window, with **Play** and the scrubber under i
 the distances, the order as a list and the legend stand to the right of it, so that the
 numbers and the drawing are in sight together. In a narrow window they stand under it.
 
-All three carry the same explanation: "See the order of burning and where the
-head moves without burning".
+All three carry the same explanation: "What burns, in what order, and where the head moves
+in between".
 
-![The Cut path window. On the left the work, drawn as large as fits: a red square with a smaller red square inside it, a second red square to its right, an engraved bar below them, dashed grey lines running from one to the next, and the numbers 1, 2, 3 and 4, with the 1 on the inner square and the 2 on the one around it. The first two are drawn in solid red, the other two faint; a filled dot sits on the left edge of square 2. Under it a Play button, a scrubber at 0:35 of 1:09, a button Whole bed and the line "The replay runs 3 times faster than the machine." On the right Time 1:09, Burning 1,230 mm, Moving 359.7 mm · 5% and Contours 4, the closed fold with the order as a list, the two layers with their speed and power and the closed fold "How exact is this?"](images/29-cutpath.png)
+![The window Preview. On the left the work, drawn as large as fits: a red square with a smaller red square inside it, a second red square to its right, an engraved bar below them, dashed grey lines running from one to the next, and the numbers 1, 2, 3 and 4, with the 1 on the inner square and the 2 on the one around it. The first two are drawn in solid red, the other two faint; a filled dot sits on the left edge of square 2. Under it a Play button, a scrubber at 0:35 of 1:09, a button Whole bed and the line "The replay runs 3 times faster than the machine." On the right Time 1:09, Burning 1.23 m, Moving 359.7 mm · 5% and Contours 4, the closed fold with the order as a list, the two layers with their speed and power and the closed fold "How exact is this?"](images/29-cutpath.png)
 
 The picture shows the work as large as it goes. **Whole bed** shows it where it lies, with
 the way the head travels to it.
@@ -368,7 +363,8 @@ machine has been given it:
 - **A contour in its layer colour.** The same colour as on the bed and in the
   Layers tab, so a third scheme does not have to be learned. Faint is still to
   come; solid is already burned at the moment the scrubber is on.
-- **An area layer as an area,** not as an outline. That is the one distinction
+- **An engraved area as what it leaves on the material:** the letters or the photo
+  themselves, as a smaller picture of what the machine gets. That is also the one distinction
   that decides whether the head sweeps for six minutes or cuts for six seconds,
   and a filled rectangle looks exactly like a cut-out one otherwise.
 - **The numbers are the order.** Numbers rather than arrows: an arrow gives a
@@ -381,7 +377,7 @@ machine has been given it:
 Numbers that would land on top of each other are folded into one: "'7+3' means
 contour 7 and three more that start in the same place. The list below names them
 all." And past a certain crowd they are left off altogether: "240 contours are
-too many to number in the drawing. Play the path to see the order."
+too many to number in the drawing. Press Play to see the order."
 
 That list is **The order as a list (4 contours)**, folded shut under the figures.
 One sentence per contour — "1: Outline, 30 × 30 mm, starts at 65, 65." — with
@@ -407,7 +403,8 @@ same order, not a separate drawing that resembles it.
 
 ### Playing it back
 
-**Play** runs the head along the path; the scrubber and the clock go with it, and
+The window opens on the finished work. **Play** starts from the beginning and runs the head
+along the path; the scrubber and the clock go with it, and
 dragging the scrubber goes anywhere in the job. A replay lasts about twenty
 seconds however long the job lasts, and the line under it says by how much that is
 cheating: "The replay runs 4 times faster than the machine." — or, on a job of
@@ -415,8 +412,8 @@ about twenty seconds, "The replay runs at about the speed of the machine."
 
 ### What the clock does and does not promise
 
-Four figures under the drawing: **Time**, **Burning** (millimetres with the laser
-on), **Moving** (millimetres and the percentage) and **Contours**.
+Four figures under the drawing: **Time**, **Burning** (the length with the laser
+on), **Moving** (the length and the percentage) and **Contours**. A length of a metre or more is given in metres.
 
 The order and the movements are exact. The clock is not, and the window says so in
 its own words, in a fold headed **How exact is this?**:
@@ -441,25 +438,25 @@ a computer without a laser can go.
 
 ### When it goes wrong
 
-- While it is working: "Calculating the path…", and on a big design a second line,
+- While it is working: "Making the preview…", and on a big design a second line,
   "This takes a while for a big design. You can already start the job." That is
   not a promise but a design decision: MeerK40t has one cut plan, and a job that
   arrives always wins. Measured at the heaviest design this window accepts: a
   start pressed while it was building answered after two to three and a half
-  seconds, and the path usually still finished on its own.
-- When a job does take it: "The path waits while OpenKerf prepares the job. It
+  seconds, and the preview usually still finished on its own.
+- When a job does take it: "The preview waits while OpenKerf prepares the job. It
   comes back by itself."
-- With nothing that burns: "Nothing will burn, so there is no path."
+- With nothing that burns: "Nothing will burn, so there is nothing to show."
 - Too heavy to walk through beforehand, refused before any work is done: "This
   design is too big to show its path: 8100 segments, and the limit is 8000.",
   followed by "Switch off a layer or spread the work over more sheets to see the
   rest."
-- A path with more steps than can be drawn at once still gives its totals: "This
-  path has 24000 steps. This window can draw 20000 at most." with "The totals are
-  for the whole job: 12:30 and 4200.0 mm without burning."
-- With OpenKerf away: "There is no connection to OpenKerf, so the path cannot
-  be shown."
-- And if MeerK40t refuses the plan: "The path cannot be shown. Technical
+- A job with more steps than can be drawn at once still gives its totals: "This
+  job has 24000 steps. This window can draw 20000 at most." with "The totals are
+  for the whole job: 12:30 and 4.2 m without burning."
+- With OpenKerf away: "There is no connection to OpenKerf, so there is no
+  preview."
+- And if MeerK40t refuses the plan: "The preview cannot be shown. Technical
   message: …"
 
 ## Starting: two taps, never one
@@ -593,11 +590,22 @@ tooltip: "This key works everywhere in OpenKerf while this window is in front."
 stands as a line under the two buttons, because there is no hover to read a
 tooltip with.
 
+### On the bed
+
+At a desk the drawing on the bed follows the job. What still has to come is faint, what is
+burned is dark, and the line the head is on stands in the accent colour. A line in the corner says what
+the picture goes by: "What is dark is burned." when the machine reports its position, and
+"What is dark is burned, going by the clock of the job." when it does not. You can go on
+drawing meanwhile: once the drawing changes, or another sheet is in front, the bed is an
+ordinary drawing again, because what you see is then no longer what burns. It is that from the
+start when a zero point, tiles or a series has the machine burn somewhere else. The Burn tab and
+the burn screen always follow the job itself.
+
 ### When it is done
 
-A line above the bed says how the job ended, on every tab: that it is done or was stopped,
-and after how long. It stays until you close it or start the next job. **Show burn screen**
-beside it shows the work once more.
+A message at the top of the bed says how the job ended, on every tab: that it is done or was
+stopped, and after how long. It stays until you close it or start the next job. **Show burn
+screen** in it shows the work once more.
 
 ### The burn screen
 
@@ -606,8 +614,8 @@ beside it shows the work once more.
 On a tablet, of any size, the job takes the whole work area as soon as it begins: the work in large,
 the percentage and the time left in figures you can read from the other side of the
 machine, and **Stop** and **Pause** at the size of a glove. The top bar stays where it is,
-with its own Stop. At a desk it does not open by itself; there the button **Show burn
-screen** in the Burn tab does. **Back to the drawing** closes it, and so does Escape; the
+with its own Stop. At a desk it does not open by itself; there the bed itself shows how far the
+job is, and the button **Show burn screen** in the Burn tab opens the large one. **Back to the drawing** closes it, and so does Escape; the
 job goes on.
 
 Dark is burned and pale is still to come. A Ruida does not say how far a job is, only where
@@ -797,7 +805,7 @@ with every edit — or, with nothing to list, "No messages yet." and
 
 ![The machine section open in an isolated UI test: move controls followed by collapsed position, zero point and print-and-cut groups.](images/49-machine-controls.png)
 
-Below the job, **Control the machine** starts collapsed. Open it when positioning the head or
+Under the start button, and during a job under the progress, stands **Control the machine**, collapsed. Open it when positioning the head or
 setting up the work. It closes when a job begins and stays closed when the job ends, with
 *not during a job* shown beside its title while work is in flight. Opening the section does
 not issue a machine command.

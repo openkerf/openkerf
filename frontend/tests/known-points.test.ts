@@ -46,7 +46,7 @@ for (const size of [DESK, TABLET])
 		await page.mouse.down();
 		await page.mouse.move(480, 480, { steps: 4 });
 		await page.mouse.up();
-		const said = (await page.locator('.notices').boundingBox())!;
+		const said = (await page.locator('.notices .notice').first().boundingBox())!;
 		const panel = (await page.locator('aside.panel').boundingBox())!;
 		const rail = (await page.locator('.dropped, .alarm').count()) === 0;
 		assert.ok(rail);

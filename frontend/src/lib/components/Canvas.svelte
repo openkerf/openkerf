@@ -10,7 +10,8 @@
 		elementName,
 		needsTiles,
 		outsideFrame,
-		type DesignStore
+		type DesignStore,
+		burnsThis
 	} from '$lib/design.svelte';
 	import { i18n, t } from '$lib/i18n/index.svelte';
 	import { screen } from '$lib/screen.svelte';
@@ -29,6 +30,10 @@
 		snapPoint,
 		type SnapGuide
 	} from '$lib/snapping';
+	import { burnedSoFar, burnScreen } from '$lib/burn.svelte';
+	import BurnTrace from './BurnTrace.svelte';
+	import { marksLight, materialLook, type MaterialLook } from '$lib/materials';
+	import { materialTile, TILE_MM } from '$lib/material-texture';
 	import { penPath, penPreview, HANDLE_THRESHOLD_PX, type PenPoint } from '$lib/pen';
 	import { placeNumbers } from '$lib/layer-numbers';
 	import { bandMode, bandSelection, boxOf, pickAt, shapeAround, type Selectable } from '$lib/selecting';
@@ -37,6 +42,9 @@
 		startOff,
 		onOpenProject,
 		onAddDesign,
+		onBringIn,
+		progress = null,
+		material = null,
 		onMaterial,
 		onPointerMm,
 		device,
@@ -69,6 +77,12 @@
 		startOff?: string;
 		onOpenProject?: () => void;
 		onAddDesign?: () => void;
+		/** The way out of "outside the bed": the work back on it, in one piece. */
+		onBringIn?: () => void;
+		/** The name of the material on the bed, or nothing when none was chosen. */
+		material?: string | null;
+		/** The job that is going, to show on the bed what of it is burned. */
+		progress?: Parameters<typeof burnedSoFar>[0] | null;
 		/** Only while the sheet has no material: that is where an empty bed starts. */
 		onMaterial?: () => void;
 		/** Where the pointer is, in mm on the bed. `null` when it is gone. */
@@ -127,6 +141,7 @@
 			step: (factor: number) => void;
 			snap: () => void;
 			layerNumbers: () => void;
+			asMaterial: () => void;
 			/** The node verbs, so the shortcuts in the page reach them: the node in hand
 			 *  lives here, with the points it belongs to. */
 			node: (verb: 'add' | 'remove' | 'curve' | 'corner') => void;
@@ -135,6 +150,7 @@
 			state: () => {
 				snap: boolean;
 				layerNumbers: boolean;
+				asMaterial: boolean;
 				/** Is the pen in the middle of a line? Then Delete and Escape are its. */
 				penDrawing: boolean;
 				/** Which node the node tool has in hand, or -1. */
@@ -410,9 +426,16 @@
 		return Math.min(1, Math.max(0, part));
 	});
 
+	/** What of the job is burned, from its own plan; until that is here, the trail below. */
+	const trace = burnedSoFar(() => progress?.() ?? { burn: burnScreen, phase: 'ready', live: false });
+	let onThis = $derived(burnsThis(progress?.().burn.path ?? null, design.design));
+	let burning = $derived(
+		Boolean(progress && job && progress().burn.outcome === null && progress().burn.job && onThis)
+	);
+
 	/** The trail in millimetres, ready to lay down as a polyline. */
 	let trail = $derived.by(() => {
-		if (!job) return '';
+		if (!job || burning) return '';
 		const points = headTrail.points;
 		if (points.length < 4) return '';
 		const perMm = design.design?.units_per_mm ?? 1;
@@ -432,7 +455,7 @@
 	 */
 	const FRESH_POINTS = 14;
 	let spoorKop = $derived.by(() => {
-		if (!job) return '';
+		if (!job || burning) return '';
 		const points = headTrail.points;
 		if (points.length < 4) return '';
 		const perMm = design.design?.units_per_mm ?? 1;
@@ -1301,6 +1324,10 @@
 		});
 		const lines = parts.path ? design.strokeFor({ operation_ids: parts.lines }) : null;
 		const seen = lines?.visible ? lines : null;
+		if (look && tool !== 'nodes' && !design.isSelected(element.id)) {
+			burn(outline, parts.outline ?? parts.lines);
+			if (seen) burn(seen, parts.lines);
+		}
 		return {
 			outline,
 			/** A wobble burns *instead of* the outline, and then that is not drawn. */
@@ -1309,6 +1336,15 @@
 			path: seen ? parts.path : '',
 			hit: seen ? `${element.path} ${parts.path}` : element.path
 		};
+	}
+
+	/**
+	 * A line as it looks once it is burned. What the machine skips stays dashed, in the same
+	 * colour: the ochre of a layer that was off could not be found on birch.
+	 */
+	function burn(line: ReturnType<typeof design.strokeFor>, ids: string[]) {
+		const cut = !line.dashed && design.design?.operations.find((op) => ids.includes(op.id))?.type === 'op cut';
+		line.color = cut ? 'var(--burned-through)' : 'var(--burned)';
 	}
 
 	/** An element as the selection rules in `selecting.ts` see it, in the design's units. */
@@ -1588,6 +1624,29 @@
 	// and it would not say *which* of the four cut layers you are looking at either. The
 	// number does say that, and it is exactly the same number as in the list and in the
 	// pre-flight (gap J7).
+	/**
+	 * The bed as the material with the work burned into it, or in the colours of the layers.
+	 *
+	 * On by default, once there is a material to look like. What is selected keeps the colour
+	 * of its layer, and so does everything while nodes are edited: then the layer is what you
+	 * are working on.
+	 */
+	let materialOn = $state(
+		typeof localStorage === 'undefined' || localStorage.getItem('openkerf.asMaterial') !== 'off'
+	);
+	function materialToggle() {
+		materialOn = !materialOn;
+		try {
+			localStorage.setItem('openkerf.asMaterial', materialOn ? 'on' : 'off');
+		} catch {
+			// Without storage it holds for this visit.
+		}
+	}
+	let look = $derived(material && materialOn && !cameraSrc ? materialLook(material) : null);
+	/** Where the token in `tokens.css` is not called after the look. */
+	const TOKEN: Partial<Record<MaterialLook, string>> = { ply: 'wood', card: 'cardboard' };
+	let tile = $derived(look ? materialTile(look) : null);
+
 	let numbersOn = $state(
 		typeof window === 'undefined' || localStorage.getItem('openkerf.laagnummers') !== 'uit'
 	);
@@ -1899,11 +1958,13 @@
 			step: (factor: number) => zoomAt(factor),
 			snap: snapToggle,
 			layerNumbers: nummersSchakel,
+			asMaterial: materialToggle,
 			node: nodeVerb,
 			penBack: () => (penPoints = penPoints.slice(0, -1)),
 			state: () => ({
 				snap: snapOn,
 				layerNumbers: numbersOn,
+				asMaterial: materialOn,
 				penDrawing: penPoints.length > 0,
 				nodeIndex: nodePicked,
 				nodeCount: nodePoints.length,
@@ -2076,8 +2137,21 @@
 			class="bed"
 			style="width: {bed.width * scale}px; height: {bed.height * scale}px;
 			       left: {bedOrigin.x}px; top: {bedOrigin.y}px;
-			       {gridStyle}"
+			       {gridStyle}{look ? `; --paint: var(--mat-${TOKEN[look] ?? look})` : ''}"
+			class:as-material={look}
+			class:marks-light={look && marksLight(look)}
 		>
+			{#if look}
+				<!-- The piece of material itself. Multiplied over the bed, so the grid shows
+				     through it. -->
+				<div
+					class="material"
+					data-look={look}
+					aria-hidden="true"
+					style="width: {(sheet?.width ?? bed.width) * scale}px; height: {(sheet?.height ?? bed.height) * scale}px;
+					       {tile ? `background-image: url(${tile}); background-size: ${TILE_MM * scale}px` : ''}"
+				></div>
+			{/if}
 			{#if cameraSrc}
 				<!-- The image has already been straightened to the bed rectangle by the
 				     camera plugin, so it fits the bed one to one. An ordinary <img> with an
@@ -2118,7 +2192,7 @@
 			{#if design.loaded && design.isEmpty && !cameraSrc && !job && !picture?.shapes.length && !pull?.pulled}
 				<!-- An empty bed is a blank page: without text nobody knows where to start.
 				     Catches no pointer, because you have to be able to draw through it. -->
-				<div class="blank">
+				<div class="blank" class:low={bed.height * scale < 340}>
 					<div class="words">
 						<h2>{t('canvas.empty.title')}</h2>
 						<p>{onMaterial ? t('canvas.empty.material') : t('canvas.empty.body')}</p>
@@ -2366,7 +2440,7 @@
 				<!-- The design. One scale transform converts Tats to mm; the path data itself
 				     stays untouched as the engine gave it. -->
 				{#if design.design}
-					<g transform="scale({1 / design.design.units_per_mm})">
+					<g transform="scale({1 / design.design.units_per_mm})" class:to-come={burning}>
 						<!-- The lines of a hatch or wobble, as they burn and in the colour of their own
 						     layer. Under every outline: a hatch covers its whole shape, so it hid
 						     what was drawn inside it. -->
@@ -2380,7 +2454,8 @@
 									d={path}
 									fill="none"
 									stroke={lines.color}
-									stroke-opacity={lines.dimmed ? 0.4 : 1}
+									stroke-dasharray={lines.dashed ? '6 4' : undefined}
+									stroke-opacity={lines.dimmed ? 0.6 : 1}
 									stroke-width={design.isSelected(element.id) && !contour ? 1.4 : 0.9}
 									vector-effect="non-scaling-stroke"
 								/>
@@ -2502,13 +2577,14 @@
 								{#if contour}
 									<path
 										class:area={streek.filled}
+										class:burned={streek.color.startsWith('var(--burned')}
 										class:gedempt={streek.dimmed}
 										d={element.path}
 										fill={streek.filled ? streek.color : 'none'}
 										fill-rule="nonzero"
 										stroke={gapped ? 'none' : streek.color}
 										stroke-dasharray={streek.dashed ? '6 4' : undefined}
-										stroke-opacity={streek.dimmed ? 0.4 : 1}
+										stroke-opacity={streek.dimmed ? 0.6 : 1}
 										stroke-width={design.isSelected(element.id) ? 2 : streek.dimmed ? 0.9 : 1.2}
 										vector-effect="non-scaling-stroke"
 									/>
@@ -2519,7 +2595,7 @@
 											fill="none"
 											stroke={streek.color}
 											stroke-dasharray={streek.dashed ? '6 4' : undefined}
-											stroke-opacity={streek.dimmed ? 0.4 : 1}
+											stroke-opacity={streek.dimmed ? 0.6 : 1}
 											stroke-width={design.isSelected(element.id) ? 2 : streek.dimmed ? 0.9 : 1.2}
 											vector-effect="non-scaling-stroke"
 										/>
@@ -2607,7 +2683,7 @@
 						<!-- @svg-space: millimetre space, not CSS pixels; `labelSize` is the
 						     converted-back screen size of --text-xs. -->
 						<text
-							style="font-size: {labelSize}px; fill: {label.colour}; fill-opacity: {label.dim ? 0.5 : 1}"
+							style="font-size: {labelSize}px; fill: {label.colour}; fill-opacity: {label.dim ? 0.75 : 1}"
 							class="layer-number mono"
 							x={label.x}
 							y={label.y}
@@ -3128,6 +3204,8 @@
 					{/if}
 				{/if}
 
+				{#if burning}<BurnTrace {trace} />{/if}
+
 				<!-- The fresh piece, on top: where the head is *now*. Kept short (see
 				     FRESH_POINTS) so that the difference stays between "it has been here"
 				     en "hier is hij now". -->
@@ -3190,6 +3268,21 @@
 				<path d="M5 9h14M5 15h14M10 4 8 20M17 4l-2 16" />
 			</svg>
 		</button>
+		<button
+			class="snap"
+			class:on={look}
+			aria-pressed={Boolean(look)}
+			disabled={!material || Boolean(cameraSrc)}
+			title={!material
+				? t('canvas.asMaterial.none')
+				: cameraSrc
+					? t('canvas.asMaterial.camera')
+					: t(materialOn ? 'canvas.asMaterial.on' : 'canvas.asMaterial.off')}
+			aria-label={t('action.asMaterial')}
+			onclick={materialToggle}
+		>
+			<Icon name="material" />
+		</button>
 		<span class="scheiding" aria-hidden="true"></span>
 		<!-- Snapping on or off. A magnet, because that is the image every drawing program
 		     uses for it; the state is there in words in the title, because an icon alone
@@ -3229,8 +3322,10 @@
 			{procent}%
 			<Icon name="chevron-up" />
 		</button>
+		<!-- Two ways to look: at what you made, or at the whole bed around it. -->
 		<button class="fit" title={t('canvas.fit.title')} onclick={passend}>
-			<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>{t('action.zoomAll')}		</button>
+			<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>{t('canvas.fit')}</button>
+		<button class="fit" title={t('canvas.fitBed.title')} onclick={bedFit}>{t('canvas.fitBed')}</button>
 		<button title={t('canvas.zoomIn.title')} aria-label={t('canvas.zoomIn')} onclick={() => zoomAt(1.25)}><Icon name="plus" /></button>
 	</div>
 
@@ -3257,10 +3352,8 @@
      separate sentences, because outside the bed (the head does not get there) and
      outside the sheet (there is no material there) are two problems.
 
-     Deliberately not a floating card on the canvas: there it collided with the
-     camera pill on the left and the zoom bar on the right — measured at 1024, the
-     message ended up half behind it. A strip in the flow covers nothing and
-     disappears again as soon as the work is inside the edges. -->
+     It keeps clear of the camera pill on the left and the zoom bar on the right: at 1024
+     it once lay half behind them. -->
 <!-- Everything hanging below the bed in one block, and that block measures
      itself. The camera pill floats above the canvas at a fixed distance from the
      bottom and reckons with `--palette-height`; with only the colour strip in that
@@ -3268,6 +3361,9 @@
      1440: 34 px of overlap). One measurement for the whole bottom edge is the only
      one that holds, because there can be more than one strip. -->
 <div class="onderrand" bind:clientHeight={bottomEdgeHeight}>
+<!-- What there is to say about the bed lies over its lower edge. In the flow it pushed the
+     bed up: 27 px at 1440 when a shape crossed the edge, while it was in the hand. -->
+<div class="over-bed">
 <!-- The node tool is pressed but does nothing: say why. Without this line the
      difference between "you still have to pick a shape" and "this shape cannot do
      it" was invisible, and both looked like a broken tool. -->
@@ -3299,7 +3395,12 @@
      of it. An image that promises more than it knows is worse than no image, so
      here is what you are looking at. Only during a job; outside one there is
      nothing to say. -->
-{#if job && trail}
+{#if burning}
+	<p class="trail-hint">
+		<span class="trail-mark burned" aria-hidden="true"></span>
+		<span>{t(job && progressFromEstimate(job) ? 'canvas.burnedByClock' : 'canvas.burned')}</span>
+	</p>
+{:else if job && trail}
 	<p class="trail-hint" role="status">
 		<span class="trail-mark" aria-hidden="true"></span>
 		<!-- All the text in one child: with loose text nodes beside it every piece
@@ -3337,9 +3438,18 @@
 				</span>
 			</Notice>
 		{:else if shapesOffBed}
-			<Notice tone="danger">{t('canvas.outsideBed', { n: shapesOffBed })}</Notice>
+			<Notice tone="danger">
+				<span class="offer">
+					<span>{t('canvas.outsideBed', { n: shapesOffBed })}</span>
+					{#if onBringIn}
+						<button class="btn mini" disabled={edits.busy} title={edits.busy ? t('reason.busy') : t('explain.rescue')} onclick={onBringIn}>{t('action.rescue')}</button>
+					{/if}
+				</span>
+			</Notice>
 		{/if}
-		{#if offSheet}
+		<!-- Upright the bed is low, and two notices took a third of it: the one that keeps the
+		     job from starting goes first. -->
+		{#if offSheet && !(shapesOffBed && screen.panelBelow)}
 			<Notice tone="warn"
 				>{t('canvas.outsideSheet', {
 					n: offSheet,
@@ -3349,6 +3459,7 @@
 		{/if}
 	</div>
 {/if}
+</div>
 
 <!-- Decision B2: the colour strip belongs *under* the canvas, not in the panel.
      There it belongs to the shape you are holding, and not to a tab you have to
@@ -3488,6 +3599,40 @@
 			linear-gradient(90deg, color-mix(in srgb, var(--line) 45%, transparent) 1px, transparent 1px);
 		box-shadow: var(--lift-1), var(--lift-2);
 	}
+	/* A shade lighter than the token: this is the whole screen and not a swatch, and the work
+	   and the frame around it have to stand out. What is burned is the same hue, scorched. */
+	.as-material {
+		--material: color-mix(in srgb, var(--paint) 62%, white);
+		--burned: color-mix(in srgb, var(--paint) 26%, var(--char));
+		--burned-through: var(--char);
+	}
+	.material {
+		position: absolute;
+		left: 0;
+		top: 0;
+		background-color: var(--material);
+		mix-blend-mode: multiply;
+		pointer-events: none;
+	}
+	/* A photo or a drawing in pixels: its white is where the laser does nothing. */
+	.as-material image {
+		mix-blend-mode: multiply;
+	}
+	.as-material .sheet {
+		border-color: color-mix(in srgb, var(--paint) 45%, black);
+		background: none;
+	}
+	.as-material .sheet-label { color: color-mix(in srgb, var(--paint) 30%, black); }
+	/* There the laser leaves a light mark: slate, glass, anodised metal and cast acrylic. */
+	.as-material.marks-light {
+		--material: color-mix(in srgb, var(--paint) 78%, var(--char));
+		--burned: color-mix(in srgb, var(--paint) 12%, white);
+	}
+	.as-material.marks-light .sheet-label { color: var(--burned); }
+	.as-material.marks-light image {
+		filter: invert(1);
+		mix-blend-mode: screen;
+	}
 	.camera {
 		position: absolute;
 		inset: 0;
@@ -3561,6 +3706,10 @@
 		margin-top: var(--space-2);
 		pointer-events: auto;
 	}
+	/* A bed that is low on the screen: on a tablet held upright the zoom bar lay over the
+	   buttons. The buttons say what the sentence says. */
+	.blank.low { align-content: start; padding: var(--space-2); }
+	.blank.low p { display: none; }
 	/* With a drawing tool in hand the bed is there to draw on, also here. Out of sight and
 	   not only out of reach: a button that does not answer is worse than none. */
 	.blank .ways.drawing { visibility: hidden; }
@@ -3602,6 +3751,9 @@
 		stroke-linejoin: round;
 		vector-effect: non-scaling-stroke;
 	}
+	/* During a job the design steps back, so what is burned stands out from what is to come. */
+	.to-come { opacity: 0.4; }
+	.trail-mark.burned { border-color: var(--text-1); }
 	/* The shape as it is now, under the dashed line of what it would become. */
 	.faded { opacity: 0.25; }
 
@@ -3613,6 +3765,11 @@
 	   happens to it. */
 	.area {
 		fill-opacity: 0.38;
+	}
+
+	/* As burned: the area is dark, not a tint of its layer. */
+	.area.burned {
+		fill-opacity: 0.86;
 	}
 
 	/* A layer set to "does not burn": visible, never to be mistaken for work that is
@@ -3653,14 +3810,26 @@
 		stroke-dasharray: 3 3;
 		stroke-opacity: 0.55;
 	}
-	.outside-strip {
+	.onderrand { position: relative; }
+	.over-bed {
+		position: absolute;
+		left: var(--space-3);
+		/* Above the zoom buttons and the camera pill, not beside them: there is no room. */
+		bottom: calc(100% + 2 * var(--space-3) + max(36px, var(--target-min)));
+		z-index: 5;
 		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2) var(--space-3);
-		padding: var(--space-2) var(--space-3);
-		border-top: 1px solid var(--line);
-		background: var(--surface-1);
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-2);
+		max-width: min(680px, calc(100% - 2 * var(--space-3)));
+		pointer-events: none;
 	}
+	.outside-strip {
+		display: grid;
+		gap: var(--space-2);
+	}
+	.outside-strip :global(.notice) { box-shadow: var(--lift-2); }
+	.outside-strip button { pointer-events: auto; }
 	/* Each line is a Notice: the tone sets the colour and the icon together, so the
 	   colour is never the only signal — printed in black and white the icon still says
 	   which is which. The plate too big for the bed is not an error but an offer (task
@@ -3804,24 +3973,22 @@
 	}
 	/* The same place and the same tone as the trail explanation: a line that says what
 	   you are looking at, not a warning. */
-	.tool-hint {
+	.tool-hint,
+	.trail-hint {
 		margin: 0;
 		padding: var(--space-2) var(--space-3);
 		font-size: var(--text-xs);
 		line-height: 1.4;
-		color: var(--text-2);
-		border-top: 1px solid var(--line);
+		color: var(--text-1);
+		background: var(--surface-1);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-field);
+		box-shadow: var(--lift-2);
 	}
 	.trail-hint {
 		display: flex;
 		align-items: baseline;
 		gap: var(--space-2);
-		margin: 0;
-		padding: var(--space-2) var(--space-3);
-		font-size: var(--text-xs);
-		line-height: 1.4;
-		color: var(--text-2);
-		border-top: 1px solid var(--line);
 	}
 	/* The little mark is the piece of line itself: that way you do not have to guess
 	   which line on the bed belongs to this sentence. */

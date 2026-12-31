@@ -48,6 +48,7 @@ test('a Ruida without a numeric address still needs one, and nothing else does',
 	const ruida = { provider: 'provider/device/ruida' };
 	for (const bad of ['localhost', '', undefined, 'laser.local', '192.168.1'])
 		assert.equal(needsAddress(ruida, bad), true, String(bad));
+	assert.equal(needsAddress(ruida, '999.1.1.1'), true);
 	assert.equal(needsAddress(ruida, ' 192.168.1.100 '), false);
 	assert.equal(needsAddress({ provider: 'provider/device/grbl' }, 'localhost'), false);
 	assert.equal(needsAddress(null, 'localhost'), false);

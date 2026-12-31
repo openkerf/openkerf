@@ -82,7 +82,7 @@ test('no component defines a button of its own', () => {
  * that nine times: `.rot`, `.listmore`, `.dichtheid`, `.assign`, `.anchor-back`,
  * `.gone`, `.add` in `DesignPanel.svelte` and `.rot`, `.pf-order`, `.jog` in
  * `JobControls.svelte`. Measured at 1440 they came out at 15.9, 25.9, 29.9, 33.9, 34
- * and 36.8 px, in two typefaces, with *Show cut path* (29.9, 11 px, 400) and
+ * and 36.8 px, in two typefaces, with *Show cut path* (now *Preview*; 29.9, 11 px, 400) and
  * *Show frame* (36.8, 13 px, 500) sibling verbs in one card.
  *
  * What is refused here is what makes a button face: border, radius, background and

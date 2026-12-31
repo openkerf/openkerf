@@ -45,7 +45,7 @@ The rail on the left holds eight tools; one is active at a time.
 | **Line** | Drag from the start to the end; Shift keeps it to steps of 45 degrees. Or click twice: the first click sets the start, the second the end. |
 | **Point: one spot, for a Dots layer** | One click, one spot, and no size to give it. It lands in a **Dots** layer — the only kind that burns a point — and the tool stays in hand, because points are placed in rows for perforating or for drill marks. Escape or the Select tool ends it. |
 | **Pen: click for a corner, drag for a curve, Enter to finish** | Click for a corner, press and pull for a curve. Enter or a double-click finishes it open; clicking back on the first point closes it; Escape cancels the line. |
-| **Text** | Click the bed and the page **Place text** opens in the panel, with the text itself, **Height (mm)**, **Letter spacing** and **Alignment**. The bed shows the text while you type. |
+| **Text** | Click the bed and the page **Place text** opens in the panel, with the text itself, **Height (mm)**, **Letter spacing**, **Alignment** and the choice **Engrave** or **Cut**. The bed shows the text while you type. |
 | **Measure** | Two clicks; the distance in millimetres stays on the bed until you start again. |
 
 At the foot of the rail, below a line, stand the buttons that open a window, each with its
@@ -54,6 +54,12 @@ name under it: **Material**, **Test grid**, **On the machine** (with a Ruida), *
 ones go under **More**. The tools at the top are modes — what the next click on
 the bed does, with the chosen one tinted; the buttons at the foot open something and leave
 the mode as it was.
+
+On a tablet held upright the panel lies under the bed instead of beside it, so that both have the
+full width. The arrow at the end of the tabs folds it away; the tabs stay, and pressing one opens
+it again.
+
+![OpenKerf on a tablet held upright: the bed at the top over the full width, under it the colours, and under those the panel with the tabs Edit, Layers and Burn.](images/62-upright.png)
 
 On a tablet the rail keeps **Material**, **Test grid** and, with a Ruida, **On the machine** at the
 foot, and as many tools above them as fit, each with its word under it: **Select**, **Rectangle**,
@@ -523,17 +529,17 @@ view.
 
 A right-click on a shape is about that shape; a right-click on empty bed is about the view and the whole design. It
 gives, in this order: **Paste here** ("The top left corner lands where you clicked"), **Select all** and **Deselect**;
-then, under the heading **View**, the four zoom states — **Show everything**, **Show the selection**, **Show the whole
-bed** and **100% (actual size)**; then two switches, **Snap** and **Show layer numbers**; then **Remove duplicates**,
+then, under the heading **View**, the four zoom states — **Zoom to your work**, **Show the selection**, **Show the whole
+bed** and **100% (actual size)**; then three switches, **Snap**, **Show layer numbers** and **Show the material**; then **Remove duplicates**,
 which searches the whole sheet (see [Shapes lying on top of each other](#shapes-lying-on-top-of-each-other)); and at the
-bottom **Move design to bed**, which pulls the whole design back inside the bed, "Also what lies off screen, where you
+bottom **Move design to bed**, which moves the whole design back inside the bed, in one piece as long as it fits, "Also what lies off screen, where you
 cannot click it". That last one is the only way to reach a shape you have dragged out of sight and can no longer click.
 
 A group of rows on that menu is not about the view at all: the doors to the five
-workspaces. **Show cut path** (⌥P) opens the window that walks through the job in
-the order the machine will burn it — here as well as in the check, because
+workspaces. **Preview** (⌥P) opens the window that shows what will burn, and in what
+order — here as well as in the check, because
 this is where you are while you are still drawing; see
-[Burning](job.md#the-cut-path). Under it stand **Set up series** (see [Variable
+[Burning](job.md#the-preview). Under it stand **Set up series** (see [Variable
 text](variable-text.md#the-series-window)), **Material library**, **Test grid**,
 **Generators** and **Search clipart**. Each of them is the second door to a button
 on the tool rail, and the one you find while you are already right-clicking the
@@ -550,19 +556,36 @@ Every row, with its shortcut and the reason it can be greyed out, is in
 - The **wheel** zooms, towards the point under the cursor.
 - **Hold space** and drag to pan; the cursor becomes a hand. The middle mouse button and
   Alt+drag do the same.
-- The **zoom bar** bottom right has minus, plus, the current scale as a percentage, and a
-  **Show everything** button ("Show everything (3)").
+- The **zoom bar** bottom right has minus, plus, the current scale as a percentage, and
+  two buttons: **Your work** fits what you made, **Whole bed** shows the bed around it.
 - The percentage is a real scale: at 100% a 10 mm line on the bed is 10 mm on your screen.
-  Click it and a menu offers **Show everything**, **Show the selection**, **Show the whole
+  Click it and a menu offers **Zoom to your work**, **Show the selection**, **Show the whole
   bed** and **100% (actual size)**, plus fixed steps of 25, 50, 100, 200 and 400%.
 - On the keyboard: `3` fits everything, `2` goes to the selection, `0` shows the whole bed,
   `1` is actual size, `+` and `-` step in and out. "Show the selection" falls back to
   fitting everything when nothing is selected, so the key always does something sensible.
 
+## The bed as the material
+
+Once you have chosen a material, the bed looks like it: the grain of the wood, the grey of the
+slate. Your work lies on it roughly the way it comes out. On wood, card and leather an area is
+dark and an engraved line thin and brown; on slate, glass, anodised metal and acrylic both are
+light, as a CO2 laser leaves them. A line that is cut is thin and almost black. When the sheet is smaller than
+the bed, only the sheet is material.
+
+![The work area with birch plywood chosen: the bed is a sheet of light wood with a soft grain, and the drawing lies on it in dark brown and black, with the numbers of the layers beside the shapes. On the right the Layers tab, headed with the material and its thickness.](images/61-bed-material.png)
+
+What you select shows the colour of its layer, and so does everything while you edit nodes. A
+shape in no layer, or in one that is off, stays dashed. It is a picture of the
+material, not of your piece of it (black acrylic is drawn as clear), and how dark a burn gets depends on the settings.
+
+The button beside the layer numbers in the zoom bar switches to the colours of the layers and
+back, and remembers your choice. **Show the material** in the right-click menu does the same.
+Without a material it is off: "Choose a material first, then the bed can look like it."
+
 ## Layer numbers beside the shapes
 
-Each shape is drawn in the colour of the layer it belongs to, and beside it stands that
-layer's number — the same number as in the layer list and in the check. Colour alone is
+Beside each shape stands the number of its layer, in the colour of that layer — the same number as in the layer list and in the check. Colour alone is
 not enough to tell ten layers apart, especially not on a 1.2 pixel line or for a
 colour-blind eye, so the number is the safety net.
 

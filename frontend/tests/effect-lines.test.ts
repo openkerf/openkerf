@@ -96,7 +96,7 @@ test('the bed draws the lines that burn, under what is drawn inside them', async
 		await send('PATCH', `/api/design/operations/${hatch.operation_ids[0]}`, { output: false });
 		await page.reload();
 		await page.waitForSelector('.effect-lines', { state: 'attached' });
-		assert.equal(await page.locator('.effect-lines.gedempt, .effect-lines[stroke-opacity="0.4"]').count(), 1);
+		assert.equal(await page.locator('.effect-lines[stroke-dasharray="6 4"]').count(), 1);
 	} finally {
 		await close();
 	}

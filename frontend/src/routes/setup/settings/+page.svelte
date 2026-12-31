@@ -206,7 +206,22 @@
 	});
 	let restOpen = $state(false);
 
+	/** What is wrong with the two answers that would otherwise be asked again later. */
+	let addressWrong = $state(false);
+	let wattMissing = $state(false);
+	let wattBlock = $state<HTMLElement>();
+
+	/** Empty may be: then the last step says that it is missing. */
+	const checkAddress = () =>
+		(addressWrong = ruida && address.trim() !== '' && needsAddress(machine, address));
+	/** A number, or "not known": the material page and the last step asked it again. */
+	const checkWatt = () =>
+		(wattMissing = profileId !== null && !wattUnknown && !(Number(watt) > 0));
+
 	async function save() {
+		const wrong = [checkAddress(), checkWatt()];
+		if (wrong[0]) return addressField?.focus();
+		if (wrong[1]) return wattBlock?.querySelector('input')?.focus();
 		if ('bedwidth' in values) {
 			values.bedwidth = `${Number(width) || 0}mm`;
 			values.bedheight = `${Number(height) || 0}mm`;
@@ -397,8 +412,16 @@
 							placeholder="192.168.1.100"
 							bind:this={addressField}
 							bind:value={address}
+							aria-invalid={addressWrong || undefined}
+							aria-describedby="address-help"
+							onblur={checkAddress}
+							oninput={() => addressWrong && checkAddress()}
 						/>
-						<span class="help">{t('setup.address.help')}</span>
+						{#if addressWrong}
+							<span class="refusal" id="address-help" role="alert">{t('setup.address.wrong')}</span>
+						{:else}
+							<span class="help" id="address-help">{t('setup.address.help')}</span>
+						{/if}
 					</label>
 				{/if}
 			</div>
@@ -452,6 +475,7 @@
 					</select>
 				</label>
 				<Why label={t('ux.setup.laserHelp')}>{t('ux.setup.laserKinds')}</Why>
+				<div class="watt" bind:this={wattBlock}>
 				<NumberField
 					label={t('setup.laser.watt')}
 					unit="W"
@@ -461,11 +485,16 @@
 					max={1000}
 					disabled={wattUnknown}
 					why={t('setup.laser.wattUnknown')}
+					onchange={() => wattMissing && checkWatt()}
 				/>
+				{#if wattMissing}
+					<p class="refusal" role="alert">{t('setup.laser.watt.missing')}</p>
+				{/if}
 				<label class="toggle">
-					<input type="checkbox" bind:checked={wattUnknown} />
+					<input type="checkbox" bind:checked={wattUnknown} onchange={() => (wattMissing = false)} />
 					<span>{t('setup.laser.wattUnknown')}</span>
 				</label>
+				</div>
 				<!-- Ticked, the sentence says what it costs, and that stays on screen; the
 				     reason the number matters waits behind the fold. -->
 				{#if wattUnknown}
@@ -557,6 +586,9 @@
 		   no longer read them as one control. */
 		max-width: 320px;
 	}
+
+	.watt { display: grid; gap: var(--space-2); }
+	.refusal { margin: 0; }
 
 	.drawing {
 		margin: 0;

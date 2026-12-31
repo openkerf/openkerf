@@ -202,7 +202,8 @@ export function modelName(machine: { friendly_name: string | null }): string {
  */
 export function needsAddress(machine: { provider?: string | null } | null, address: unknown) {
 	if (!/(^|\/)ruida$/i.test(machine?.provider ?? '')) return false;
-	return !/^\d{1,3}(\.\d{1,3}){3}$/.test(String(address ?? '').trim());
+	const parts = String(address ?? '').trim().split('.');
+	return parts.length !== 4 || !parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255);
 }
 
 /**

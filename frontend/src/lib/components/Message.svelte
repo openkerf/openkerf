@@ -7,8 +7,9 @@
 	 * nobody ever saw — all you saw was a bed that stayed empty. An error should appear
 	 * where you are looking, not where it came from.
 	 *
-	 * It stays up until you click it away. A message that disappears by itself is one you
-	 * miss precisely when you glanced at the machine.
+	 * It stays up until you click it away. A refusal that disappears by itself is one you
+	 * miss precisely when you glanced at the machine. The page puts its own messages in the
+	 * same stack (`children`); of those only "it went well" goes by itself (`passes`).
 	 *
 	 * The refusal of an *edit* comes here for the same reason. It used to live only at the
 	 * top of the design panel, and you draw from the tool rail, the right-click menu and
@@ -26,11 +27,13 @@
 
 	let {
 		control,
-		edits = null
+		edits = null,
+		children
 	}: {
 		control: Controller;
 		/** A refused edit — drawing, moving, a layer. Anything with a sentence to clear. */
 		edits?: { error: string | null } | null;
+		children?: import('svelte').Snippet;
 	} = $props();
 
 	// Two senders, two sentences, and neither may push the other off the screen: a
@@ -56,8 +59,8 @@
 	);
 </script>
 
-{#if notices.length}
-	<div class="notices">
+<div class="notices">
+	{@render children?.()}
 		{#each notices as notice (notice.key)}
 			<!-- The shared danger notice (tokens.css): tinted box and icon, the sentence,
 			     and its own cross. -->
@@ -72,21 +75,17 @@
 				>
 			</div>
 		{/each}
-	</div>
-{/if}
+</div>
 
 <style>
 	.notices {
 		position: fixed;
-		/* Top right, below the top bar. At first it was in the bottom right and covered
-		   the zoom buttons; besides, most of these errors come from the top bar (open,
-		   import, export) and that is where the answer should appear. */
-		/* Over the bed and not over the panel: it covered the layers it was about.
-		   `--panel-room` is the width of the panel, measured in `+page.svelte`. */
+		/* In the middle of the bed, and beside the panel: at the right it covered the layers
+		   it was about. `--panel-room` is the width of the panel, measured in `+page.svelte`. */
+		left: calc(var(--rail-width) + var(--space-4));
 		right: calc(var(--panel-room, 0px) + var(--space-4));
 		/* Below the bars above the canvas, not over them (DESIGN-SYSTEM v4, "a message
-		   does not cover a control"): at the old offset the card lay across the right
-		   end of the action bar. `--topedge-height` is measured in `+page.svelte` and is
+		   does not cover a control"). `--topedge-height` is measured in `+page.svelte` and is
 		   zero where there are no bars. The alarm card hangs from the same line.
 		   Under the connection card and the alarm: beside them there is no room. */
 		top: calc(
@@ -96,17 +95,22 @@
 		z-index: 60;
 		display: flex;
 		flex-direction: column;
-		align-items: flex-end;
+		align-items: center;
 		gap: var(--space-2);
-		max-width: min(
-			420px,
-			calc(100vw - var(--panel-room, 0px) - var(--rail-width) - 2 * var(--space-4))
-		);
+		/* The bed beside a message can still be drawn on. */
+		pointer-events: none;
 	}
-	/* Only where it sits and that it floats: the face is `.notice.danger`. */
-	.notice {
-		width: 100%;
+	.notices > :global(.notice) {
+		max-width: min(560px, 100%);
+		pointer-events: auto;
 		box-shadow: var(--lift-2);
+	}
+	/* A sentence with its buttons behind it, or under it where that does not fit. */
+	.notices > :global(.notice > .notice-body) {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-1) var(--space-4);
 	}
 	.notice-body {
 		flex: 1;

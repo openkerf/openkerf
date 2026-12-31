@@ -371,7 +371,11 @@ The app is a fixed frame around a stage:
   sheet and the notifications are pages in this panel (see *Panel page*);
 - a colour strip and the **status bar** (28px) along the bottom.
 
-The bed sits in the middle, drawn to scale with rulers in mm.
+The bed sits in the middle, drawn to scale with rulers in mm. With a material chosen it looks
+like that material (`material-texture.ts`, the `--mat-*` colour at 62% over white with a soft
+grain), and unselected work is drawn as burned: areas and engraved lines in the material's own
+hue scorched dark (light on slate, glass, metal and acrylic, `marksLight`), cuts thin and nearly black. Selection, node editing, loose shapes and layers
+that are off keep their own look. A switch in the zoom bar shows the colours of the layers.
 
 Spacing uses a 4px grid: 4 · 6 · 8 · 12 · 16 · 24 · 32. The 6px half-step exists for
 fields, chips and list rows. Cards pad 16px (12px inset); bars pad 12px horizontally;
@@ -386,10 +390,13 @@ that drive the machine (Stop, Pause, Resume keep their word; Show outline become
 brand mark goes, the action bar wraps onto a second row instead of scrolling, the rail's
 modes get their words too with 12px between targets, and the pointer readout leaves the status bar.
 Between 1200 and 1499px the wordmark hides and the material name keeps its 24ch. Below
-900px the status bar wraps rather than hiding a fact; below 880px the project menu moves
+900px the status bar stays one line and drops the count of shapes, the total beside the time
+left and *Connected to OpenKerf* (its absence is still said); below 880px the project menu moves
 into the rail's menu with its word and Saved becomes a mark (the name stays while it has
-room); below 850px Outline loses its word. Below 720px the
-panel folds under the canvas. The top bar never scrolls a button out of reach.
+room); below 850px Outline loses its word. The smallest
+screen is a tablet, 768px. A tablet held upright (`screen.panelBelow`) has the panel under
+the bed at 37% of the height, over the full width; folded away, its row of tabs stays and
+opens it again. The top bar never scrolls a button out of reach.
 
 Every question answered with buttons uses one row order (`.ask-actions`): the way out
 first, the destructive answer in the middle with 24px of air on both sides, the primary
@@ -521,6 +528,12 @@ size.
   (`Notice.svelte`): Raised Grey or a status tint, a 1px border all the way round in the
   status edge, 6px corners, 8px × 12px, 12px text, and a 16px status icon so colour is
   never the only signal. It replaces coloured stripes on the left side.
+  A notice that asks for something carries the button that does it, in the notice itself.
+- **Message** (`Message.svelte`): what just happened, floating at the top of the bed between
+  the rail and the panel, so nothing moves when one comes or goes. A plain success goes by
+  itself after 8s (`passes`), and waits while the pointer or the focus is on it; a question
+  and a failure stay until they are answered. Hints of a tool float at the lower left of the
+  bed, above the zoom bar.
 - **Empty state:** what is missing, why, and the one thing that fills it
   (`EmptyState.svelte`): a 20px muted icon, a Title line, a help sentence and one action,
   left-aligned or centred, within the 62ch measure.
