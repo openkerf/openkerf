@@ -31,7 +31,7 @@
 	} from '$lib/snapping';
 	import { penPath, penPreview, HANDLE_THRESHOLD_PX, type PenPoint } from '$lib/pen';
 	import { placeNumbers } from '$lib/layer-numbers';
-	import { bandMode, bandSelection, boxOf, pickAt, type Selectable } from '$lib/selecting';
+	import { bandMode, bandSelection, boxOf, pickAt, shapeAround, type Selectable } from '$lib/selecting';
 
 	let {
 		startOff,
@@ -984,8 +984,8 @@
 	/** A double-click on a shape in a group takes that one shape. */
 	function pickInGroup(event: MouseEvent) {
 		if (tool !== 'select') return false;
-		const stack = stackAt(event.clientX, event.clientY);
-		if (!stack.length || !design.enter(pickClicked(event, stack[0]))) return false;
+		const meant = shapeAt(event);
+		if (!meant || !design.enter(meant)) return false;
 		event.preventDefault();
 		event.stopPropagation();
 		return true;
@@ -1007,6 +1007,21 @@
 					text && !hidden && b && x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]
 			)?.id ?? null
 		);
+	}
+
+	/** What a press on the drag surface or a shape is about: the line under it, or else the
+	    shape it lies inside. */
+	function shapeAt(event: MouseEvent): string | null {
+		const [top] = stackAt(event.clientX, event.clientY);
+		return top ? pickClicked(event, top) : insideOf(event, true);
+	}
+
+	/** The shape this press lies inside, when it is on no line at all. */
+	function insideOf(event: MouseEvent, fromChild = false): string | null {
+		const per = design.design?.units_per_mm;
+		if (!per) return null;
+		const at = pointerMm(event, fromChild);
+		return shapeAround(design.elements.map(selectable), at.x * per, at.y * per);
 	}
 
 	/** Where the bed was clicked, in millimetres. */
@@ -1134,7 +1149,9 @@
 	}
 
 	function startDrag(event: PointerEvent, mode: 'move' | 'scale' | 'rotate', corner = 0) {
-		if (!canEdit || !selection) return;
+		// The right button is for the menu: as a move of nothing it ended as a click, and the
+		// selection changed under the open menu.
+		if (!canEdit || !selection || event.button !== 0) return;
 		event.stopPropagation();
 		(event.target as Element).setPointerCapture?.(event.pointerId);
 
@@ -1226,6 +1243,15 @@
 			// keeps meaning "move without snapping": that is this same handler with
 			// movement in it.
 			if (finished.mode === 'move' && event.altKey) pickUnder(event, design.selectedIds[0]);
+			else if (finished.mode === 'move') {
+				// The same surface lies over what is drawn inside the selected shape, and over
+				// the empty bed between two of them. A click there is about that, and not about
+				// the frame around it.
+				const meant = shapeAt(event);
+				if (event.shiftKey) {
+					if (meant) design.toggle(meant);
+				} else if (!meant || !design.isSelected(meant)) design.select(meant);
+			}
 			return;
 		}
 
@@ -1293,6 +1319,8 @@
 			path: element.image ? null : drawnAs(element).hit,
 			face: Boolean(element.image) || design.strokeFor(element).filled,
 			hidden: element.hidden || !design.strokeFor(element).visible,
+			locked: element.locked,
+			text: Boolean(element.text),
 			// Inside a group its shapes are picked one by one.
 			group_id: element.group_id === design.entered ? null : (element.group_id ?? null)
 		};
@@ -2107,7 +2135,7 @@
 				</div>
 			{/if}
 
-			<!-- Clicking the empty canvas deselects. The keyboard equivalent is Escape,
+			<!-- Clicking inside a closed shape selects it, and beside everything deselects. The keyboard equivalent is Escape,
 			     caught at window level; the elements themselves are focusable and can be
 			     selected with Enter/space. -->
 			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -2144,7 +2172,7 @@
 						drawAt(e);
 						return;
 					}
-					// Clicking beside an element clears the selection — except for the click
+					// Clicking beside every element clears the selection — except for the click
 					// that immediately follows a drag frame.
 					if (bandJustEnded) {
 						bandJustEnded = false;
@@ -2161,7 +2189,9 @@
 						pressDragged = false;
 						return;
 					}
-					design.select(null);
+					const around = insideOf(e);
+					if (around && e.shiftKey) design.toggle(around);
+					else design.select(around);
 				}}
 				onpointerdown={(e) => {
 					pressFrom = pointerMm(e);
@@ -2224,6 +2254,15 @@
 					endBand(e);
 				}}
 				onpointercancel={() => (pull = null)}
+				oncontextmenu={(e) => {
+					// The menu of the shape it lies inside, as a click there takes that shape.
+					const around = e.target === e.currentTarget && selectTool ? insideOf(e) : null;
+					if (!around) return;
+					e.preventDefault();
+					e.stopPropagation();
+					if (!design.isSelected(around)) design.select(around);
+					onContextObject?.(e, [around]);
+				}}
 				ondblclick={(e) => {
 					// Finishing the pen. A double-click is two presses, so the second point
 					// lands on the first; `finishPen` throws that duplicate away.
@@ -2234,6 +2273,7 @@
 						// Between the lines of a letter is on the text as well.
 						const text = textAround(pointerMm(e));
 						if (text) onEditText?.(text);
+						else pickInGroup(e);
 					}
 				}}
 			>
@@ -2629,6 +2669,9 @@
 										// in the middle of your own selection.
 										e.preventDefault();
 										e.stopPropagation();
+										// A long press on a tablet began as a drag.
+										drag = null;
+										design.preview = null;
 										onContextObject?.(e, stackAt(e.clientX, e.clientY));
 									}}
 									onpointermove={moveDrag}
@@ -3321,6 +3364,9 @@
 </div>
 
 <style>
+	/* A measure or a number is read and not clicked: the one under a selection took the click
+	   meant for the shape behind it. */
+	text { pointer-events: none; }
 	/* As high as the strip it stands for, or the bed moves with every change of tab. */
 	.drawing-colours > summary { min-height: max(26px, var(--target-min)); }
 	.drawing-colours { background: var(--surface-1); border-top: 1px solid var(--line); padding: var(--space-2) var(--space-3); }

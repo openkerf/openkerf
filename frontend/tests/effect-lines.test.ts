@@ -88,7 +88,7 @@ test('the bed draws the lines that burn, under what is drawn inside them', async
 		};
 		assert.deepEqual(await click(92, 60), [hatched], 'a click on a line');
 		assert.deepEqual(await click(60, 60), [inside], 'a click on the edge of the shape inside');
-		assert.deepEqual(await click(170, 60), [], 'nothing is drawn in the middle of a wobble');
+		assert.deepEqual(await click(170, 60), [wobbled], 'the middle of a wobble is inside it');
 
 		// Out of sight with their own layer; the outline has a layer of its own.
 		const design = await (await fetch(`${BASE}/api/design`)).json();

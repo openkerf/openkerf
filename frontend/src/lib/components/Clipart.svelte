@@ -1,4 +1,5 @@
 <script lang="ts">
+	import EmptyState from './EmptyState.svelte';
 	import { again, noAnswer, t } from '$lib/i18n/index.svelte';
 	import { apiError, noteText, type Note } from '$lib/i18n/core.ts';
 	import Dialog from './Dialog.svelte';
@@ -200,15 +201,15 @@
 				</figcaption>
 			</figure>
 		{:else}
-			<p class="help empty">
+			<div class="empty">
 				{#if busy}
-					{t('clipart.searching')}
+					<p class="help">{t('clipart.searching')}</p>
 				{:else if searched}
-					{t('clipart.nothing')}
+					<EmptyState center title={t('clipart.nothing')} text={t('clipart.nothing.how')} />
 				{:else}
-					{t('clipart.typeWord')}
+					<EmptyState center title={t('clipart.start')} text={t('clipart.typeWord')} />
 				{/if}
-			</p>
+			</div>
 		{/each}
 	</div>
 

@@ -525,7 +525,9 @@ def test_the_same_numbers_on_another_sheet_are_not_tested(client, laser):
     layer = with_the_numbers_of(client, preset)
     other = client.post("/api/library/materials", json={"name": "Beuken"}).json()
 
-    # A new sheet has no material, and then nobody knows what this is burned into.
+    # The sheet took the material of the grid. Without one nobody knows what this burns into.
+    assert in_the_job(client, layer)["tested"] is True
+    on_the_table(client, None, None)
     assert in_the_job(client, layer)["tested"] is False
     on_the_table(client, other["id"])
     assert in_the_job(client, layer)["tested"] is False

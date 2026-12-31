@@ -28,11 +28,12 @@ than no memory.
 from __future__ import annotations
 
 import json
+import threading
 import math
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .files import write_whole
+from .files import alone, write_whole
 
 # Without an active machine the memory hangs off nothing. We do not throw it away then —
 # one key for "no machine chosen yet" is better than a user who loses their settings as soon
@@ -92,6 +93,7 @@ def _oklab(colour: str) -> tuple[float, float, float]:
 class Palette:
     def __init__(self, path: Path | str):
         self.path = Path(path)
+        self._alone = threading.RLock()
 
     # -------------------------------------------------------------- opslag
 
@@ -107,6 +109,7 @@ class Palette:
 
     # ------------------------------------------------------------- noteren
 
+    @alone
     def remember(
         self,
         key: str,
@@ -149,6 +152,7 @@ class Palette:
         self._write(data)
         return entry
 
+    @alone
     def forget(self, key: str, color) -> None:
         colour = normalise(color)
         if colour is None:

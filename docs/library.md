@@ -121,8 +121,9 @@ and a **Clear search** button. A material with no settings yet says
 
 and a thickness filter with nothing behind it says *No setting for {thickness} mm.
 Choose another thickness, or burn a test grid for it.* A brand-new library skips the
-filters altogether and shows the invitation **No materials yet** instead, with **Add
-your first material** at the bottom right.
+filters altogether and shows the invitation **No materials yet** instead. Under **Common materials**
+stand the ones OpenKerf has starting values for on your laser: tap one and it is in your
+library. **Add your first material** makes one of your own.
 
 ## Where the numbers come from
 

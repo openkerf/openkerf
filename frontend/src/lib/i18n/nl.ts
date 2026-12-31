@@ -1053,8 +1053,7 @@ export const nl: Catalogue = {
 	},
 	'panel.dragHint': 'Sleep om te verplaatsen, een hoek om te schalen. Pijltjes: 0,1 mm, met Shift 1 mm.',
 	'panel.needsToken': 'Vul de toegangscode in om te bewerken.',
-	'panel.nothingSelected':
-		'Er is niets geselecteerd. Klik op de lijn van een vorm, of sleep een vak om meerdere vormen.',
+	'panel.nothingSelected': 'Klik op een vorm op het bed, of sleep om er meer te kiezen.',
 	// De tabel met lagen, en het bewerkvak eronder.
 	'panel.material.line': '{material}, {thickness}',
 	'panel.material.change': 'Wijzigen',
@@ -2348,6 +2347,7 @@ export const nl: Catalogue = {
 		one: '1 keer',
 		other: '{n} keer'
 	},
+	'sheetMat.untested.some': '{kinds}: niet getest op jouw laser. Probeer deze waarden eerst op een restje.',
 	'sheetMat.untested': 'Niet getest op jouw laser. Probeer deze waarden eerst op een reststuk.',
 	'sheetMat.stronger': 
 		'Niet getest, en bedoeld voor een laser van {theirs} W. De jouwe heeft {mine} W: een snede gaat misschien niet door. Probeer eerst een reststuk.',
@@ -2416,8 +2416,10 @@ export const nl: Catalogue = {
 	'clipart.insert': 'Toevoegen, {width} mm breed',
 	'clipart.licenceUnknown': 'licentie onbekend',
 	'clipart.source': 'bron',
-	'clipart.nothing': 'Niets gevonden. Engelse woorden geven vaak meer resultaten.',
-	'clipart.typeWord': 'Typ een woord en druk op Enter.',
+	'clipart.nothing.how': 'Engelse woorden geven vaak meer resultaten.',
+	'clipart.nothing': 'Geen clipart gevonden',
+	'clipart.start': 'Wat zoek je?',
+	'clipart.typeWord': 'Typ hierboven een woord en druk op Enter.',
 	'clipart.shown': { one: '{n} resultaat', other: '{n} resultaten' },
 	'clipart.fetching': 'Toevoegen…',
 	'clipart.more': 'Meer resultaten',

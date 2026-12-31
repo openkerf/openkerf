@@ -103,12 +103,31 @@ after(async () => {
 	await browser?.close();
 });
 
-test('the inside of an outline is not a surface you can click', async (t) => {
+test('a click inside a closed shape takes the smallest one around it, and beside everything none', async (t) => {
 	if (!reachable) return noServer(t, BASE);
-	const empty = at(45, 95); // inside the big rectangle, on nothing
-	await page.mouse.click(empty.x, empty.y);
+	const design = await (await fetch(`${BASE}/api/design`)).json();
+	const [big, circle] = design.elements.map((e: { id: string }) => e.id);
+	const click = async (x: number, y: number) => {
+		const point = at(x, y);
+		await page.mouse.click(point.x, point.y);
+		await page.waitForTimeout(600);
+		return selected();
+	};
+	assert.deepEqual(await click(45, 95), [big], 'inside the big rectangle, on no line');
+	// The frame of the selection lies over the circle now, and the click is still about it.
+	assert.deepEqual(await click(66, 82), [circle], 'inside the circle that is inside it');
+	assert.deepEqual(await click(45, 95), [big], 'and back');
+	assert.deepEqual(await click(20, 130), [], 'beside everything');
+
+	// Dragging from there still draws a box, also inside a shape.
+	const [from, to] = [at(50, 52), at(90, 88)];
+	await page.mouse.move(from.x, from.y);
+	await page.mouse.down();
+	await page.mouse.move(to.x, to.y, { steps: 6 });
+	await page.mouse.up();
 	await page.waitForTimeout(600);
-	assert.deepEqual(await selected(), [], 'clicking on nothing selected something');
+	assert.deepEqual(await selected(), [circle], 'only what lies wholly in the box');
+	await click(20, 130);
 });
 
 test('a shape inside another is picked up by its own contour', async (t) => {
@@ -183,4 +202,53 @@ test('a click on nothing at all clears the selection', async (t) => {
 	await page.mouse.click(outside.x, outside.y);
 	await page.waitForTimeout(600);
 	assert.deepEqual(await selected(), []);
+});
+
+test('within the frame of a selection a press is about what lies there, and the menu leaves it alone', async (t) => {
+	if (!reachable) return noServer(t, BASE);
+	await fetch(`${BASE}/api/design/clear`, { method: 'POST' });
+	for (const [x, side] of [[40, 100], [50, 20], [110, 20]])
+		await post('/api/design/elements', { type: 'rect', x_mm: x, y_mm: x === 40 ? 40 : 80, width_mm: side, height_mm: side });
+	const design = await (await fetch(`${BASE}/api/design`)).json();
+	const [plate, left, right] = design.elements.map((e: { id: string }) => e.id);
+	await page.reload({ waitUntil: 'domcontentloaded' });
+	await page.waitForTimeout(2500);
+	const click = async (x: number, y: number, how: Parameters<typeof page.mouse.click>[2] = {}) => {
+		const point = at(x, y);
+		await page.mouse.click(point.x, point.y, how);
+		await page.waitForTimeout(600);
+		return (await selected()).sort();
+	};
+	const both = [left, right].sort();
+	const shift = async (x: number, y: number) => {
+		await page.keyboard.down('Shift');
+		const now = await click(x, y);
+		await page.keyboard.up('Shift');
+		return now;
+	};
+	await click(60, 95);
+	assert.deepEqual(await shift(120, 95), both);
+	// Between them, on the plate below: Remove in that menu took the plate.
+	assert.deepEqual(await click(90, 90, { button: 'right' }), both);
+	await page.keyboard.press('Escape');
+	// Shift within the frame adds what lies there, and takes it out again.
+	assert.deepEqual(await shift(90, 90), [plate, ...both].sort());
+	assert.deepEqual(await shift(60, 95), [plate, right].sort());
+
+	// Without the plate it is the empty bed between them.
+	await click(20, 170);
+	assert.deepEqual(await click(45, 45), [plate]);
+	await page.keyboard.press('Delete');
+	await page.waitForTimeout(1200);
+	await click(60, 95);
+	assert.deepEqual(await shift(120, 95), both);
+	assert.deepEqual(await click(90, 90), []);
+
+	// In a group: a click inside takes the group, a double-click that one shape.
+	await post('/api/design/group', { ids: both });
+	await page.reload({ waitUntil: 'domcontentloaded' });
+	await page.waitForTimeout(2500);
+	assert.deepEqual(await click(60, 95), both);
+	await click(20, 170);
+	assert.deepEqual(await click(60, 95, { clickCount: 2 }), [left]);
 });

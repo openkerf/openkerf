@@ -28,6 +28,9 @@ If the sheet you are working on already has a material and a thickness, both fie
 filled in — the test grid is about the plank that is in the machine, so those two are not a
 question any more.
 
+A sheet without a material gets the one of the test grid you draw on it, and its thickness.
+A sheet that already has another thickness stays as it is.
+
 You use it on two different moments, so it has two views, side by side at the top:
 
 - **Make a test grid** — set it up and draw it on the bed.

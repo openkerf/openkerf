@@ -38,6 +38,10 @@ export interface Selectable {
 	/** Burned as an area (a filled shape on a raster layer) or an image: the face counts. */
 	face?: boolean;
 	hidden?: boolean;
+	/** Nailed down: a click beside its lines goes past it. */
+	locked?: boolean;
+	/** A text: its whole box counts, also between the letters. */
+	text?: boolean;
 	group_id?: string | null;
 }
 
@@ -392,6 +396,35 @@ export function distanceTo(element: Selectable, x: number, y: number): number {
 		}
 	}
 	return best;
+}
+
+/**
+ * The shape a click on no line at all lies inside: the smallest closed one around it.
+ *
+ * A click beside every line used to take the selection away, so a shape could only be picked
+ * up on a line of a pixel or two. Dragging from there still draws a box, and the lines go
+ * first (`pickAt`), so what lies in a frame stays within reach. An open line has no inside.
+ */
+export function shapeAround(elements: Selectable[], x: number, y: number): string | null {
+	let best: Selectable | null = null;
+	for (const element of elements) {
+		const b = boundsOf(element);
+		if (element.hidden || element.locked || !b || !inBox(b, x, y)) continue;
+		if (best && area(element) >= area(best)) continue;
+		if (element.text) {
+			best = element;
+			continue;
+		}
+		if (!element.path) continue;
+		const near = Math.max(b.x1 - b.x0, b.y1 - b.y0) * 1e-4;
+		const closed = flatten(element.path).filter(
+			(line) =>
+				line.length > 3 &&
+				Math.hypot(line[0][0] - line.at(-1)![0], line[0][1] - line.at(-1)![1]) <= near
+		);
+		if (insideFace(closed, x, y)) best = element;
+	}
+	return best?.id ?? null;
 }
 
 function area(element: Selectable): number {

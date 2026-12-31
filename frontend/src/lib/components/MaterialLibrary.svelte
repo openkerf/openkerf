@@ -8,6 +8,7 @@
 	import Menu from './Menu.svelte';
 	import StarterOffer from './StarterOffer.svelte';
 	import EmptyState from './EmptyState.svelte';
+	import MaterialTiles from './MaterialTiles.svelte';
 	import Icon from './Icon.svelte';
 	import Notice from './Notice.svelte';
 	import Why from './Why.svelte';
@@ -30,6 +31,7 @@
 	import { LASER_KINDS, laserKindLabel, type LaserKind } from '$lib/machines.svelte';
 	import { drawnLayers, layerNamed, type DesignOperation } from '$lib/design.svelte';
 	import { kindKey, layerLabel } from '$lib/layers';
+	import { materialChoices } from '$lib/materials';
 
 	/**
 	 * One window, one task: find the setting for what is in the machine and give it to a
@@ -627,6 +629,11 @@
 	});
 
 	type Groep = { name: string; materialId: number; presets: Preset[]; laatst: number };
+	/** What an empty library can start with: the common materials for this laser. */
+	let start = $derived(
+		materialChoices([], [], library.activeMachine?.id ?? null, library.common.materials)
+	);
+
 	let groepen = $derived.by<Groep[]>(() => {
 		const card = new Map<number, Groep>();
 		for (const preset of visible) {
@@ -2213,7 +2220,7 @@
 			{#if canEdit}
 				{@render addMaterial(true)}
 			{/if}
-			{#if library.activeMachine}
+			{#if library.activeMachine && !(canEdit && start.length)}
 				<!-- It points at the offer at the top of this window, and only when there is
 				     a machine for that offer to be about. Measured before this: the sentence
 				     said "Or fetch one from the Presetariat" 275 px below the button that
@@ -2226,6 +2233,20 @@
 		</div>
 		{/snippet}
 	</EmptyState>
+	{#if canEdit && start.length}
+		<!-- The materials themselves, as on the page of the sheet: one tap and there is
+		     something in here. -->
+		<div class="common">
+			<h3 class="label-section">{t('sheetMat.common')}</h3>
+			<p class="help">{t('sheetMat.common.note')}</p>
+			<MaterialTiles
+				label={t('sheetMat.common')}
+				choices={start}
+				busy={library.busy}
+				onPick={(choice) => library.takeStarters(choice.fetch!, choice.name)}
+			/>
+		</div>
+	{/if}
 	</div>
 {:else if groepen.length === 0}
 	<!-- Nothing found is not a dead end as long as you can throw the search away
@@ -2588,6 +2609,9 @@
 	/* An empty library: the empty state *is* the screen here, not a footnote under it. */
 	.welcome { padding: var(--space-2) 0; }
 	.wegen { display: grid; width: 100%; justify-items: start; gap: var(--space-3); }
+	/* The whole width of the window: in the column of the text it was two tiles wide. */
+	.common { display: grid; gap: var(--space-2); width: 100%; }
+	.common > * { margin: 0; }
 	/* ── The diptych ─────────────────────────────────────────────────────────
 	   On the left what you have, on the right what belongs with it. The left column is
 	   fixed: it must not move as soon as you point at a material with a long name,

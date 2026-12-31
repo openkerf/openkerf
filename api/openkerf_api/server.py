@@ -3804,6 +3804,17 @@ class ApiServer:
                 if group_id:
                     self.library.set_grid_group(grid["id"], group_id)
                     grid = self.library.test_grid(grid["id"])
+                # What the grid is burned in is what lies in the laser. Only for a sheet that
+                # does not say: a choice somebody made there stays, a thickness as well.
+                here = next((s for s in self.sheets.state()["sheets"] if s.get("active")), None)
+                if grid["material_id"] and here and here.get("material_id") is None:
+                    known, burned = here.get("thickness_mm"), grid["thickness_mm"]
+                    if known is None and burned is not None:
+                        self.sheets.update(
+                            here["id"], material_id=grid["material_id"], thickness_mm=burned
+                        )
+                    elif known == burned or burned is None:
+                        self.sheets.update(here["id"], material_id=grid["material_id"])
                 return grid
 
             return manage(run)

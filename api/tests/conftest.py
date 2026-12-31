@@ -13,6 +13,7 @@ only has to be forgotten once.
 
 import pytest
 from meerk40t.core.elements import elements as elements_module
+from meerk40t.core.elements import penbox as penbox_module
 from meerk40t.kernel import Kernel
 
 from openkerf_api import server as server_module
@@ -122,6 +123,8 @@ def _operations_of_its_own(tmp_path, monkeypatch):
         return real(None, str(tmp_path / filename), *args, **kwargs)
 
     monkeypatch.setattr(elements_module, "Settings", of_its_own)
+    # The pens of the pen box are a third file beside those two, `penbox.cfg`.
+    monkeypatch.setattr(penbox_module, "Settings", of_its_own)
     return tmp_path / "operations.cfg"
 
 

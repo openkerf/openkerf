@@ -1096,8 +1096,7 @@ export const en = {
 	},
 	'panel.dragHint': 'Drag to move, or a corner to scale. Arrow keys: 0.1 mm, with Shift 1 mm.',
 	'panel.needsToken': 'Enter the access code to edit.',
-	'panel.nothingSelected':
-		'Nothing is selected. Click the line of a shape on the bed, or drag a box around several.',
+	'panel.nothingSelected': 'Click a shape on the bed, or drag a box around several.',
 	// The table of layers, and the edit area under it.
 	'panel.material.line': '{material}, {thickness}',
 	'panel.material.change': 'Change',
@@ -2435,6 +2434,7 @@ export const en = {
 		one: '1 pass',
 		other: '{n} passes'
 	},
+	'sheetMat.untested.some': '{kinds}: not tested on your laser. Try these values on a scrap piece first.',
 	'sheetMat.untested': 'Not tested on your laser. Try these values on a scrap piece first.',
 	'sheetMat.stronger': 
 		'Not tested, and meant for a laser of {theirs} W. Yours has {mine} W, so cuts may stop halfway. Try a scrap piece first.',
@@ -2501,8 +2501,10 @@ export const en = {
 	'clipart.insert': 'Add it, {width} mm wide',
 	'clipart.licenceUnknown': 'licence unknown',
 	'clipart.source': 'source',
-	'clipart.nothing': 'Nothing found. English words often give more results.',
-	'clipart.typeWord': 'Type a word and press Enter.',
+	'clipart.nothing.how': 'English words often give more results.',
+	'clipart.nothing': 'No clipart found',
+	'clipart.start': 'What are you looking for?',
+	'clipart.typeWord': 'Type a word above and press Enter.',
 	'clipart.shown': { one: '{n} result', other: '{n} results' },
 	'clipart.fetching': 'Adding…',
 	'clipart.more': 'More results',

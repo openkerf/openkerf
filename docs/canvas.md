@@ -75,13 +75,14 @@ code first".
 **Double-click a text** to change it. Anywhere on the text will do, between the lines of a
 letter as well; see [Text](shapes-and-generators.md#text).
 
-This is the part that surprises people who come from a drawing program.
+Click a shape to select it: on its line, or anywhere inside it when it is closed.
 
-The way a laser cutter works, an **outline is a line**. So you click a shape's contour, not
-its middle. The inside of a rectangle is not clickable, and that is on purpose: anything
-you draw *inside* that rectangle — a hole, a label, a part nested to save material — stays
-reachable instead of being swallowed by the shape lying over it. There is a hit zone a few
-pixels wide around the contour, so you do not have to hit a hairline exactly. Where that
+The way a laser cutter works, an **outline is a line**, so the lines go first. Click on one
+and you get that shape. Click where there is no line and you get the **smallest closed shape
+around that spot**. So a hole, a label or a part you draw *inside* a rectangle stays
+reachable, also while the rectangle is selected. An open line has no inside, and a locked shape
+is only taken on its line. There is a hit zone a few pixels wide around the contour, so you do
+not have to hit a hairline exactly. Where that
 zone lies over something else — a letter close to the edge of its box — the click takes
 the shape whose line or face is actually under the pointer; between two equally close, the
 smaller one.
@@ -110,7 +111,7 @@ Other ways to select:
   are touched anywhere on their face. A group is taken by a left-to-right box only when
   all of it lies inside. Hidden shapes are left out.
 - **Shift+click** adds a shape to the selection, or takes it out again.
-- **Escape**, or a click on the empty bed, clears the selection.
+- **Escape**, or a click beside every shape, clears the selection.
 - A shape can also be reached with the keyboard: tab to it and press Enter or space.
 
 ![A box being dragged from left to right on the bed, the mouse not yet let go. Inside a red rounded outline stands the word "Workshop" in orange; the box has a solid teal edge and lies wholly around the word and wholly inside the outline. Let go here and only the word is selected.](images/50-select-window.png)

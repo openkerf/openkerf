@@ -393,7 +393,11 @@
 							? t('sheetMat.stronger', { theirs: i18n.number(theirs!), mine: i18n.number(ours!) })
 							: gap === 'weaker'
 								? t('sheetMat.weaker', { theirs: i18n.number(theirs!), mine: i18n.number(ours!) })
-								: t('sheetMat.untested')}
+								: starting.length < known.filter((row) => row.setting).length
+									? t('sheetMat.untested.some', {
+											kinds: i18n.list(starting.map((row) => t(kindKey(row.type))))
+										})
+									: t('sheetMat.untested')}
 					</p>
 				{/if}
 				{#if canEdit && toChange && onUse}

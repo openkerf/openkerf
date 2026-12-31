@@ -2099,6 +2099,7 @@ import { SeriesStore } from '$lib/series.svelte';
 							{library}
 							sheet={sheets.active}
 							elements={design.elements?.length ?? 0}
+							{canEdit}
 							onBack={closePage}
 							onMaterial={() => openPage('material')}
 							onRemoved={async () => {
@@ -2442,6 +2443,8 @@ import { SeriesStore } from '$lib/series.svelte';
 		// hanging on "choose a grid…".
 		freshGrid = id;
 		design.load();
+		// A sheet without a material took the one of the grid.
+		sheets.load();
 	}}
 	onCheck={checkGrid}
 />
