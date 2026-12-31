@@ -2218,6 +2218,7 @@ if (wanted('41') || wanted('42') || wanted('43') || wanted('44')) {
 					// the name that is engraved on the plank. A select cannot be
 					// photographed open, so the chosen state is the only way to show it.
 					await page.locator('.picker').selectOption({ index: 1 });
+					await page.locator('.square').nth(5).click();
 					await page.waitForTimeout(400);
 					// Scrolled last, and to the panel rather than to the way in: choosing
 					// a board makes the panel taller, and a clip is in page coordinates —
@@ -2439,6 +2440,30 @@ if (wanted('57')) {
 		});
 	} finally {
 		await machineState(AT_REST);
+	}
+}
+
+/** The question after a job, on the tablet beside the laser: the same simulated job, ended. */
+if (wanted('59')) {
+	await seed();
+	const sheet = (await api('GET', '/api/sheets')).sheets.find((one) => one.active);
+	const birch =
+		(await api('GET', '/api/library/materials')).find((one) => one.name === 'Berkentriplex') ??
+		(await api('POST', '/api/library/materials', { name: 'Berkentriplex' }));
+	await api('PATCH', `/api/sheets/${sheet.id}`, { material_id: birch.id, thickness_mm: 5 });
+	const { seconds } = await api('GET', '/api/job/estimate?exact=1');
+	await machineState({ connection: 'connected', phase: 'running', job: { ran: seconds * 0.95, estimate: seconds } });
+	try {
+		await scene('59-came-out.png', '/', { width: 1180, height: 820 }, async (page) => {
+			await page.locator('.burn-screen svg').waitFor({ timeout: 10000 });
+			await page.waitForTimeout(2500);
+			await machineState(AT_REST);
+			await page.locator('.burn-screen .came-out b').waitFor({ timeout: 10000 });
+			await page.waitForTimeout(600);
+		});
+	} finally {
+		await machineState(AT_REST);
+		await api('PATCH', `/api/sheets/${sheet.id}`, { material_id: null, thickness_mm: null });
 	}
 }
 

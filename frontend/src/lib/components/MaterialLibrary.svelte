@@ -941,7 +941,7 @@
 	 * somebody should see that before they choose.
 	 */
 	function sterkerBewijs(clash: PresetConflict) {
-		return clash.theirs.source === 'testraster' && clash.mine.source !== 'testraster';
+		return clash.theirs.source === 'testraster' && clash.mine.source !== 'testraster' && !clash.mine.tested;
 	}
 
 	/** "3 settings" — and "1 setting", because that is what a person reads too. */
@@ -1201,7 +1201,7 @@
 						operation: operationLabel(preset.operation).toLowerCase(),
 						material: preset.material_name
 					})}
-					{#if preset.tested}{t('library.drop.measured')}{/if}
+					{#if preset.tested_in === 'job'}{t('library.drop.job')}{:else if preset.tested}{t('library.drop.measured')}{/if}
 				</span>
 				<div class="ask-actions">
 					<button class="btn mini" onclick={() => (weghalen = null)}>{t('library.drop.keep')}</button>
@@ -1413,7 +1413,9 @@
 						     message — not "not measured", because that contradicts the badge on
 						     the same line. -->
 						<p class="below">
-							{#if preset.source === 'testraster'}
+							{#if preset.tested_in === 'job'}
+								{t('library.evidence.job', { when: i18n.dateTime(preset.verified_at) })}
+							{:else if preset.source === 'testraster'}
 								{t('library.evidence.lost')}
 							{:else}
 								{t('library.evidence.none')}

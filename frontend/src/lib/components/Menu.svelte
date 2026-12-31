@@ -37,6 +37,7 @@
 		x,
 		y,
 		upward = false,
+		icons = false,
 		onClose
 	}: {
 		menu: Menu;
@@ -49,6 +50,8 @@
 		 *  *bottom* edge of the menu instead of the top. A flyout that lands on top
 		 *  of its own button covers what you just pointed at. */
 		upward?: boolean;
+		/** The picture of each row before its name, where the pictures are what tells them apart. */
+		icons?: boolean;
 		onClose: () => void;
 	} = $props();
 
@@ -280,6 +283,7 @@
 								{#if item.on}<Icon name="check" />{/if}
 							</span>
 						{/if}
+						{#if icons && item.icon}<ArrangeIcon name={item.icon} size={19} />{/if}
 						<span class="text">{item.label}</span>
 						{#if 'items' in item}
 							<span class="arrow" aria-hidden="true"><Icon name="chevron-right" /></span>

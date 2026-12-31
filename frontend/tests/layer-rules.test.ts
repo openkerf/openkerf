@@ -289,6 +289,7 @@ const BOARD_OR_SNAP = [
 	'api.library.starter.noMaterial',
 	'starter.', // starting values against values burned on a board
 	'ux.grid.', // the test-grid window as well
+	'burn.ask.notKept', // "Een testraster laat zien welke waarden wel werken"
 	'job.grid.', // the Burn tab, about the test grid on its way through the machine
 	'layer.grid.', // the names of the layers a test grid brings along
 	'setup.done.layer.body',

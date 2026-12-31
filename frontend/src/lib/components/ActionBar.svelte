@@ -23,6 +23,7 @@
 	 */
 	import ArrangeIcon from './ArrangeIcon.svelte';
 	import Icon from './Icon.svelte';
+	import Menu from './Menu.svelte';
 	import { t } from '$lib/i18n/index.svelte';
 	import type { Action } from '$lib/actions';
 
@@ -32,6 +33,7 @@
 		arrange,
 		count,
 		note = null,
+		compact = false,
 		onMore
 	}: {
 		history: Action[];
@@ -43,9 +45,19 @@
 		count: number;
 		/** Something more specific to say on that same line, for as long as it holds. */
 		note?: string | null;
+		/** Tablet: the eight ways to align behind one button. At 44 px each they took the bar
+		 *  to a second row, and the bed that much lower. */
+		compact?: boolean;
 		/** Opens the full menu, for everything that does not fit here. */
 		onMore: (event: MouseEvent) => void;
 	} = $props();
+
+	let aligning = $state<{ x: number; y: number } | null>(null);
+	/** Nothing to align: the first reason stands for all eight. */
+	let alignOff = $derived(align.every((action) => action.off) ? align[0]?.off : undefined);
+	$effect(() => {
+		if (!compact || alignOff) aligning = null;
+	});
 
 	function tip(action: Action) {
 		if (action.off) return `${action.label} — ${action.off}`;
@@ -75,6 +87,23 @@
 	     axis, the second about the vertical. On one line that split disappears, so
 	     there is a divider between them — otherwise it is eight icons in a row and
 	     you have to read them all. -->
+	{#if compact}
+	<button
+		class="btn mini ghost more"
+		disabled={Boolean(alignOff)}
+		title={alignOff ? `${t('action.align')} — ${alignOff}` : t('action.align')}
+		aria-haspopup="menu"
+		aria-expanded={aligning !== null}
+		onclick={(event) => {
+			const box = event.currentTarget.getBoundingClientRect();
+			aligning = aligning ? null : { x: box.left, y: box.bottom + 4 };
+		}}
+	>
+		<ArrangeIcon name="align-left" size={19} />
+		{t('bar.align')}
+		<Icon name="chevron-down" />
+	</button>
+	{:else}
 	<div class="group" role="group" aria-label={t('bar.alignH')}>
 		{#each align.slice(0, 4) as action (action.id)}
 			<button
@@ -102,9 +131,11 @@
 		{/each}
 	</div>
 
-	<span class="divider" aria-hidden="true"></span>
+	{/if}
 
-	<div class="group" role="group" aria-label={t('bar.arrange')}>
+	<span class="divider arranging" aria-hidden="true"></span>
+
+	<div class="group arranging" role="group" aria-label={t('bar.arrange')}>
 		{#each arrange as action (action.id)}
 			<button
 				class="btn ghost icon"
@@ -140,6 +171,17 @@
 		{note ?? (count === 0 ? t('bar.selection.none') : t('bar.selection.count', { n: count }))}
 	</p>
 </div>
+
+{#if aligning}
+	<Menu
+		menu={[{ items: align.slice(0, 4) }, { items: align.slice(4) }]}
+		label={t('action.align')}
+		x={aligning.x}
+		y={aligning.y}
+		icons
+		onClose={() => (aligning = null)}
+	/>
+{/if}
 
 <style>
 	.actionbar {
@@ -185,20 +227,21 @@
 		color: var(--text-2);
 		white-space: nowrap;
 	}
-	/* Below 1200px the buttons are 44 px for a glove, and fifteen of them no longer fit
-	   one row beside the panel: at 1024 the bar was 758 px of buttons in 572 px, and the
-	   end of it — More included — scrolled out of sight. A button you have to scroll to
-	   is not a button, so the bar wraps onto a second row instead. */
+	/* Below 1200px the buttons are 44 px for a glove, and what does not fit goes behind a
+	   button: aligning behind its own, and beside an open panel on the smallest tablet
+	   grouping and mirroring behind More, where they are as well. One row, so the bed keeps
+	   its height; it was two, of 96 px. */
 	@media (max-width: 1199px) {
 		.actionbar {
-			flex-wrap: wrap;
-			row-gap: var(--space-1);
+			container-type: inline-size;
 			padding-block: var(--space-1);
 		}
-		.group {
-			flex-wrap: wrap;
-		}
 		.state {
+			display: none;
+		}
+	}
+	@container (max-width: 500px) {
+		.arranging {
 			display: none;
 		}
 	}

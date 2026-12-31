@@ -222,11 +222,6 @@
 		white-space: nowrap;
 		flex: 0 0 auto;
 	}
-	/* Below 800px there is no room for the word beside ten 44px swatches. The
-	   swatches win: they are the control, this is the caption. */
-	@media (max-width: 800px) {
-		.head { display: none; }
-	}
 	/* The swatches always stay whole — they are the only thing here you touch —
 	   but on a tablet they are 44px, and ten of those is 476px. Beside the heading
 	   and the state that does not fit in 768. So wrap: two rows of swatches beats
@@ -327,14 +322,24 @@
 	@media (max-width: 1199px) {
 		.closing { display: none; }
 	}
-	@media (max-width: 820px) {
-		.memory { display: none; }
-	}
-	@media (max-width: 720px) {
-		.memory {
-			/* In a narrow window the strip is on one line with the memory below it; clipping
-			   would remove exactly the part that matters. */
-			flex-basis: 100%;
+	/* On a tablet one row, so the bed gets the rest: the words on two short lines, and the
+	   swatches as wide as fits. They give a little of their width and none of their height.
+	   What a colour remembers was a third row, and stands in the layer once it is used. */
+	@media (max-width: 1199px) {
+		.palette { flex-wrap: nowrap; }
+		.head {
+			width: min-content;
+			min-width: 9ch;
+			line-height: 1.2;
+			white-space: normal;
 		}
+		.strip { flex: 1 1 0; }
+		/* Three classes: the shared rule gives every button on a tablet 44 px of width. */
+		.palette .strip .swatch {
+			flex: 1 0 34px;
+			min-width: 34px;
+			max-width: 44px;
+		}
+		.memory { display: none; }
 	}
 </style>

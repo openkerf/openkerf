@@ -55,8 +55,9 @@ ones go under **More**. The tools at the top are modes — what the next click o
 the bed does, with the chosen one tinted; the buttons at the foot open something and leave
 the mode as it was.
 
-On a tablet the rail keeps **Select** and **Rectangle** at the top and **Material**,
-**Test grid** and, with a Ruida, **On the machine** at the foot, each with its word under it. Everything else is under
+On a tablet the rail keeps **Material**, **Test grid** and, with a Ruida, **On the machine** at the
+foot, and as many tools above them as fit, each with its word under it: **Select**, **Rectangle**,
+**Ellipse** and **Text** first, on a tablet held upright all of them. What does not fit is under
 **More**: the other tools (with a tick on the one in hand), **Place image**,
 **Generators**, **Search clipart** and **Series**, and a **File** group with **Add a
 design…** and **Export** — below 880 px wide the whole project menu. It is the same menu as

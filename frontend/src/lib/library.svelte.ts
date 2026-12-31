@@ -35,6 +35,10 @@ export type Preset = {
 	 * a risk reads this one.
 	 */
 	tested: boolean;
+	/** Where: on a square of a test grid, or in a job that came out well. */
+	tested_in?: 'grid' | 'job' | null;
+	/** When that job was, in UTC. */
+	verified_at?: string | null;
 	note: string;
 	/** The grid this preset came from, if there is a photo of it. */
 	grid_id: number | null;
@@ -123,7 +127,19 @@ export type SourceLabel = {
  * trap the catalogue's own confidence table fell into. Called per render, so the
  * language it answers in is the language on screen.
  */
-export function sourceLabel({ source, tested }: Pick<Preset, 'source' | 'tested'>): SourceLabel {
+export function sourceLabel({
+	source,
+	tested,
+	tested_in
+}: Pick<Preset, 'source' | 'tested' | 'tested_in'>): SourceLabel {
+	if (tested_in === 'job')
+		return {
+			text: t('source.verified'),
+			tone: 'ok',
+			icon: 'check',
+			means: t('source.job.means'),
+			advice: ''
+		};
 	if (source === 'testraster' && !tested)
 		return {
 			text: t('source.changed'),
@@ -171,7 +187,7 @@ export type PresetConflict = {
 	thickness_mm: number | null;
 	operation: string;
 	machine: string | null;
-	mine: { speed_mm_s: number; power_percent: number; passes: number; source: string };
+	mine: { speed_mm_s: number; power_percent: number; passes: number; source: string; tested?: boolean | null };
 	theirs: { speed_mm_s: number; power_percent: number; passes: number; source: string };
 };
 

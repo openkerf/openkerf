@@ -179,7 +179,7 @@ def bootstrap(root, frontend=None, ruida_emulator=False):
             link.job = lambda: dict(snapshot)
             # What a start keeps for the burn screen; there is no start here, so from the
             # plan of the drawing.
-            server.commands.burn_path = server.commands.preview_plan(server.cutpath.of_a_burn)
+            server.commands.burn_path = server.commands.preview_plan(server.commands.path_of)
         else:
             link.__dict__.pop("job", None)
 
@@ -293,7 +293,7 @@ def bootstrap(root, frontend=None, ruida_emulator=False):
             path = request.url.path
             # Capabilities describe visual fixtures, never permission to execute them.
             if request.method != "GET" and (
-                (path.startswith("/api/job/") and path != "/api/job/load")
+                (path.startswith("/api/job/") and path not in ("/api/job/load", "/api/job/burning/outcome"))
                 or path.startswith("/api/machine/")
                 or path in ("/api/tiling/start", "/api/tiling/burn", "/api/series/start", "/api/series/burn", "/api/series/redo")
             ):

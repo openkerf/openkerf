@@ -31,10 +31,10 @@ question any more.
 You use it on two different moments, so it has two views, side by side at the top:
 
 - **Make a test grid** — set it up and draw it on the bed.
-- **Read a burned test grid** — add the photo and keep the best square.
+- **Read a burned test grid** — tap the best square and keep it, with a photo if you like.
 
 Beside them stand the four steps of the loop with the one you are at marked: **Set up**,
-**Burn**, **Take a photo**, **Keep the best square**. Step 2 happens on the Burn tab. The
+**Burn**, **Photo, if you like**, **Keep the best square**. Step 2 happens on the Burn tab. The
 button at the bottom right is always the next thing to do, and what you filled in stays when
 you look at the other view.
 
@@ -448,7 +448,7 @@ Once the test grid is drawn the window says what comes next, in the order you do
 2. "Show the outline, to see where the test grid lands." The button **Show outline** beside it
    sends the head round the test grid with the laser off, and not round what else is on the bed.
 3. "Go through the check on the Burn tab and start there."
-4. "Come back here with a photo when it is burned."
+4. "Come back here when it is burned, and tap the best square."
 
 The number is what OpenKerf calls the grid; the eight characters are its name on the wood. Both
 stand wherever a grid is named.
@@ -495,10 +495,28 @@ own tick box and its speed and power, so you can leave part of the test grid out
 stays, with its photo and everything that came out of it. Removing all layers leaves
 the test grid alone as well — the confirmation says *Test grids stay.*
 
+## Reading it from the wood in your hand
+
+Choose the test grid under **Read a burned test grid**, and its squares stand on the screen as
+they lie on the material, with the speed and the power along the edges:
+
+> Hold the test grid as it lay in the laser, and tap the best square.
+
+The squares are drawn darker where more is burned. That is a drawing to find your way by and not
+a prediction: the wood in your hand decides. **Save as setting** keeps the square you tapped. A
+photo is not needed for that. **Add a photo** is there when you want to see later what the numbers
+come from.
+
+![A test grid without a photo: the squares as they lie on the material, with the power along the top and the speed down the side, and one square chosen, with its speed and power in a chip under it.](images/44-board-readback.png)
+
+When the grid was drawn without a material or a thickness, the page asks for it first, because a
+setting belongs to both: *What did you burn it in? A setting belongs to a material and a thickness.*
+Wrong choice? **Change** beside it puts it right, until a square is saved as a setting.
+
 ## Photographing the test grid, and finding it back
 
-Steps 3 and 4 are the view **Read a burned test grid**, and the way in is the photograph rather
-than the list. The button is **Read a photo**:
+With several planks on the bench the photograph finds the right one by itself. The button is
+**Read a photo**:
 
 > Take a photo straight from above, with the code in view. OpenKerf then
 > finds the right test grid.
@@ -513,8 +531,6 @@ The same door stands in the material library, under **More** as **Read a photo o
 somebody with a freshly burned plank goes first, looking for the settings it was burned
 for.
 
-![The top of the page for reading a burned test grid: a search box reading "Name, material, thickness", a list showing a test grid by its number and name followed by the date, the material, the kind of layer and "no photo yet", and a "Read a photo" button. Under that the block for a test grid without a photo: "Burn this test grid and take a photo of it." and "Straight from above, with everything in view. You align the corners afterwards."](images/44-board-readback.png)
-
 **When there is no code to read.** A test grid burned before this existed, a code photographed
 too small, or an installation without OpenCV: then pick the test grid under **Or choose it from the list**, and the
 refusal on screen says which of those it was and adds *Choose the test grid from the list
@@ -524,11 +540,6 @@ Type into the box above it to narrow the list — the name off the caption, the 
 the thickness or the date all work, and a name is the quickest of the four: *7X4M* is
 enough. Nothing matching says so — *No test grid matches walnut.* — and the test grid you have
 open stays in the list even while the filter would hide it.
-
-A test grid without a photo says:
-
-> Burn this test grid and take a photo of it. Straight from above, with everything in view.
-> You align the corners afterwards.
 
 **Add a photo** takes one from the camera or from a file. On a tablet it opens
 the camera straight away, so the shot can be taken at the machine.
@@ -559,7 +570,7 @@ thing that has to happen.
 *The alignment was not saved: there is no connection.* The corners are then still where you
 put them on screen, but they are not stored.
 
-## Reading off the best square
+## Reading off the best square on a photo
 
 With the overlay in place, the readout in the corner of the photo says:
 
@@ -579,11 +590,8 @@ as setting:** and a chip with a check per square beside it. Pointing at a chip l
 square up on the photo, and the line under the chips says so: *Point at one to see its
 square on the photo.*
 
-**When it goes wrong.** Saving is refused without a material on the test grid:
-
-> This test grid has no material, so it cannot become a setting
-
-A failure on the way out gives *Making the setting failed.*
+**When it goes wrong.** **Save as setting** stays off as long as the material or the thickness of
+the test grid is not known; the page asks for them at the top. A failure on the way out gives *Making the setting failed.*
 
 ## What the setting carries with it
 

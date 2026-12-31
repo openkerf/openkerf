@@ -5,6 +5,7 @@
 	// when the engine sent a code for it.
 	import { apiError, mm, noteText, number, withMark, type Note } from '$lib/i18n/core.ts';
 	import { untrack } from 'svelte';
+	import { heaviness, shades } from '$lib/board';
 	import { freeSpot, overlaps, type Box } from '$lib/free-spot';
 	import { gridName } from '$lib/gridrun.svelte';
 	import { windowForms } from '$lib/window-forms.svelte';
@@ -415,38 +416,7 @@
 	let rowValues = $derived(preview ? langsAs('row') : []);
 	let columnValues = $derived(preview ? langsAs('column') : []);
 
-	/**
-	 * How heavily a square burns: much power, low speed and a small interval give the
-	 * deepest burn. That is not physics but a readable gradient — the preview has to
-	 * teach you how to read the board later on, with the heaviest corner at the top
-	 * right.
-	 *
-	 * Logarithmic and then stretched over the whole range: across a grid the ratio
-	 * quickly spans a factor of ten, and linearly only the top row then stays visibly
-	 * dark.
-	 */
-	function score(cell: Cell) {
-		// An empty interval counts as 1: then the factor drops out instead of pulling
-		// the whole scale to zero.
-		const interval = cell.interval_mm ?? 1;
-		return Math.log(
-			cell.power_percent / Math.max(0.001, cell.speed_mm_s * Math.max(0.001, interval))
-		);
-	}
-
-	let brandschaal = $derived.by(() => {
-		if (!preview) return { layer: 0, high: 1 };
-		const scores = preview.cells.map(score);
-		const layer = Math.min(...scores);
-		const high = Math.max(...scores);
-		return { layer, high: high > layer ? high : layer + 1 };
-	});
-
-	function brand(cell: Cell) {
-		const t = (score(cell) - brandschaal.layer) / (brandschaal.high - brandschaal.layer);
-		// Not all the way to zero: even the lightest square is a cut in wood.
-		return Math.max(0, Math.min(1, 0.12 + 0.88 * t));
-	}
+	const brand = $derived(shades(preview?.cells ?? []));
 
 	/**
 	 * Which corner goes deepest, worked out rather than assumed.
@@ -457,7 +427,7 @@
 	 */
 	let deepestCorner = $derived.by(() => {
 		if (!preview || preview.cells.length === 0) return null;
-		const heaviest = preview.cells.reduce((a, b) => (score(b) > score(a) ? b : a));
+		const heaviest = preview.cells.reduce((a, b) => (heaviness(b) > heaviness(a) ? b : a));
 		const atBottomEdge = heaviest.row === rowValues.length - 1;
 		const atRightEdge = heaviest.column === columnValues.length - 1;
 		// Word order differs per language: Dutch says "rechtsboven" as one word,

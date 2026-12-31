@@ -131,7 +131,7 @@ tooltip spells the meaning out, and where there is risk it adds what to do about
 
 | Badge | What it means | What it adds |
 | --- | --- | --- |
-| **Tested** | Burned and judged on a test grid | — |
+| **Tested** | Burned and judged on a test grid, or burned in a job that you said came out well | — |
 | **Changed since the test** | From a test grid, but with numbers that were not burned there | Try it on scrap material first. |
 | **Entered by you** | Entered by you, not measured | — |
 | **Calculated** | Calculated from another thickness — never burned | Try it on scrap material first; start lower in power. |
@@ -140,6 +140,11 @@ tooltip spells the meaning out, and where there is risk it adds what to do about
 The badge is not just a colour: each kind has its own icon and its own word, so a row
 does not lose its warning while you scroll. It is the only place the source is shown —
 there is no coloured stripe down the side of the row as well.
+
+After a job OpenKerf asks about the settings in it that were not tested yet (see
+[When it is done](job.md#when-it-is-done)). Say that one came out well and it is kept here as
+**Tested**, for the material and the thickness on the sheet. Its evidence line says so: *It came
+out well in a job, on 31 December.* Change its numbers afterwards and it is **Entered by you** again.
 
 A setting off a test grid counts as **Tested** for as long as its speed, power, passes,
 thickness and line spacing are those of the square it came from. Change one of them, or
