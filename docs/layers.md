@@ -173,7 +173,8 @@ setting for exactly that — this machine, this material, this thickness, this k
 layer — it stands under the fields with **Use** behind it. The first words say how
 much it is worth:
 
-- **Tested on this material:** measured on a test grid, with exactly these numbers;
+- **Tested on this material:** measured on a test grid, or burned in a job that you said came
+  out well, with exactly these numbers;
 - **Your setting for this material:** you typed it in yourself, or changed a tested
   setting afterwards;
 - **Starting value, not tested here:** imported or estimated. Test it on a scrap.
@@ -378,5 +379,5 @@ The memory is habit — what you last did. A setting from the material library i
 about a material and a thickness, and says where it came from. The strip never says
 that something was tested.
 
-On a narrow window the memory line and the hint under it disappear first; the
-swatches stay, because they are the control.
+On a tablet the strip is one row as long as the colours fit, so the bed gets the rest of the
+height: the heading and the swatches, without the line of figures beside them.

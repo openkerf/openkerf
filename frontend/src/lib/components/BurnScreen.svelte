@@ -21,6 +21,7 @@
 		type JobPhase
 	} from '$lib/api';
 	import type { BurnScreen } from '$lib/burn.svelte';
+	import HowItCameOut from './HowItCameOut.svelte';
 	import { burnBox, burnedAt, planSeconds, stepPath } from '$lib/cutpath';
 	import { gridRun } from '$lib/gridrun.svelte';
 	import { layerLabel } from '$lib/layers';
@@ -41,7 +42,9 @@
 		onStop,
 		onPause,
 		onResume,
-		onClose
+		onClose,
+		onKept,
+		onTestGrid
 	}: {
 		burn: BurnScreen;
 		phase: JobPhase;
@@ -60,6 +63,8 @@
 		onPause: () => void;
 		onResume: () => void;
 		onClose: () => void;
+		onKept?: () => void;
+		onTestGrid?: () => void;
 	} = $props();
 
 	let screenEl: HTMLElement;
@@ -199,6 +204,7 @@
 		</div>
 
 		{#if why}<p class="notice danger">{why}</p>{/if}
+		<HowItCameOut {burn} {off} large {onKept} {onTestGrid} />
 
 		<div class="buttons">
 			{#if over}

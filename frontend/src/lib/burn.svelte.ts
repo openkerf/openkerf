@@ -8,6 +8,22 @@
  */
 import { currentJob, gotThrough, isFinished, type Device, type Job, type JobEnded } from './api';
 import type { CutPathAnswer } from './cutpath';
+import { apiError } from './i18n/core.ts';
+import { keep, t } from './i18n/index.svelte';
+
+/** A setting of the job that nobody has judged yet (`outcome.py`). */
+export type Ask = {
+	id: string;
+	label: string;
+	type: string;
+	speed_mm_s: number;
+	power_percent: number;
+	passes: number;
+	interval_mm: number | null;
+	material_name: string | null;
+	thickness_mm: number;
+};
+type Burning = CutPathAnswer & { id?: string; asks?: Ask[] };
 
 /** `over`: it is gone and nobody said how. Never read as done. */
 export type Outcome = 'done' | 'stopped' | 'failed' | 'over';
@@ -18,12 +34,27 @@ export class BurnScreen {
 	job = $state.raw<Job | null>(null);
 	outcome = $state<Outcome | null>(null);
 	ended = $state.raw<JobEnded | null>(null);
-	path = $state.raw<CutPathAnswer | null>(null);
+	path = $state.raw<Burning | null>(null);
 	loading = $state(false);
 	/** Somebody has seen how the last job ended: on this screen, or by closing the line. */
 	seen = $state(false);
-	/** How the last job ended is still to be told. */
-	news = $derived(this.outcome !== null && !this.open && !this.seen);
+	/** What the server still has to ask about this burn: the other screen may have answered. */
+	#left = $state.raw<string[] | null>(null);
+	#answered = $state.raw<string[]>([]);
+	/** The settings to ask about, one at a time, once the job is done. */
+	asks = $derived(
+		this.outcome === 'done'
+			? (this.path?.asks ?? []).filter(
+					(ask) => !this.#answered.includes(ask.id) && (this.#left?.includes(ask.id) ?? true)
+				)
+			: []
+	);
+	/** What came of the last answer, while there is nothing more to ask. */
+	verdict = $state.raw<{ good: boolean; ask: Ask } | null>(null);
+	answering = $state(false);
+	trouble = $state<string | null>(null);
+	/** How the last job ended is still to be told, or how it came out still to be asked. */
+	news = $derived(this.outcome !== null && !this.open && (!this.seen || this.asks.length > 0));
 	/** When the figures in `job` came in, to count on between two heartbeats. */
 	heard = $state(0);
 
@@ -39,7 +70,13 @@ export class BurnScreen {
 	 * One heartbeat. `beside`: this screen stands beside the laser (a tablet), so a job
 	 * that begins opens it. At a desk the button in the Burn tab does.
 	 */
-	follow(device: Device | null, burn: string | null, connected: boolean, beside: boolean) {
+	follow(
+		device: Device | null,
+		burn: string | null,
+		connected: boolean,
+		beside: boolean,
+		left: string[] | null = null
+	) {
 		// Without a server the figures are the last ones we had, and they stay.
 		if (!connected || !device) return;
 		if (device.path !== this.#device) {
@@ -48,6 +85,8 @@ export class BurnScreen {
 			if (this.#under) this.open = false;
 			this.#under = false;
 		}
+		// A move of the head is a job of its own and has nothing to ask: then what we knew holds.
+		if (left && burn && burn === this.path?.id) this.#left = left;
 		const seen = currentJob(device);
 		const ended = device.spooler.ended ?? null;
 		// Without a burn it is a job that burns nothing: the engine queues head moves too.
@@ -58,6 +97,8 @@ export class BurnScreen {
 				this.outcome = null;
 				this.ended = null;
 				this.seen = false;
+				this.verdict = this.trouble = this.#left = null;
+				this.#answered = [];
 				if (beside) this.open = true;
 				this.#load(burn);
 			}
@@ -90,7 +131,52 @@ export class BurnScreen {
 	/** Away from this screen. Whoever closes it after the end has seen the end. */
 	close() {
 		this.open = false;
+		this.verdict = null;
 		if (this.outcome !== null) this.seen = true;
+	}
+
+	/** The line above the bed is closed, and the questions on it with it. */
+	dismiss() {
+		this.close();
+		this.#answered = [...this.#answered, ...this.asks.map((ask) => ask.id)];
+	}
+
+	/** "Well" goes into the library as tested; "not well" keeps nothing. True when it is kept. */
+	async answer(ask: Ask, good: boolean): Promise<boolean> {
+		if (this.answering) return false;
+		this.answering = true;
+		this.trouble = null;
+		const burn = this.path?.id;
+		try {
+			const token = localStorage.getItem('openkerf.token') ?? '';
+			const response = await fetch('/api/job/burning/outcome', {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+					...(token ? { Authorization: `Bearer ${token}` } : {})
+				},
+				body: JSON.stringify({ burn, layer: ask.id, good })
+			});
+			const body = await response.json().catch(() => null);
+			if (burn !== this.path?.id) return response.ok && good;
+			if (!response.ok) {
+				const detail = typeof body?.detail === 'string' ? body.detail : null;
+				this.trouble = apiError(response, detail ?? (() => t('burn.ask.failed')));
+				// The other screen was first: gone here too, without saying what came of it.
+				if (response.headers.get('X-OpenKerf-Error') === 'outcome.answered')
+					this.#answered = [...this.#answered, ask.id];
+				return false;
+			}
+			this.#answered = [...this.#answered, ask.id];
+			this.verdict = { good, ask };
+			this.seen = false;
+			return good;
+		} catch {
+			this.trouble = keep(() => t('burn.ask.failed'));
+			return false;
+		} finally {
+			this.answering = false;
+		}
 	}
 
 	/** Stop was pressed and taken. The engine's queue lets go of a job without a reason. */
@@ -109,7 +195,7 @@ export class BurnScreen {
 		try {
 			const answer = await fetch('/api/job/burning');
 			if (!answer.ok) return;
-			const path = (await answer.json()) as CutPathAnswer & { id?: string };
+			const path = (await answer.json()) as Burning;
 			// A next job may have started while this one was on its way.
 			if (this.#burn === burn && path.id === burn) this.path = path;
 		} catch {

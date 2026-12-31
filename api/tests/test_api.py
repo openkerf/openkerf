@@ -68,6 +68,8 @@ def test_write_routes_are_limited_to_the_known_set(client):
     assert posts == {
         "/api/job/load",
         "/api/job/start",
+        # Whether a setting came out well, after the job. Nothing goes to the machine.
+        "/api/job/burning/outcome",
         "/api/job/pause",
         "/api/job/resume",
         "/api/job/stop",

@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import EmptyState from './EmptyState.svelte';
+	import GridBoard from './GridBoard.svelte';
 	import Icon from './Icon.svelte';
 	import Notice from './Notice.svelte';
+	import NumberField from './NumberField.svelte';
 	import type { Foot } from './TestGridWindow.svelte';
 	import { again, i18n, keep, t } from '$lib/i18n/index.svelte';
 	import { apiError, withMark } from '$lib/i18n/core.ts';
@@ -223,6 +225,12 @@
 		aligning = saved === null;
 		aangewezen = null;
 		saveError = null;
+		picked = [];
+		made = null;
+		changing = false;
+		const of = untrack(() => grids.find((g) => g.id === id));
+		material = of?.material_id ?? null;
+		thickness = of?.thickness_mm ? String(of.thickness_mm) : '';
 	});
 
 	let bewaartimer: ReturnType<typeof setTimeout> | null = null;
@@ -352,7 +360,7 @@
 	// ------------------------------------------------------------------ choice
 
 	function toggle(cell: Cell) {
-		if (!canEdit || aligning) return;
+		if (!canEdit || (aligning && grid?.photo_path)) return;
 		const id = key(cell);
 		picked = picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id];
 	}
@@ -396,7 +404,7 @@
 
 	/** Where this is in the four steps; the window shows them. */
 	export function step(): number {
-		return grid?.photo_path && !aligning ? 4 : 3;
+		return grid && !(grid.photo_path && aligning) ? 4 : 3;
 	}
 
 	/**
@@ -413,15 +421,7 @@
 					run: () => readInput?.click()
 				}
 			};
-		if (!grid.photo_path)
-			return {
-				main: {
-					label: t('library.addPhoto'),
-					off: busy ? t('reason.busy') : undefined,
-					run: () => photoInput?.click()
-				}
-			};
-		if (aligning)
+		if (grid.photo_path && aligning)
 			return {
 				main: {
 					label: t('result.alignDone'),
@@ -432,7 +432,14 @@
 				}
 			};
 		return {
-			side: { label: t('result.align'), run: () => (aligning = true) },
+			// The photo is evidence for later. The board itself is in your hand.
+			side: grid.photo_path
+				? { label: t('result.align'), run: () => (aligning = true) }
+				: {
+						label: t('library.addPhoto'),
+						off: busy ? t('reason.busy') : undefined,
+						run: () => photoInput?.click()
+					},
 			main: {
 				label: busy
 					? t('common.busy')
@@ -441,8 +448,8 @@
 						: t('result.makePreset'),
 				off: busy
 					? t('reason.busy')
-					: grid.material_id === null
-						? t('result.gridNoMaterial')
+					: missing
+						? t('result.missing.pick')
 						: picked.length === 0
 							? t('result.noneChosen')
 							: undefined,
@@ -524,6 +531,42 @@
 			// A fresh photo is not yet under the overlay: that is the first action, so
 			// set it up straight away.
 			aligning = true;
+		} finally {
+			busy = false;
+		}
+	}
+
+	/**
+	 * A grid that was drawn without a material: say now what it was burned in. Without that
+	 * the best square cannot be kept, and the only way on was to burn another board.
+	 */
+	let material = $state<number | null>(null);
+	let thickness = $state('');
+	/** Put right what was filled in: until a square is kept, then it is about that material. */
+	let changing = $state(false);
+	let missing = $derived(
+		grid !== null && (grid.material_id === null || grid.thickness_mm === null)
+	);
+	async function fillIn() {
+		if (!grid) return;
+		busy = true;
+		error = null;
+		try {
+			const response = await fetch(`/api/library/testgrids/${grid.id}/material`, {
+				method: 'PUT',
+				headers: headers(true),
+				body: JSON.stringify({
+					material_id: material,
+					thickness_mm: Number(thickness)
+				})
+			});
+			const data = await response.json().catch(() => null);
+			if (!response.ok) {
+				error = apiError(response, data?.detail ?? (() => t('error.presetFailed')));
+				return;
+			}
+			await load();
+			changing = false;
 		} finally {
 			busy = false;
 		}
@@ -655,12 +698,51 @@
 	{/if}
 
 	{#if grid && box}
+		{#if canEdit && (missing || changing)}
+			<Notice tone={missing ? 'warn' : 'info'}>
+				<p class="flat">{t('result.missing')}</p>
+				<div class="fill-in">
+					<label class="field-label">
+						<span>{t('library.material')}</span>
+						<select bind:value={material}>
+							<option value={null}>{t('result.missing.material')}</option>
+							{#each library.materials as one (one.id)}
+								<option value={one.id}>{one.name}</option>
+							{/each}
+						</select>
+					</label>
+					<NumberField label={t('library.thickness')} unit="mm" step={0.5} min={0.1} bind:value={thickness} />
+					<button
+						class="btn"
+						disabled={busy || material === null || !(Number(thickness) > 0)}
+						title={busy ? t('reason.busy') : t('result.missing.pick')}
+						onclick={fillIn}>{t('common.save')}</button
+					>
+				</div>
+			</Notice>
+		{:else if !missing}
+			<p class="flat burned-in">
+				{t('result.burnedIn', {
+					material: grid.material_name ?? t('result.thisMaterial'),
+					thickness: i18n.plain(grid.thickness_mm ?? 0)
+				})}
+				{#if canEdit && !grid.cells.some((cell) => cell.preset_id)}
+					<button class="link" onclick={() => (changing = true)}>{t('panel.material.change')}</button>
+				{/if}
+			</p>
+		{/if}
 		{#if !grid.photo_path}
-			<!-- No photo: then no grid of empty squares over nothing. Say what has to
-			     happen and how. -->
-			<div class="geenfoto card inset">
-				<EmptyState center title={t('result.burnFirst')} text={t('result.burnFirst.how')} />
-			</div>
+			<p class="lead">{t('result.byHand')}</p>
+			<GridBoard
+				cells={grid.cells}
+				picked={(cell) => picked.includes(key(cell))}
+				off={canEdit ? undefined : t('reason.needsToken')}
+				rowLabel={(cell) => axisValue(cell, grid!.row_axis)}
+				columnLabel={(cell) => axisValue(cell, grid!.column_axis)}
+				describe={(cell) =>
+					t('result.cell', { row: cell.row + 1, column: cell.column + 1, values: cellText(cell) })}
+				onPick={toggle}
+			/>
 		{:else}
 			<div class="podium" bind:this={podium}>
 				<img
@@ -733,8 +815,10 @@
 				</div>
 			</div>
 
+		{/if}
+
 			<div class="onderbalk">
-				{#if canEdit}
+				{#if canEdit && grid.photo_path}
 					<button class="btn" onclick={() => photoInput?.click()}>{t('result.otherPhoto')}</button>
 				{/if}
 
@@ -785,13 +869,8 @@
 							})}</button>
 					{/each}
 				</div>
-				<p class="help">{t('result.pointHighlights')}</p>
+				{#if grid.photo_path}<p class="help">{t('result.pointHighlights')}</p>{/if}
 			{/if}
-
-			{#if grid.material_id === null}
-				<Notice tone="warn">{t('result.gridNoMaterial')}</Notice>
-			{/if}
-		{/if}
 	{/if}
 </div>
 
@@ -813,8 +892,21 @@
 	}
 	.finding .picker { flex: 1; min-width: 12rem; text-overflow: ellipsis; }
 
-	.geenfoto {
-		padding: var(--space-4);
+	.lead {
+		margin: 0;
+	}
+	.flat {
+		margin: 0;
+	}
+	.burned-in {
+		color: var(--text-2);
+	}
+	.fill-in {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: var(--space-3);
+		margin-top: var(--space-2);
 	}
 
 	.podium {

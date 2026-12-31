@@ -262,15 +262,15 @@ test('the test grid: two views, and starting goes over the check on the Burn tab
 			await page.waitForTimeout(2500);
 			await state({ phase: 'idle', job: null });
 
-			// Burned: back to step 3, with this grid open.
+			// Burned: on to the best square of this grid. A photo is not needed for that.
 			// On a tablet the burn screen is over the tab, and carries the same step.
 			const read = page.getByRole('button', { name: 'Read the test grid' }).first();
 			await read.waitFor({ timeout: 15000 });
 			await press(page, read);
 			await page.waitForSelector('[role="dialog"] .steps .now');
-			assert.match(await page.locator('[role="dialog"] .steps .now').innerText(), /3/);
 			await page.waitForFunction(() => Number((document.querySelector('[role="dialog"] .picker') as HTMLSelectElement)?.value) > 0);
-			assert.equal((await oneMain(page)).text, 'Add a photo');
+			assert.match(await page.locator('[role="dialog"] .steps .now').innerText(), /4/);
+			assert.equal((await oneMain(page)).text, 'Save as setting');
 		});
 	}
 });

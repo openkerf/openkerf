@@ -456,7 +456,18 @@ class CutPath:
 
         burn = {"id": uuid.uuid4().hex}
         chunks = [c for c in getattr(plan, "plan", None) or [] if isinstance(c, CutCode)]
-        if sum(1 for chunk in chunks for _ in chunk.flat()) > STEP_LIMIT:
+        # Which layers are in it, also when it is too large to draw: only those can be asked
+        # about afterwards (`outcome.py`).
+        burn["burned"] = []
+        steps = 0
+        for chunk in chunks:
+            for item in chunk.flat():
+                steps += 1
+                settings = getattr(item, "settings", None)
+                layer = settings.get("id") if isinstance(settings, dict) else None
+                if layer is not None and str(layer) not in burn["burned"]:
+                    burn["burned"].append(str(layer))
+        if steps > STEP_LIMIT:
             return {**burn, "state": "limited"}
         payload = self.harvest(plan, pictures=True)
         return {**payload, **burn, "state": "limited" if payload["limited"] else "ready"}

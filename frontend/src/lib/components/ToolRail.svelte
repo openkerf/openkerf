@@ -107,11 +107,11 @@
 		{ id: 'measure', label: t('rail.tool.measure'), path: 'M3 15L15 3l6 6L9 21z M7 11l2 2M11 7l2 2' }
 	]);
 
-	// On the tablet the tool rail is not in service of designing but of setting up
-	// and starting (DESIGN-SYSTEM v3, "Three devices, three apps"). Material and
-	// test grid are core tasks there and used to sit behind a menu; circle, line and
-	// text are not and now sit behind it.
-	const CORE: Tool[] = ['select', 'rect'];
+	// On the tablet the windows you need beside the machine come first, and the tools get
+	// the room that is left: with only two of them in sight there was a hand's width of
+	// empty rail between those and the windows, and a text was three taps away. The order
+	// in which they come, not the order in which they stand.
+	const FIRST: Tool[] = ['select', 'rect', 'circle', 'text', 'line', 'pen', 'nodes', 'measure', 'point'];
 	// On a touch screen hover does not exist, so the tooltip does not exist: five
 	// nameless glyphs are five guesses there. Short labels do fit.
 	// The explanation belongs in the tooltip, not in a 260px menu row: as a whole
@@ -120,7 +120,8 @@
 		select: t('rail.tool.select'),
 		rect: t('rail.tool.rect'),
 		nodes: t('rail.tool.nodes.short'),
-		pen: t('rail.tool.pen.short')
+		pen: t('rail.tool.pen.short'),
+		point: t('rail.tool.point.short')
 	});
 
 	/** Why this mode cannot be chosen now, or nothing. One rule for the rail and its menu. */
@@ -264,8 +265,18 @@
 	let hiddenDoors = $derived(doors.slice(fitting));
 	let hasMore = $derived(compact || hiddenDoors.length > 0);
 
-	let visible = $derived(compact ? TOOLS.filter((t) => CORE.includes(t.id)) : TOOLS);
-	let hidden = $derived(compact ? TOOLS.filter((t) => !CORE.includes(t.id)) : []);
+	/** A button on a tablet with the room under it, and the ones whose name takes two lines. */
+	const SLOT = 52 + 12;
+	const TALL_SLOT = 64 + 12;
+	let core = $derived.by(() => {
+		if (!compact || !height) return FIRST.slice(0, 2);
+		// The rail's own padding, the windows with More and the two rules between them.
+		const windows = shownDoors.reduce((sum, door) => sum + (door.tall ? TALL_SLOT : SLOT), 0);
+		const left = height - 16 - windows - 52 - 34;
+		return FIRST.slice(0, Math.max(2, Math.floor(left / SLOT)));
+	});
+	let visible = $derived(compact ? TOOLS.filter((t) => core.includes(t.id)) : TOOLS);
+	let hidden = $derived(compact ? TOOLS.filter((t) => !core.includes(t.id)) : []);
 
 	/**
 	 * The More menu is the app's one menu (`Menu.svelte`): the same rows, the same arrow

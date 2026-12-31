@@ -58,6 +58,7 @@ import { SeriesStore } from '$lib/series.svelte';
 	import TestGridWindow from '$components/TestGridWindow.svelte';
 	import TopBar from '$components/TopBar.svelte';
 	import ActionBar from '$components/ActionBar.svelte';
+	import HowItCameOut from '$components/HowItCameOut.svelte';
 	import Menu from '$components/Menu.svelte';
 	import Icon from '$components/Icon.svelte';
 	import PanelPage from '$components/PanelPage.svelte';
@@ -195,6 +196,8 @@ import { SeriesStore } from '$lib/series.svelte';
 		watchdog.started();
 	}
 	control.onStopped = () => burnScreen.stopped();
+	/** A setting has become tested: the library, the layers and the Burn tab all say so. */
+	const outcomeKept = () => Promise.all([library.load(), design.load()]);
 	const HOW_IT_ENDED = {
 		done: 'burn.last.done',
 		stopped: 'burn.last.stopped',
@@ -1073,7 +1076,15 @@ import { SeriesStore } from '$lib/series.svelte';
 	$effect(() => {
 		const { snapshot, connected } = status;
 		const seen = status.device;
-		untrack(() => burnScreen.follow(seen, snapshot?.burn ?? null, connected, screen.besideLaser));
+		untrack(() =>
+			burnScreen.follow(
+				seen,
+				snapshot?.burn ?? null,
+				connected,
+				screen.besideLaser,
+				snapshot?.burn_asks ?? null
+			)
+		);
 	});
 	// The same socket carries the state of a running tile series; the top bar, the
 	// canvas and the Job panel all read this one source.
@@ -1776,6 +1787,11 @@ import { SeriesStore } from '$lib/series.svelte';
 				tab = 'job';
 				landFocus();
 			}}
+			onKept={outcomeKept}
+			onTestGrid={() => {
+				burnScreen.close();
+				makeGrid();
+			}}
 		/>
 	{/if}
 	<!-- Out of reach while the burn screen lies over it, but not a window that was open
@@ -1818,14 +1834,23 @@ import { SeriesStore } from '$lib/series.svelte';
 		{/if}
 		<!-- How the last job ended, on every tab: whoever looked away for a minute came back to
 		     "Prepare" and nothing else. A test grid says it itself, with what to do next. -->
-		{#if burnScreen.news && !(burnScreen.outcome === 'done' && gridRun.phase === 'burned')}
+		{#if burnScreen.news && !(burnScreen.outcome === 'done' && gridRun.phase === 'burned' && !burnScreen.asks.length && !burnScreen.verdict)}
 			<Notice tone={burnScreen.outcome === 'done' ? 'ok' : 'warn'} live class="job-ended">
 				<span>{t(HOW_IT_ENDED[burnScreen.outcome!], {
 					name: jobLabel(burnScreen.job),
 					time: formatDuration(burnScreen.job?.elapsed_seconds ?? null)
 				})}</span>
 				<button class="link" onclick={() => (burnScreen.open = true)}>{t('burn.open')}</button>
-				<button class="link" onclick={() => (burnScreen.seen = true)}>{t('common.close')}</button>
+				<button class="link" onclick={() => burnScreen.dismiss()}>{t('common.close')}</button>
+				<HowItCameOut
+					burn={burnScreen}
+					off={writeRefusal(actionContext)}
+					onKept={outcomeKept}
+					onTestGrid={() => {
+						burnScreen.dismiss();
+						makeGrid();
+					}}
+				/>
 			</Notice>
 		{/if}
 		{#if projects.current?.emptied && canEdit}
@@ -1856,6 +1881,7 @@ import { SeriesStore } from '$lib/series.svelte';
 			align={alignActions(actionContext, handlers)}
 			arrange={arrangeActions(actionContext, handlers)}
 			count={actionContext.count}
+			compact={tablet}
 			note={deeper ? t('canvas.deeper', { index: deeper.index, total: deeper.total }) : null}
 			onMore={(event: MouseEvent) => {
 				const box = (event.currentTarget as HTMLElement).getBoundingClientRect();

@@ -24,10 +24,12 @@ const device = (jobs: unknown[], ended: unknown = null) =>
 	({ path: 'ruida', connection: { state: 'connected' }, spooler: { idle: !jobs.length, jobs, ended } }) as never;
 
 mkdirSync(work, { recursive: true });
-const source = readFileSync(join(here, '../src/lib/burn.svelte.ts'), 'utf8').replace(
-	"from './api'",
-	"from '../../src/lib/api.ts'"
-);
+const source = readFileSync(join(here, '../src/lib/burn.svelte.ts'), 'utf8')
+	.replace("from './api'", "from '../../src/lib/api.ts'")
+	.replace("from './i18n/core.ts'", "from '../../src/lib/i18n/core.ts'")
+	.replace("from './i18n/index.svelte'", "from './words.js'");
+// The sentences are not what is tested here; the language of the browser is not there.
+writeFileSync(join(work, 'words.js'), 'export const t = (key) => key; export const keep = (say) => say();');
 const plain = ts.transpileModule(source, {
 	compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext }
 }).outputText;
@@ -45,6 +47,24 @@ const running = (beside = true) => {
 test('it opens by itself beside the laser and not at a desk', () => {
 	assert.equal(running(true).open, true);
 	assert.equal(running(false).open, false);
+});
+
+test('it asks how it came out only after a job that ran to its end, and what is still open', async () => {
+	const asks = [{ id: 'C1' }, { id: 'E1' }];
+	const was = globalThis.fetch;
+	globalThis.fetch = (async () => ({ ok: true, json: async () => ({ id: 'a', state: 'ready', asks }) })) as never;
+	const after = async (ran: number, left: string[] | null) => {
+		const screen = new BurnScreen();
+		screen.follow(device([job({ elapsed_seconds: ran })]), 'a', true, true, left);
+		await new Promise((done) => setTimeout(done, 5));
+		assert.deepEqual(screen.asks, [], 'not while it burns');
+		screen.follow(device([]), 'a', true, true, left);
+		return screen.asks.map((one: { id: string }) => one.id);
+	};
+	assert.deepEqual(await after(95, ['C1', 'E1']), ['C1', 'E1']);
+	assert.deepEqual(await after(95, ['E1']), ['E1'], 'answered on the other screen');
+	assert.deepEqual(await after(20, ['C1', 'E1']), [], 'broken off');
+	globalThis.fetch = was;
 });
 
 test('closed is closed for this job, and the next one opens it again', () => {

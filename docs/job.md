@@ -513,8 +513,8 @@ That happens once, and only when something really starts.
 with the check already armed for it: "Test grid #33 is on the bed. Check it and start it
 here." When part of the grid lies outside the bed, **Start now** is off, because a grid with
 squares missing tells you nothing. Once it has burned, the tab reads "Test grid #33 is burned.
-Take a photo of it and choose the best square." with the button **Read the test grid**, which
-opens the window at the photo. A grid you stopped does not offer that.
+Now choose the best square." with the button **Read the test grid**, which
+opens the window at that grid. A grid you stopped does not offer that.
 
 In the layer table a test grid is one row, as on the Layers tab: **Test grid 1**, "16 squares",
 and the lowest and highest speed and power of those squares.
@@ -622,6 +622,24 @@ the work as far as it came, or **The job broke off** with the reason. After a te
 button to read it stands there as well. A machine does not say that a job was finished, only
 that it stands still, also after a stop on its own panel. So **Done** is only said when at
 least 80% of the estimated time has passed. Before that the screen says: "OpenKerf did not hear how it ended. Look at the work in the laser."
+
+#### Did it come out well?
+
+When the job had settings in it that were not tested yet on this material, OpenKerf asks about
+them, one at a time, on the burn screen and in the line above the bed:
+
+> How did “Cut” come out?
+
+with the speed, the power and the material under it. **Well, keep as tested** keeps them in the
+material library as a tested setting, and the layer no longer says "not tested". **Not well** keeps
+nothing: "Nothing is kept. A test grid shows which values do work." You can also leave the
+question alone. It is only asked when the sheet has a material and a thickness, and after a job
+that ran to its end. A page that you reload after the job no longer asks.
+
+![The burn screen on a tablet after a job: "Done", 100%, and under it the question how one layer came out, with its speed, power and material, and two large buttons, Well, keep as tested and Not well](images/59-came-out.png)
+
+An answer after another job has gone out is not kept, because it would be about the wrong work:
+"Another job was burned after this one, so this answer was not kept."
 
 ### The rest of the panel
 

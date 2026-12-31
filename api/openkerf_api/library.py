@@ -112,7 +112,8 @@ CREATE TABLE IF NOT EXISTS preset (
     -- lawfully, and nobody can see that it was dropped. NULL for everything that was
     -- measured or typed here, which needs no credit from anybody.
     origin_by     TEXT,
-    -- When somebody last burned this setting again and it still held. The only claim one
+    -- When somebody last burned this setting in a job and said it came out well; empty again
+    -- as soon as a number changes. The only claim one
     -- maintainer can ever check, so it is recorded and shown — and deliberately not a
     -- gate on sharing, because nobody re-burns and a gate would simply close the door.
     verified_at   TEXT,
@@ -1439,6 +1440,13 @@ class Library:
         burned = before["source"] == "testraster" and before["grid_id"] is None
         with self._connect() as db:
             db.execute(f"UPDATE preset SET {columns} WHERE id = ?", (*values, preset_id))
+            if any(
+                not _same_number(before[key], value)
+                for key, value in zip(updates, values)
+                if key in BURNED_FIELDS
+            ):
+                # What came out well in a job were the numbers before this.
+                db.execute("UPDATE preset SET verified_at = NULL WHERE id = ?", (preset_id,))
             if burned and any(
                 not _same_number(before[key], value)
                 for key, value in zip(updates, values)
@@ -1506,7 +1514,10 @@ class Library:
 
     def verify_preset(self, preset_id: int) -> dict:
         """
-        Somebody burned this setting again and it still held.
+        Somebody burned this setting in a job, and says it came out well (`outcome.py`).
+
+        From then on it is tested, for as long as its numbers stay these. And it is the
+        user's own evidence: taking back the import it came in on leaves it.
 
         The only claim about a shared setting that one maintainer can ever check, so it is
         worth recording — and deliberately *not* a condition on sharing. A share button
@@ -1516,7 +1527,8 @@ class Library:
         self.preset(preset_id)
         with self._connect() as db:
             db.execute(
-                "UPDATE preset SET verified_at = ? WHERE id = ?", (_now(), preset_id)
+                "UPDATE preset SET verified_at = ?, import_batch = '' WHERE id = ?",
+                (_now(), preset_id),
             )
         return self.preset(preset_id)
 
@@ -1660,6 +1672,41 @@ class Library:
             db.execute(
                 "UPDATE test_grid SET group_id = ? WHERE id = ?", (group_id, grid_id)
             )
+
+    def set_grid_material(self, grid_id: int, material_id, thickness_mm) -> dict:
+        """
+        What a board was burned in, for one that was drawn without saying so.
+
+        It can be put right until a setting has come off the board: that one is about the
+        material and the thickness the board has.
+        """
+        grid = self.test_grid(grid_id)
+        if any(cell.get("preset_id") is not None for cell in grid["cells"]):
+            raise LibraryError(
+                "A setting was already saved from this test grid, so its material stays.",
+                code="library.grid.materialFixed",
+            )
+        if material_id != grid["material_id"]:
+            if material_id is None:
+                raise LibraryError(
+                    "A setting belongs to a material. Choose a material first.",
+                    code="library.preset.needsMaterial",
+                )
+            known = {one["id"] for one in self.materials()}
+            if material_id not in known:
+                raise LibraryError(
+                    "This material is no longer in the library. Choose another one.",
+                    code="library.material.unknown",
+                )
+            grid["material_id"] = material_id
+        if thickness_mm != grid["thickness_mm"]:
+            grid["thickness_mm"] = _number(thickness_mm, "thickness_mm", positive=True)
+        with self._connect() as db:
+            db.execute(
+                "UPDATE test_grid SET material_id = ?, thickness_mm = ? WHERE id = ?",
+                (grid["material_id"], grid["thickness_mm"], grid_id),
+            )
+        return self.test_grid(grid_id)
 
     def set_grid_alignment(self, grid_id: int, corners) -> dict:
         """
@@ -2025,7 +2072,7 @@ class Library:
             for key in (
                 "grid_photo", "grid_date", "grid_id", "grid_cell", "grid_aligned",
                 "grid_uid", "grid_machine_id",
-                "tested",
+                "tested", "tested_in",
             ):
                 preset.pop(key, None)
             presets.append(preset)
@@ -2617,7 +2664,7 @@ class Library:
                 f"{PRESETS_WITH_THEIR_BOARD} WHERE p.origin_id = ?", (origin,)
             ).fetchall():
                 preset = _preset_row(row)
-                if preset["source"] == "testraster" and not preset["tested"]:
+                if preset["source"] == "testraster" and preset["tested_in"] != "grid":
                     db.execute(
                         "UPDATE preset SET source = 'handmatig' WHERE id = ?",
                         (preset["id"],),
@@ -2853,12 +2900,16 @@ def _preset_row(row) -> dict:
             own = cell
             data["grid_cell"] = {"row": cell["row"], "column": cell["column"]}
             break
-    data["tested"] = _tested(
+    on_a_board = _tested(
         data,
         [own] if own else cells,
         data.pop("grid_passes", None),
         data.pop("grid_thickness", None),
     )
+    # Where: on a square of a test grid, or in a job that came out well (`verify_preset`).
+    # Only the first is evidence somebody else can look at, so sharing asks which it was.
+    data["tested_in"] = "grid" if on_a_board else "job" if data.get("verified_at") else None
+    data["tested"] = data["tested_in"] is not None
     return data
 
 
@@ -2871,7 +2922,7 @@ BURNED_FIELDS = (
 
 def _tested(preset: dict, cells: list[dict], passes, thickness) -> bool:
     """
-    Has a machine burned these exact numbers?
+    Has a machine burned these exact numbers on a test grid?
 
     Not the same question as `source`. The source says how the numbers came about and
     stays `testraster` when somebody edits them (`update_preset`), so a screen reading the
@@ -3001,6 +3052,8 @@ def _values(preset: dict) -> dict:
         "power_percent": preset.get("power_percent"),
         "passes": preset.get("passes") or 1,
         "source": preset.get("source"),
+        # Only on a setting of your own: a file has no answer of its own to it.
+        "tested": preset.get("tested"),
         "note": preset.get("note") or "",
     }
 

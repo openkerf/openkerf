@@ -4367,6 +4367,21 @@ class Drawing:
                 ):
                     return "unknown"
                 note = kept
+            elif not note["tested"]:
+                # Not tested when it was put here, and it came out well in a job since.
+                kept = next((p for p in presets if p["id"] == note.get("preset_id")), None)
+                # On another thickness or another laser since, and it says nothing about
+                # this layer: a 3 mm sheet was called tested for a burn on 5 mm.
+                if (
+                    kept
+                    and all(
+                        kept.get(key) == note.get(key)
+                        for key in ("material_id", "thickness_mm", "machine_id")
+                    )
+                    and abs(float(kept["speed_mm_s"]) - float(note["speed_mm_s"])) <= 0.01
+                    and abs(float(kept["power_percent"]) - float(note["power_percent"])) <= 0.01
+                ):
+                    note = kept
             if not note.get("tested") or not as_burned(note, operation, passes):
                 return "changed"
             return None
@@ -4426,7 +4441,7 @@ class Drawing:
                     "material_id": (entry or {}).get("material_id"),
                     "material_name": (entry or {}).get("material_name"),
                     "thickness_mm": (entry or {}).get("thickness_mm"),
-                    "warnings": _layer_warnings(entry, sheet),
+                    "warnings": _layer_warnings(entry, sheet, untested is None),
                 }
             )
         return layers
@@ -4749,7 +4764,7 @@ THICKNESS_SLACK = 0.51
 ERNST = {"ander-materiaal": 3, "andere-dikte": 2, "nooit-gebrand": 1}
 
 
-def _layer_warnings(entry: dict | None, sheet: dict | None) -> list[dict]:
+def _layer_warnings(entry: dict | None, sheet: dict | None, tested=False) -> list[dict]:
     """
     Why you should look at this layer once more before starting.
 
@@ -4796,7 +4811,9 @@ def _layer_warnings(entry: dict | None, sheet: dict | None) -> list[dict]:
             | {"code": "andere-dikte", "note": "layer.otherThickness"}
         )
 
-    if entry.get("source") == "geextrapoleerd":
+    if tested:
+        pass
+    elif entry.get("source") == "geextrapoleerd":
         warnings.append(
             note(
                 "layer.calculated",

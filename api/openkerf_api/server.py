@@ -50,6 +50,7 @@ from .nodes import Nodes
 from .palette import Palette, machine_key
 from .presetariat import Presetariat
 from .projects import Projects, _why
+from .outcome import Outcome
 from .provenance import Provenance
 from .refusals import fault, scrubbed
 from .rotary import RotaryControl
@@ -353,7 +354,7 @@ class ApiServer:
         # thread of its own: a build takes seconds on a heavy design and a request
         # that takes seconds is a request the browser gives up on.
         self.cutpath = CutPath(kernel, self.commands, self.drawing)
-        self.commands.path_of = self.cutpath.of_a_burn
+        self.commands.path_of = self._path_of_a_burn
         self.images = Images(kernel, self.commands)
         self.nodes = Nodes(kernel, self.commands)
         self.sheets = Sheets(
@@ -447,6 +448,14 @@ class ApiServer:
         )
         self.projects.on_empty = self.provenance.clear
         self.drawing.provenance = self.provenance
+        self.outcome = Outcome(
+            self.drawing,
+            self.commands,
+            self.library,
+            self.provenance,
+            self.document,
+            self._settings_here,
+        )
         self.drawing.grid_operations = lambda: self.library.grid_operations()
         # Decision B2: a layer that comes into being while drawing starts at what that
         # colour did on this machine before.
@@ -578,6 +587,17 @@ class ApiServer:
             return sheet, None, []
         presets = self.library.presets(sheet["material_id"], machine_id=profile["id"])
         return sheet, profile["id"], presets
+
+    def _path_of_a_burn(self, plan) -> dict:
+        """What the burn screen draws, and what it asks when the job is done."""
+        path = self.cutpath.of_a_burn(plan)
+        try:
+            asks = self.outcome.asks(path)
+        except Exception as error:
+            # A question is never worth a start.
+            self.kernel.channel("console")(f"Nothing to ask after this job: {error!r}")
+            asks = []
+        return {**path, "asks": asks}
 
     def _setting_for(self, layer_type: str) -> dict | None:
         return sheet_settings.setting_for(layer_type, *self._settings_here())
@@ -859,7 +879,11 @@ class ApiServer:
         payload["work"] = work
         # Which burn `GET /api/job/burning` is about; the path itself is far too large for
         # a heartbeat.
-        payload["burn"] = (self.commands.burning() or {}).get("id")
+        burning = self.commands.burning() or {}
+        payload["burn"] = burning.get("id")
+        # What is still to be asked about it: a question answered on the tablet beside the
+        # laser goes from the desk as well.
+        payload["burn_asks"] = [one["id"] for one in burning.get("asks") or []]
         payload["tiling"] = self._tiling_state()
         payload["series"] = self._series_state()
         # On every heartbeat as well, so that a browser that missed the message about it
@@ -1218,6 +1242,16 @@ class ApiServer:
         def burn_path():
             """What burns now or burned last, in order and with the clock (the burn screen)."""
             return self.commands.burning() or {"state": "none"}
+
+        @app.post("/api/job/burning/outcome", dependencies=write)
+        def burn_outcome(body: dict):
+            """Whether a setting of the last job came out well: see `outcome.py`."""
+            return manage(
+                self.outcome.answer,
+                str(body.get("burn") or ""),
+                str(body.get("layer") or ""),
+                bool(body.get("good")),
+            )
 
         @app.post("/api/job/pause", dependencies=write)
         def pause_job():
@@ -4024,6 +4058,16 @@ class ApiServer:
                 return self.library.set_grid_photo(grid_id, suffix, data)
 
             return manage(run)
+
+        @app.put("/api/library/testgrids/{grid_id}/material", dependencies=write)
+        def set_grid_material(grid_id: int, body: dict):
+            """What a board drawn without a material was burned in, so its best square can be kept."""
+            return manage(
+                self.library.set_grid_material,
+                grid_id,
+                body.get("material_id"),
+                body.get("thickness_mm"),
+            )
 
         @app.put("/api/library/testgrids/{grid_id}/alignment", dependencies=write)
         def set_grid_alignment(grid_id: int, body: dict):

@@ -636,7 +636,7 @@ class Presetariat:
             "machine_id"
         )
         if preset.get("source") != "testraster" or (
-            preset.get("tested") is False and not moved
+            not _on_its_board(preset) and not moved
         ):
             # Off a board, and then turned to other numbers: those were not burned. A row
             # filed under another laser is not `tested` either, and has a reason of its
@@ -837,6 +837,14 @@ def _as_handle(value, *, quiet: bool = False) -> str | None:
     )
 
 
+def _on_its_board(preset: dict) -> bool:
+    """
+    Are these still the numbers of the square? "It came out well in a job" is no evidence
+    here: the catalogue points at a board, and that one had other numbers.
+    """
+    return preset.get("tested") is not False and preset.get("tested_in") != "job"
+
+
 def _kind_of(preset: dict) -> str:
     """
     The `source.kind` a schema-1 reader will see.
@@ -846,7 +854,7 @@ def _kind_of(preset: dict) -> str:
     carries `derived_from` beside it, because "somebody typed this" is true of the row it
     was copied from as well.
     """
-    burned = preset.get("source") == "testraster" and preset.get("tested") is not False
+    burned = preset.get("source") == "testraster" and _on_its_board(preset)
     return "testraster" if burned else "handmatig"
 
 

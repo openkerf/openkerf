@@ -191,6 +191,8 @@ export type Snapshot = {
 	work?: string;
 	/** Which burn `/api/job/burning` draws: the one started last. See `$lib/burn.svelte`. */
 	burn?: string | null;
+	/** The questions about it that nobody has answered yet. */
+	burn_asks?: string[];
 	kernel: { name: string | null; version: string | null };
 	devices: Device[];
 	/** The running tile run, or nothing. See `$lib/tiling.svelte` (`TileRun`). */
