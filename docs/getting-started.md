@@ -127,13 +127,13 @@ you asked for divided by what you measured. Measured on the KH-5030: lines 240 m
 came out 242 mm apart on both axes, so both factors went to 240 / 242 = 0.9917, after
 which the same lines measured 240 mm. Leave them at 1 until a measurement says otherwise,
 and set them in one place only: a controller whose own step length is corrected as well
-would be corrected twice. For a Ruida the connection is only its **Address**: it is
+would be corrected twice. A Ruida is
 always reached over the network, so there is no interface to choose. **Skip** and **Save
 and finish** both go on.
 
-For a Ruida the network address is in that fold, and OpenKerf cannot reach the machine
-without it. Until it is filled in, the line above the fold says so: "First enter the
-network address of the Ruida below: numbers only, for example 192.168.1.100."
+For a Ruida there is one field more, right under the size of the bed: **Network address of
+the Ruida**, numbers only, as in 192.168.1.100. OpenKerf cannot reach the machine without
+it. "Numbers only. You find it in the network settings on the panel of the machine."
 
 For a Ruida that is the machine in use, this screen ends with one more section,
 **Settings in the controller**: press **Read settings** and it shows what the Ruida
@@ -158,7 +158,7 @@ If the sheet you have does not match the new bed, it asks "Make your sheet as la
 this bed?" with **Keep sheet** or **Resize sheet**. Why the two may rightly differ — a
 sheet is the piece of material you put in, not the bed itself — is behind **Why?**.
 
-**And an offer, on the same screen.** A machine that has just been created has no settings,
+**And an offer, at the foot of the same screen.** A machine that has just been created has no settings,
 so the last step says so and offers to fetch some that would suit it:
 
 > This machine has no settings yet.
@@ -171,7 +171,7 @@ The same card is at the top of the material library, and the whole of it — wha
 catalogue is, what the tags on a row mean, how the credit travels and how to take an import
 back — is on [The material
 library](library.md#starting-points-from-the-shared-catalogue). It is worth two minutes
-here: the second step of the list below this one is giving your drawing a speed and a power,
+here: the second step of the list above it is giving your drawing a speed and a power,
 and this is where those can come from if you have not burned a test grid yet.
 
 Out of the wizard: **Add another machine** or **To the design**.

@@ -172,12 +172,16 @@
 		return given;
 	}
 
+	/** The whole bed, or the work as large as it goes. Nobody pressed yet: the work, unless
+	 *  that lies off the bed, because then the edge of the bed is what there is to see. */
+	let pressed = $state<boolean | null>(null);
+	let wholeBed = $derived(pressed ?? offBed(steps));
 	/**
 	 * The frame the drawing looks into, in millimetres.
 	 *
-	 * The bed, plus anything that falls outside it. A path that leaves the bed is
-	 * exactly what you have come to see; cropping it to the bed would hide the one
-	 * thing that goes wrong.
+	 * What burns. With the bed around it a piece of 110 × 50 mm was 128 px wide in a picture
+	 * of 806, under its own number. The whole bed, plus anything that falls outside it, is
+	 * one press away: that shows how the head gets there.
 	 */
 	/** The bed, but only when it has both its numbers; half a bed is not a rectangle. */
 	let reach = $derived(
@@ -185,25 +189,47 @@
 			? { width_mm: bed.width_mm, height_mm: bed.height_mm }
 			: null
 	);
+	function offBed(all: PathStep[]) {
+		if (!reach) return false;
+		const { width_mm: w, height_mm: h } = reach;
+		return all.some(
+			({ k, w: wide = 0, h: high = 0, x0 = 0, y0 = 0, x1 = x0 + wide, y1 = y0 + high }) =>
+				k !== 'move' && (Math.min(x0, x1, y0, y1) < -0.5 || Math.max(x0, x1) > w + 0.5 || Math.max(y0, y1) > h + 0.5)
+		);
+	}
+	$effect(() => {
+		if (!open) pressed = null;
+	});
 	let frame = $derived.by(() => {
-		let x0 = 0;
-		let y0 = 0;
-		let x1 = reach?.width_mm ?? sheet?.width_mm ?? 0;
-		let y1 = reach?.height_mm ?? sheet?.height_mm ?? 0;
-		for (const step of steps) {
+		const work = steps.filter((step) => step.k === 'cut' || step.k === 'raster' || step.k === 'dot');
+		const close = !wholeBed && work.length > 0;
+		let x0 = close ? Infinity : 0;
+		let y0 = close ? Infinity : 0;
+		let x1 = close ? -Infinity : (reach?.width_mm ?? sheet?.width_mm ?? 0);
+		let y1 = close ? -Infinity : (reach?.height_mm ?? sheet?.height_mm ?? 0);
+		for (const step of close ? work : steps) {
 			for (const [x, y] of [
 				[step.x0, step.y0],
-				[step.x1, step.y1]
+				[step.x1, step.y1],
+				[step.x0! + (step.w ?? 0), step.y0! + (step.h ?? 0)],
+				// The control points enclose the curve: an arch is higher than its two ends.
+				...(step.c ?? []).flatMap((x, i, all) => (i % 2 ? [] : [[x, all[i + 1]]]))
 			] as [number | undefined, number | undefined][]) {
-				if (x === undefined || y === undefined) continue;
+				if (x === undefined || y === undefined || Number.isNaN(x + y)) continue;
 				x0 = Math.min(x0, x);
 				y0 = Math.min(y0, y);
 				x1 = Math.max(x1, x);
 				y1 = Math.max(y1, y);
 			}
 		}
+		// A line or a point has no width of its own, and is no reason to show nothing.
+		if (close && x1 >= x0 && y1 >= y0) {
+			const least = Math.max(10, (x1 - x0) / 20, (y1 - y0) / 20);
+			if (x1 - x0 < least) [x0, x1] = [(x0 + x1 - least) / 2, (x0 + x1 + least) / 2];
+			if (y1 - y0 < least) [y0, y1] = [(y0 + y1 - least) / 2, (y0 + y1 + least) / 2];
+		}
 		if (x1 <= x0 || y1 <= y0) return null;
-		const margin = Math.max(x1 - x0, y1 - y0) * 0.03;
+		const margin = Math.max(x1 - x0, y1 - y0) * (close ? 0.08 : 0.03);
 		return { x: x0 - margin, y: y0 - margin, w: x1 - x0 + 2 * margin, h: y1 - y0 + 2 * margin };
 	});
 	/** Line widths and dot sizes are in millimetres like everything else here, so
@@ -486,6 +512,7 @@
 					}}
 				/>
 				<span class="clock mono">{formatDuration(now)} / {formatDuration(total)}</span>
+				<button class="btn" aria-pressed={wholeBed} onclick={() => (pressed = !wholeBed)}>{t('cutpath.wholeBed')}</button>
 			</div>
 			<p class="help rate">
 				{t('cutpath.rate', { n: i18n.number(Math.max(1, Math.round(rate)), 0) })}

@@ -496,7 +496,7 @@ machine. Stay near a running job."
 **When it goes wrong.** If you once refused the browser's question, the switch
 stays off and cannot be moved, and the page says what to do: "Click the icon
 to the left of the address, allow notifications and reload this page. On a
-phone, look in the browser’s site settings." A notification the browser then
+tablet, look in the browser’s site settings." A notification the browser then
 swallows is reported as "The browser did not show the notification. Closing
 OpenKerf and opening it again often helps."
 

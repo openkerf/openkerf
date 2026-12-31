@@ -116,7 +116,7 @@
 			<div class="after">
 				<Notice tone="warn">
 					{t('setup.address.missing')}
-					<a class="link" href="/setup/settings?machine={encodeURIComponent(machinePath)}"
+					<a class="link" href="/setup/settings?machine={encodeURIComponent(machinePath)}#address"
 						>{t('setup.address.enter')}</a
 					>
 				</Notice>
@@ -163,14 +163,6 @@
 			</div>
 		{/if}
 
-		<!-- The moment the whole preset story exists for: a machine has just been
-		     defined and there is not one setting for it. This is the same card the
-		     material library carries at its top, fed by the same function, so the offer
-		     is made once and reads the same in both places. It sits above the four
-		     steps because step two of them is choosing a layer's settings, and this is
-		     where those come from. -->
-		<StarterOffer framed={false} />
-
 		<h2 class="label-section firstcut">{t('setup.firstCut')}</h2>
 		<ol class="gone">
 			{#each STEPS as step, index (step.head)}
@@ -184,6 +176,11 @@
 			{/each}
 		</ol>
 
+		<!-- The same card as at the top of the material library. Under the four steps: the
+		     page says the machine is ready, so what it still asks may wait. Above them it
+		     pushed the way to a first cut off a laptop screen. -->
+		<div class="offer"><StarterOffer framed={false} /></div>
+
 		<div class="ask-actions">
 			<a class="btn" href="/setup">{t('setup.anotherMachine')}</a>
 			<a class="btn primary" href="/">{t('setup.toWorkArea')}</a>
@@ -192,6 +189,9 @@
 </section>
 
 <style>
+	.offer:not(:empty) {
+		margin-top: var(--space-6);
+	}
 	.firstcut {
 		margin: var(--space-6) 0 var(--space-3);
 	}

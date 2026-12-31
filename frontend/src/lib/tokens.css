@@ -1345,6 +1345,17 @@ details.why > .help {
 	display: grid;
 	gap: var(--space-1);
 }
+/* One line above the bed: the words, and what you can do about it behind them. Under each
+   other they took 92 px off the bed, and 134 on a tablet. */
+.notice:is(.went-back, .job-ended, .emptied, .not-saved) > .notice-body {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: var(--space-4);
+}
+.notice:is(.went-back, .job-ended, .emptied, .not-saved) {
+	align-items: center;
+}
 .notice.ok {
 	background: var(--ok-tint);
 	border-color: var(--ok-edge);

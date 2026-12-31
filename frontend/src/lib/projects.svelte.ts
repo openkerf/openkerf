@@ -15,6 +15,8 @@ export type ProjectEntry = {
 	current: boolean;
 	/** Has no name of its own; `shownName` says the word in the reader's language. */
 	untitled: boolean;
+	/** Nothing on any sheet; its versions may still hold a drawing. */
+	empty?: boolean;
 	/** Whether the file carries a picture: one from before they existed does not. */
 	picture: boolean;
 };

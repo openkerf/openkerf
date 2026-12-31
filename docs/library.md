@@ -117,7 +117,7 @@ end: *Nothing found for "{query}"*, with
 
 and a **Clear search** button. A material with no settings yet says
 
-> No settings for {material} yet. Burn a test grid and keep the best square as a setting.
+> No settings for this material yet. Burn a test grid and keep the best square as a setting.
 
 and a thickness filter with nothing behind it says *No setting for {thickness} mm.
 Choose another thickness, or burn a test grid for it.* A brand-new library skips the
@@ -539,12 +539,12 @@ heading is **How much power does this laser have?** when the kind is already fil
 the model you picked in the wizard, and **What kind of laser is this?** when it is not. The
 reason is behind the **Why?** fold above the fields:
 
-> Without these two OpenKerf cannot tell which settings would suit this laser: a CO2 setting on a diode is not a starting point, and the same percentage on twice the power chars and burns through.
+> OpenKerf needs both to find settings that fit. A CO2 setting does not work on a diode laser, and the same percentage on twice the power burns too deep.
 
 Two fields, **Kind of laser** and **Tube power**, and two buttons. **Save and search**,
 in this window at the bottom right, records them and fetches in one go. **Power not known** is the other honest answer:
 
-> Not knowing the tube power is a fair answer: then the match is on the kind of laser alone, and every setting offered says so.
+> Without the power OpenKerf only searches by kind of laser.
 
 Both buttons need the kind. Without it they are greyed out with the reason *Choose the kind
 of laser first.* — because an unknown kind matches nothing, and a fetch that then reports
@@ -567,7 +567,7 @@ of them came out of a catalogue. Then the heading is
 
 > Nothing has been tested on this machine yet.
 
-with *Its 27 settings come from a catalogue and were never burned here.* and
+with *Its 27 settings come from a catalogue and are not tested here.* and
 the only answer that helps:
 
 > Settings from a catalogue come from other people’s lasers. Burn a test grid to know what works on yours.

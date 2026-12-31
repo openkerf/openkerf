@@ -110,7 +110,7 @@ With the warnings above the start button, a compact confidence note identifies u
 keeps its source label.
 
 A layer at **100% power** that is not tested gets a box of its own, by number and name: "Layer 1 · Cut
-burns at 100% power, and that is not tested. That is what a new layer starts with." With it come
+burns at 100% power, and that is not tested." That is what a new layer starts with. With it come
 two ways on: **Look at the layers**, and **Make a test grid** to find the power your material
 wants. You can still start.
 
@@ -355,6 +355,9 @@ head moves without burning".
 
 ![The Cut path window. On the left the bed: a red square with a smaller red square inside it, a second red square to its right, an engraved bar below them, dashed grey lines running from one to the next, and the numbers 1, 2, 3 and 4, with the 1 on the inner square and the 2 on the one around it. The first two are drawn in solid red, the other two faint; a filled dot sits on the left edge of square 2. Under it a Play button, a scrubber at 0:35 of 1:09 and the line "The replay runs 3 times faster than the machine." On the right Time 1:09, Burning 1,230 mm, Moving 359.7 mm · 5% and Contours 4, the closed fold with the order as a list, the two layers with their speed and power and the closed fold "How exact is this?"](images/29-cutpath.png)
 
+The picture shows the work as large as it goes. **Whole bed** shows it where it lies, with
+the way the head travels to it.
+
 ### What the picture means
 
 The bed is the plain rectangle, the sheet the dashed one — the same two rectangles
@@ -586,6 +589,12 @@ tooltip: "This key works everywhere in OpenKerf while this window is in front."
 (On a Mac, ⌘ + . instead of Ctrl + .) At 1199 px and below the same sentence
 stands as a line under the two buttons, because there is no hover to read a
 tooltip with.
+
+### When it is done
+
+A line above the bed says how the job ended, on every tab: that it is done or was stopped,
+and after how long. It stays until you close it or start the next job. **Show burn screen**
+beside it shows the work once more.
 
 ### The burn screen
 

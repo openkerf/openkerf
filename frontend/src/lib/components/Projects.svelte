@@ -255,6 +255,8 @@
 							<span class="picture">
 								{#if entry.picture}
 									<img src={pictureOf(entry.name, entry.saved_at)} alt="" loading="lazy" draggable="false" />
+								{:else if entry.empty}
+									<span class="help">{t('projects.isEmpty')}</span>
 								{:else}
 									<Icon name="empty" size={20} />
 								{/if}

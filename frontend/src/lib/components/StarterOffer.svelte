@@ -361,7 +361,9 @@
 		     and a value you read is what the design system asks for anyway. -->
 		{#if !machine}
 			<p class="what">{t('starter.machine.none')}</p>
-		{:else}
+		{:else if view.state !== 'askMachine'}
+			<!-- Not while it is being asked: "not known, not known" right above the two
+			     fields that ask for it said the same thing twice. -->
 			<p class="what">{machine.name}</p>
 			<dl class="says">
 				<dt>{t('setup.laser.kind')}</dt>
@@ -384,7 +386,7 @@
 		     a faint word at the end of it, in the picture the handbook prints. Here it reads
 		     as what it is — a statement with its control at the end, the same shape as the
 		     heading with "Not now" and a material with "Add these". -->
-		{#if coverage}
+		{#if coverage && view.state !== 'askMachine'}
 			<div class="state">
 				<p class="has help">
 					{#if view.state === 'unburned'}
@@ -409,8 +411,7 @@
 		{#if view.state === 'askMachine'}
 			<!-- Not a dead end: the two fields are here, beside the sentence that says
 			     why they matter, and "I am not sure" is a real third answer. -->
-			<fieldset class="laser card inset">
-				<legend>{t('setup.laser')}</legend>
+			<fieldset class="laser" aria-label={t('setup.laser')}>
 				<Why>{t('starter.ask.body')}</Why>
 				<div class="pair">
 					<label class="field-label choice">
@@ -592,14 +593,12 @@
 	}
 
 	.laser {
-		margin: var(--space-2) 0 0;
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
 		display: grid;
 		gap: var(--space-2);
-	}
-	.laser legend {
-		padding: 0;
-		font-size: var(--text-xs);
-		color: var(--text-2);
 	}
 	/* A pair stays on one line: the kind and the power are one statement about one
 	   machine (DESIGN-SYSTEM v4, form rule 2). */

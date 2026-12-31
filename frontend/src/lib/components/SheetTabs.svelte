@@ -23,20 +23,12 @@
 		onSettings?: () => void;
 	} = $props();
 
-	/**
-	 * Adding a sheet leaves you on the current sheet — today.
-	 *
-	 * That is why there was no `onSwitched` here. But that is an assumption about the
-	 * API, not something this component sees: if `/api/sheets` ever does activate the
-	 * new sheet, the canvas shows the contents of the *previous* sheet while the tab
-	 * points at the new one — a screen that agrees with itself and not with the
-	 * engine. So we simply check whether the active sheet has changed.
-	 */
+	/** A new sheet is one to work on, so you go to it, as with a new tab anywhere. */
 	async function voegToe() {
-		const was = sheets.active?.id ?? null;
-		if (await sheets.add()) {
-			if ((sheets.active?.id ?? null) !== was) onSwitched?.();
-		}
+		const there = new Set(sheets.sheets.map((one) => one.id));
+		if (!(await sheets.add())) return;
+		const fresh = sheets.sheets.find((one) => !there.has(one.id));
+		if (fresh && (sheets.active?.id === fresh.id || (await sheets.activate(fresh.id)))) onSwitched?.();
 	}
 
 	/** Never off while something is being saved: leaving a field saves it, and then the press

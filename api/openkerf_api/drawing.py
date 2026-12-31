@@ -357,6 +357,7 @@ class Drawing:
             else:
                 geometry.line(at(start), at(end))
 
+        self.stand_apart()
         with self.elements.undoscope("Draw path"):
             node = self.elements.elem_branch.add(
                 geometry=geometry,
@@ -392,6 +393,7 @@ class Drawing:
                 else _finite(fields.get(name), name)
             )
 
+        self.stand_apart()
         before = {id(n) for n in self.elements.elems()}
         before_ops = {id(o) for o in self.elements.ops()}
         # Drawing *and* putting it in a layer within the same action: laying down a
@@ -3072,7 +3074,11 @@ class Drawing:
 
         wanted = self._valid_color(color)
         self.elements.default_stroke = Color(wanted)
+        self._colour_chosen = normalise(wanted)
         return {"color": wanted}
+
+    #: The colour somebody took for new work, as opposed to one we moved to.
+    _colour_chosen: str | None = None
 
     def default_color(self) -> str | None:
         """
@@ -3094,11 +3100,38 @@ class Drawing:
             colour = None
         palet = {normalise(c) for c in self.PALETTE}
         if colour is not None and colour not in palet:
-            try:
-                return self.set_default_color(self.PALETTE[0])["color"]
-            except (AttributeError, DesignError, TypeError, ValueError):
-                return colour
+            self._shift_default(self.PALETTE[0])
+        return self.stand_apart() or colour
+
+    def stand_apart(self) -> str | None:
+        """
+        The colour for new work, moved away from a layer it looks like. Before every shape.
+
+        Measured: an SVG with a cut line in #ff0000, and a rectangle drawn after it got our
+        own red: 0.069 apart, the same on the bed, and one cut while the other engraved. A
+        colour somebody took themselves stays, and so does one that is not in the palette.
+        """
+        try:
+            colour = normalise(str(self.elements.default_stroke.hexrgb))
+        except (AttributeError, TypeError, ValueError):
+            return None
+        if colour == self._colour_chosen or colour not in {normalise(c) for c in self.PALETTE}:
+            return colour
+        shown = [c for c in (self._usable_color(op) for op in self._shown_layers()) if c]
+        if colour not in map(normalise, shown) and any(
+            colour_distance(colour, one) < LOOKS_THE_SAME for one in shown
+        ):
+            return self._shift_default(self._next_color()) or colour
         return colour
+
+    def _shift_default(self, colour: str) -> str | None:
+        try:
+            wanted = self.set_default_color(colour)["color"]
+        except (AttributeError, DesignError, TypeError, ValueError):
+            return None
+        # Ours, and not what somebody chose: it may move on again.
+        self._colour_chosen = None
+        return wanted
 
     @staticmethod
     def _valid_color(color) -> str:
@@ -4775,7 +4808,7 @@ def _layer_warnings(entry: dict | None, sheet: dict | None) -> list[dict]:
         warnings.append(
             note(
                 "layer.imported",
-                "This setting comes from another machine and was never burned here.",
+                "This setting comes from another machine and is not tested on yours.",
             )
             | {"code": "nooit-gebrand", "note": "layer.imported"}
         )

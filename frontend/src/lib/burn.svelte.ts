@@ -20,6 +20,10 @@ export class BurnScreen {
 	ended = $state.raw<JobEnded | null>(null);
 	path = $state.raw<CutPathAnswer | null>(null);
 	loading = $state(false);
+	/** Somebody has seen how the last job ended: on this screen, or by closing the line. */
+	seen = $state(false);
+	/** How the last job ended is still to be told. */
+	news = $derived(this.outcome !== null && !this.open && !this.seen);
 	/** When the figures in `job` came in, to count on between two heartbeats. */
 	heard = $state(0);
 
@@ -53,6 +57,7 @@ export class BurnScreen {
 				this.#lost = this.#stop = false;
 				this.outcome = null;
 				this.ended = null;
+				this.seen = false;
 				if (beside) this.open = true;
 				this.#load(burn);
 			}
@@ -80,6 +85,12 @@ export class BurnScreen {
 			const there = burn === this.#burn && !this.#lost;
 			this.outcome = there && this.job && gotThrough(this.job, (Date.now() - this.heard) / 1000) ? 'done' : 'over';
 		}
+	}
+
+	/** Away from this screen. Whoever closes it after the end has seen the end. */
+	close() {
+		this.open = false;
+		if (this.outcome !== null) this.seen = true;
 	}
 
 	/** Stop was pressed and taken. The engine's queue lets go of a job without a reason. */

@@ -135,3 +135,20 @@ test('it takes a large tablet too, and on a phone on its side the buttons are in
 		await context.close();
 	}
 });
+
+test('at a desk a line says how the job ended, on every tab and until it is closed', async (t) => {
+	if (!reachable) return noServer(t, BASE);
+	await aRect();
+	await running(95);
+	const { page, close } = await open(browser, { width: 1440, height: 900 }, 'en', undefined, false, 'layers');
+	await page.waitForTimeout(2500);
+	const line = page.locator('.job-ended');
+	assert.equal(await line.count(), 0);
+	await rest();
+	await line.waitFor({ timeout: 8000 });
+	assert.match((await line.textContent())!, /is done, after 1:\d\d/);
+	await line.getByRole('button', { name: 'Close' }).click();
+	await page.waitForTimeout(1500);
+	assert.equal(await line.count(), 0);
+	await close();
+});

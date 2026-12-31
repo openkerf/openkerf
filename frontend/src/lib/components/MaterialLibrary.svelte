@@ -1118,7 +1118,7 @@
 					{#if showMaterial}<span class="mat">{preset.material_name}</span> · {/if}
 					{operationLabel(preset.operation)}
 				</span>
-				{#if !past}
+				{#if !past && picked === preset.id}
 						<!-- The operation of this setting does not match the layer it would be
 						     put on. That is a property of this row, so it sits with the
 						     operation — not as a colour on the button. With ten of thirteen
@@ -2466,21 +2466,20 @@
 					{/if}
 
 					{#if zichtbarePresets.length === 0}
-						<!-- The empty state's shape — what is missing, and the one thing that
-						     fills it — without its title face: the sentence is two sentences
-						     long, and set at title weight it shouted over the pane. -->
-						<div class="empty">
-							<p class="help">
-								{group.presets.length === 0
-									? t('library.noPresets', { material: group.name })
-									: t('library.noneForThickness', { thickness: thickness })}
-							</p>
-							{#if canEdit}
-								<button class="btn" onclick={() => onMakeGrid?.(group.materialId)}>
-									{t('library.makeGrid')}
-								</button>
-							{/if}
-						</div>
+						{#snippet grid()}
+							<button class="btn" onclick={() => onMakeGrid?.(group.materialId)}>
+								{t('library.makeGrid')}
+							</button>
+						{/snippet}
+						<EmptyState
+							title={group.presets.length === 0
+								? t('library.noPresets.title')
+								: t('library.noneForThickness.title', { thickness })}
+							text={group.presets.length === 0
+								? t('library.noPresets')
+								: t('library.noneForThickness')}
+							action={canEdit ? grid : undefined}
+						/>
 					{:else}
 						<div class="presets">
 							{#each zichtbarePresets as preset (preset.id)}
@@ -2493,14 +2492,14 @@
 					     to be no `{:else}` here at all, so the pane was simply blank: no list, no
 					     reason, and the search field far above with a term in it. -->
 					{@const chosen = library.materials.find((m) => m.id === materialId)}
-					<div class="empty">
-						<p class="help">
-							{chosen
-								? t('library.filteredOut', { material: chosen.name, query })
-								: t('library.pickMaterial')}
-						</p>
-						<button class="btn" onclick={() => (query = '')}>{t('library.clearSearch')}</button>
-					</div>
+					<EmptyState
+						title={chosen ? t('library.filteredOut.title', { query }) : t('library.pickMaterial')}
+						text={chosen ? t('library.filteredOut', { material: chosen.name }) : undefined}
+					>
+						{#snippet action()}
+							<button class="btn" onclick={() => (query = '')}>{t('library.clearSearch')}</button>
+						{/snippet}
+					</EmptyState>
 				{/if}
 			{/if}
 		</div>
@@ -2587,9 +2586,6 @@
 	/* An empty library: the empty state *is* the screen here, not a footnote under it. */
 	.welcome { padding: var(--space-2) 0; }
 	.wegen { display: grid; width: 100%; justify-items: start; gap: var(--space-3); }
-	.empty { display: grid; justify-items: start; gap: var(--space-3); padding: var(--space-2) 0; }
-	.empty .help { font-size: var(--text-sm); }
-
 	/* ── The diptych ─────────────────────────────────────────────────────────
 	   On the left what you have, on the right what belongs with it. The left column is
 	   fixed: it must not move as soon as you point at a material with a long name,

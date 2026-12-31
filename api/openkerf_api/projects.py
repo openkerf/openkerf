@@ -255,7 +255,7 @@ class Projects:
         known = self._peeked.get(path.name)
         if known and known[0] == stamp:
             return known[1]
-        about = {"untitled": False, "picture": False}
+        about = {"untitled": False, "picture": False, "empty": False}
         try:
             with zipfile.ZipFile(path) as bundle:
                 names = bundle.namelist()
@@ -263,6 +263,9 @@ class Projects:
                 if "project.json" in names:
                     kept = json.loads(bundle.read("project.json"))
                     about["untitled"] = bool(kept.get("untitled"))
+            if not about["picture"]:
+                sheets = _sheets_in(path)
+                about["empty"] = bool(sheets) and all(map(_holds_nothing, sheets.values()))
         except (OSError, ValueError, AttributeError, zipfile.BadZipFile):
             pass
         self._peeked[path.name] = (stamp, about)
@@ -279,6 +282,7 @@ class Projects:
             "current": name == self.current,
             "untitled": about["untitled"] and bool(_UNTITLED_NAME.match(name)),
             "picture": about["picture"],
+            "empty": about["empty"],
         }
 
     def list(self) -> list[dict]:
@@ -1167,6 +1171,15 @@ def _sheets_in(path: Path) -> dict[str, bytes]:
 # a load, so a sheet from the working folder has it and the project file may not.
 _SPEEDS = {"op cut": 12.0, "op engrave": 35.0, "op raster": 150.0, "op image": 150.0,
            "op dots": 150.0}
+
+
+def _holds_nothing(svg: bytes) -> bool:
+    """A sheet that can be read and has no shape. One that cannot be read may hold work."""
+    try:
+        ElementTree.fromstring(svg)
+    except ElementTree.ParseError:
+        return False
+    return _shapes_in(svg) is None
 
 
 def _shapes_in(svg: bytes):

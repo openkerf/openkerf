@@ -3,7 +3,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/stores';
-	import { headIsHeld, heardAt, jobBusy, jobPhase, machineState, mayLeaveWorkArea, progressIsLive, transportAllowed } from '$lib/api';
+	import { formatDuration, headIsHeld, heardAt, jobBusy, jobLabel, jobPhase, machineState, mayLeaveWorkArea, progressIsLive, transportAllowed } from '$lib/api';
 	import { burnScreen } from '$lib/burn.svelte';
 	import { screen } from '$lib/screen.svelte';
 	import { Controller } from '$lib/control.svelte';
@@ -195,6 +195,12 @@ import { SeriesStore } from '$lib/series.svelte';
 		watchdog.started();
 	}
 	control.onStopped = () => burnScreen.stopped();
+	const HOW_IT_ENDED = {
+		done: 'burn.last.done',
+		stopped: 'burn.last.stopped',
+		failed: 'burn.last.failed',
+		over: 'burn.last.over'
+	} as const;
 	control.onStarted = () => {
 		gridRun.started();
 		celebrate();
@@ -1542,7 +1548,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
 		// Under the burn screen as well; Stop and Pause have their keys in the top bar.
 		if (burnScreen.open) {
-			if (combo === 'escape') burnScreen.open = false;
+			if (combo === 'escape') burnScreen.close();
 			return;
 		}
 		// On a page of the panel the work is there. Measured: a material typed, Enter, and
@@ -1766,7 +1772,7 @@ import { SeriesStore } from '$lib/series.svelte';
 			onPause={() => control.pause()}
 			onResume={() => control.resume()}
 			onClose={() => {
-				burnScreen.open = false;
+				burnScreen.close();
 				tab = 'job';
 				landFocus();
 			}}
@@ -1808,6 +1814,18 @@ import { SeriesStore } from '$lib/series.svelte';
 			<Notice tone="ok" live class="went-back">
 				<span>{t('versions.restored', { when: i18n.dateTime(projects.wentBack) })}</span>
 				<button class="link" onclick={() => (projects.wentBack = null)}>{t('common.close')}</button>
+			</Notice>
+		{/if}
+		<!-- How the last job ended, on every tab: whoever looked away for a minute came back to
+		     "Prepare" and nothing else. A test grid says it itself, with what to do next. -->
+		{#if burnScreen.news && !(burnScreen.outcome === 'done' && gridRun.phase === 'burned')}
+			<Notice tone={burnScreen.outcome === 'done' ? 'ok' : 'warn'} live class="job-ended">
+				<span>{t(HOW_IT_ENDED[burnScreen.outcome!], {
+					name: jobLabel(burnScreen.job),
+					time: formatDuration(burnScreen.job?.elapsed_seconds ?? null)
+				})}</span>
+				<button class="link" onclick={() => (burnScreen.open = true)}>{t('burn.open')}</button>
+				<button class="link" onclick={() => (burnScreen.seen = true)}>{t('common.close')}</button>
 			</Notice>
 		{/if}
 		{#if projects.current?.emptied && canEdit}
