@@ -326,6 +326,8 @@ export type PaletteMemory = {
 export type PaletteInfo = {
 	machine: { key: string; name: string | null };
 	default_color: string | null;
+	/** The layer a drawn shape goes in, or null when it gets one of its own. */
+	default_layer: string | null;
 	/** `memory` is what a click gives a selection, `drawn` what a line drawn now gets. */
 	colors: { color: string; memory: PaletteMemory | null; drawn: PaletteMemory | null }[];
 };
@@ -1071,14 +1073,13 @@ export class DesignStore {
 		return (this.selectedIds.length ? found?.memory : found?.drawn) ?? null;
 	}
 
-	/** The layer that carries this colour now, if there is one. */
+	/** The layer that carries this colour now, if there is one. Of two the one in hand. */
 	layerWithColor(color: string): DesignOperation | null {
 		const wanted = color.trim().toLowerCase();
-		return (
-			this.operations.find(
-				(o) => !o.grid && (o.color ?? '').trim().toLowerCase() === wanted
-			) ?? null
+		const same = this.operations.filter(
+			(o) => !o.grid && (o.color ?? '').trim().toLowerCase() === wanted
 		);
+		return same.find((o) => o.id === this.palette?.default_layer) ?? same[0] ?? null;
 	}
 
 	/** The last question asked: choosing a material asks three in a row. */
@@ -1089,10 +1090,34 @@ export class DesignStore {
 			const response = await fetch('/api/design/palette');
 			if (!response.ok) return;
 			const palette = await response.json();
-			if (mine === this.#palettes) this.palette = palette;
+			if (mine === this.#palettes) this.palette = { ...palette, ...this.#taken };
 		} catch {
 			// No memory is not a fault: the strip works without it too.
 		}
+	}
+
+	/** The layer chosen for new work, for as long as the server has not heard of it. */
+	#taken: { default_color: string; default_layer: string } | null = null;
+	#telling: Promise<unknown> = Promise.resolve();
+
+	/**
+	 * New work goes to this layer from now on: on the screen at once, and then to the server.
+	 *
+	 * What the server says in between is from before. Measured without that, after Add
+	 * layer: in 5 of 12 the row in hand went to the old layer and back. One after the other,
+	 * and only the last: the arrow keys go faster than an answer.
+	 */
+	newWorkIn(layer: string, color: string, tell: () => Promise<boolean>) {
+		if (!this.palette) return;
+		const taken = (this.#taken = { default_color: color, default_layer: layer });
+		this.palette = { ...this.palette, ...taken };
+		this.#telling = this.#telling.then(async () => {
+			if (this.#taken !== taken) return;
+			await tell();
+			if (this.#taken !== taken) return;
+			this.#taken = null;
+			await this.loadPalette();
+		});
 	}
 
 	/**

@@ -97,8 +97,10 @@ after(async () => {
 	await send('/api/project/new');
 });
 
-async function twoLayers() {
+/** In red the two shapes go in "Outline"; in another colour they get a third layer. */
+async function twoLayers(color = '#e5484d') {
 	await send('/api/project/new');
+	await send('/api/design/palette', { color });
 	await send('/api/design/operations', { type: 'cut', label: 'Outline', speed: 20, power_percent: 40 });
 	await send('/api/design/operations', { type: 'raster', label: 'Logo', speed: 100, power_percent: 20 });
 	await send('/api/design/elements', { type: 'rect', x_mm: 20, y_mm: 20, width_mm: 60, height_mm: 40 });
@@ -341,8 +343,9 @@ test('the rail says what its windows are, and what does not fit is under More', 
 test('the bed stays where it is when something is selected', async (t) => {
 	if (!reachable) return noServer(t, BASE);
 	// With the wider rail the explanation under the bed pushed itself onto a second row as
-	// soon as there was a selection, and the bed moved 15 px between two clicks.
-	await twoLayers();
+	// soon as there was a selection, and the bed moved 15 px between two clicks. And at 1200
+	// px what stands there without one took two rows: "Layer 3 · Engrave lines", 6 px.
+	await twoLayers('#12a594');
 	for (const width of [1200, 1280, 1366, 1440, 1600])
 		await on({ width, height: 900 }, async (page) => {
 			const top = () => page.$eval('.bed > svg', (el) => Math.round(el.getBoundingClientRect().top));

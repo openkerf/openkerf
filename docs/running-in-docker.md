@@ -98,7 +98,7 @@ layer list), `openkerf-library.db` (the material library) and `openkerf-photos/`
 test grid photographs) — the container's `HOME` is `/data`, and MeerK40t writes to
 `~/.config/MeerK40t` as it always does. Beside it, `/data/projects/` holds one file per
 project — a project of the handbook's design is about 23 KB — and in `.versions/` the
-previous versions, at most 500 MB together. The open project saves itself there, and once
+previous versions: the last of each project, and at most 500 MB of older ones. The open project saves itself there, and once
 more when the container is stopped. Compose puts
 that on a named volume, `openkerf-data`, so `docker compose down` and `up` keep it, and
 so does an update. Measured on a local compose stack with the same image and volume

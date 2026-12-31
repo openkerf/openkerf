@@ -307,6 +307,7 @@ test('a menu has a name, and the focus is on the row you are at', async (t) => {
 			};
 		});
 	try {
+		await page.locator('[data-col="name"]', { hasText: 'Outline' }).click();
 		await page.locator('.layer-editor .more').focus();
 		await page.keyboard.press('Enter');
 		await page.locator('.menu').waitFor();

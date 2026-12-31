@@ -48,7 +48,7 @@ Before you have made any layer, the Layers tab is one sentence and one button:
 
 ## The layer list
 
-![The Layers tab. At the top "Poplar plywood, 3 mm" with Change. Then a table under the headings Layer, mm/s, %, × and On: four numbered layers, each with its name and its kind, its numbers and a switch. "Fine lines" is grey, its switch is off and it says "Lines, off". Under the list "Add layer", and at the bottom the edit area of the first layer.](images/09-layers.png)
+![The Layers tab. At the top "Poplar plywood, 3 mm" with Change. Then a table under the headings Layer, mm/s, %, × and On: four numbered layers, each with its name and its kind, its numbers and a switch. "Fine lines" is grey, its switch is off and it says "Lines, off". Under the list "Add layer", and at the bottom the edit area of "Outline", the layer in the colour for new work.](images/09-layers.png)
 
 The tab has three parts, from top to bottom: the material of the sheet, the list
 of layers, and the settings of the layer you chose.
@@ -84,6 +84,16 @@ choose it: the edit area changes and no row moves. Press a number in a row and t
 cursor is in that field at once. With the keyboard, the arrow keys go from one name
 to the next, and Enter on the row that is already chosen goes to its speed.
 
+The row you choose is also **where your next drawing goes**: its colour becomes the colour
+for new work in the strip under the bed, and a click in that strip chooses the layer in the
+list. So there is one layer in hand, and both show the same one. Selecting shapes on the bed only
+shows you their layer; when you let go of them the list goes back to the layer in hand. A
+shape you draw with an **Area** layer in hand goes in that layer and gets a fill at once,
+and so does a text. A line, or a text in a font of single lines, has no inside to fill and is
+engraved as a line. When two layers share a colour, the one you chose last counts.
+What a layer cannot hold goes in a layer of its own: a rectangle does not fit in a photo
+layer or a Dots layer, so choosing one of those leaves the colour for new work as it was.
+
 Right-clicking a row, or the **⋯** in the edit area, opens the menu of that layer:
 **Select its shape**, **Put selection in layer**, **Burn this layer**, **Show on
 the bed**, **Burn earlier**, **Burn later**, **Choose material setting…** and
@@ -103,7 +113,7 @@ There are four ways, and they are not the same verb.
 - **The colour strip under the bed.** Select one or more shapes and click a
   colour: those shapes move to the layer of that colour, and out of the layers
   they were in. Without a selection the same click sets the colour for what you
-  draw next.
+  draw next, and chooses the layer of that colour in the list.
 
   The strip is the ten palette colours, and behind them any layer colour that is
   not one of the ten — a file you import brings its own colours along. Those extra
@@ -229,7 +239,8 @@ such as **500 dpi**.
 - **Engrave back and forth** — burn on the return sweep as well.
 
 One thing to know about these layers: a shape with no fill only burns its outline
-there. The right-click menu has **Fill** for that, explained as **An area layer
+there. A closed shape you draw in an area layer has a fill already. For the others, a drawing
+from a file for example, the right-click menu has **Fill**, explained as **An area layer
 then burns the whole area, not only the outline**. The estimated time does not
 change when you fill a shape — the head sweeps the box around it either way —
 which is exactly why a shape without a fill is easy to overlook.

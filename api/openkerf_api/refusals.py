@@ -416,6 +416,10 @@ UNREACHABLE = {
         "What the console answered; `act` and `manage` in server.py turn it into "
         "`internal`."
     ),
+    "commands.py:_finish_the_plan": (
+        "What the engine says when a plan cannot be made, as the console would answer it; "
+        "`act` and `manage` in server.py turn it into `internal`."
+    ),
     "commands.py:_give_way": (
         "The signal that a job needs the plan; `cutpath` catches it and answers that a "
         "burn is going on."

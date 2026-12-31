@@ -454,7 +454,14 @@ class StatusReader:
         so ("estimate"), for the interface to call the figure an estimate and for
         the watchdog, which must not take a clock that has reached its cap for a
         machine that stopped. Without an estimate the progress stays `None`, as
-        before. `elapsed_seconds` is the same burning time, so elapsed, remaining
+        before.
+
+        Once the head was seen on the plan (`HeadClock`), the progress is the moment of
+        the plan it is at, `plan_seconds` is that moment, `estimate_seconds` is the time
+        so far and what is left at the pace of this job, and `progress_basis` is "head"
+        for as long as it is followed.
+
+        `elapsed_seconds` is the same burning time, so elapsed, remaining
         and the bar are one clock; a link that keeps none gives the wall clock
         since the start.
         """
@@ -473,6 +480,13 @@ class StatusReader:
         progress = None
         if estimate is not None and ran is not None:
             progress = min(self.ESTIMATE_CAP, ran / estimate)
+        basis = "estimate" if progress is not None else None
+        head, moment = job.get("head"), None
+        if progress is not None and head:
+            moment = head["plan_seconds"]
+            progress = min(self.ESTIMATE_CAP, moment / estimate)
+            estimate = ran + head["left_seconds"]
+            basis = "head" if head["followed"] else "estimate"
         return {
             "label": job.get("name") or "",
             "type": "RuidaJob",
@@ -483,7 +497,8 @@ class StatusReader:
             "steps_done": job.get("sent"),
             "steps_total": job.get("total"),
             "progress": progress,
-            "progress_basis": "estimate" if progress is not None else None,
+            "progress_basis": basis,
+            "plan_seconds": moment,
             "loops_executed": None,
             "loops": 1,
             "elapsed_seconds": elapsed,

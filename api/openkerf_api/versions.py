@@ -116,37 +116,44 @@ class Versions:
     def tidy(self, just_made: Path | None = None) -> None:
         """
         Of each project the 20 kept last, and of the ones before those the last of each day
-        for 14 days. Then at most 500 MB over all projects: the ones kept longest ago go
-        first, and the last one of each project stays whatever it weighs. Never the one that
-        was just made: whoever asked for it is about to write over what it holds.
+        for 14 days. Then at most 500 MB of older versions over all projects.
+
+        Over that, the project with the most of them gives up its oldest one, until it fits.
+        So a project full of photos costs its own history and not that of the others: by
+        age alone every version but the last went of a small project that had been left alone
+        for a day (`test_a_project_full_of_photos_costs_only_its_own_history`). The last one of each project stays whatever it
+        weighs and does not count, and so does the one that was just made: whoever asked for
+        it is about to write over what it holds. Counted, one that may not go cost the others
+        nine of their ten.
         """
         if not self.folder.is_dir():
             return
         today = datetime.fromtimestamp(self.clock()).date()
-        left: list[tuple[float, int, Path]] = []
-        total = 0
+        #: Per project what may go of it, the newest first, and what that takes.
+        taken: dict[str, int] = {}
+        may_go: dict[str, list[tuple[int, Path]]] = {}
         for folder in self.folder.iterdir():
             if not folder.is_dir():
                 continue
             days = set()
+            taken[folder.name], may_go[folder.name] = 0, []
             for index, path in enumerate(self._files(folder.name)):
-                stat = path.stat()
-                kept = _kept_at(path)
-                day = kept.astimezone().date()
+                size = path.stat().st_size
+                day = _kept_at(path).astimezone().date()
                 if index >= KEEP_NEWEST and path != just_made:
                     # Newest first, so the first one met of a day is the last of it.
                     if day in days or today - day >= timedelta(days=KEEP_DAYS):
                         path.unlink(missing_ok=True)
                         continue
                     days.add(day)
-                total += stat.st_size
                 if index and path != just_made:
-                    left.append((kept.timestamp(), stat.st_size, path))
-        for _, size, path in sorted(left, key=lambda entry: entry[0]):
-            if total <= KEEP_BYTES:
-                break
+                    taken[folder.name] += size
+                    may_go[folder.name].append((size, path))
+        while sum(taken.values()) > KEEP_BYTES:
+            largest = max(taken, key=lambda name: taken[name])
+            size, path = may_go[largest].pop()
             path.unlink(missing_ok=True)
-            total -= size
+            taken[largest] -= size
 
     def rename(self, old: str, new: str) -> None:
         source, target = self._of(old), self._of(new)

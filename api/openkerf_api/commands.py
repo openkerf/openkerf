@@ -167,6 +167,16 @@ MEASURED = (
 )
 
 
+def nothing_to_burn():
+    from .edits import DesignError
+
+    return DesignError(
+        "There is nothing to burn. Draw or load something, and put it in a "
+        "layer that burns: a layer that is switched off is skipped.",
+        code="job.nothingToBurn",
+    )
+
+
 class JobFile(bytes):
     """
     An RD file as `build_job_bytes` makes it, with the cut plan's estimate beside it.
@@ -180,6 +190,8 @@ class JobFile(bytes):
     seconds: float | None = None
     #: What this file burns, step by step (`CutPath.of_a_burn`), for the burn screen.
     path: dict | None = None
+    #: What tells from the head where this job is (`HeadClock`).
+    head = None
 
 
 class PlanYielded(RuntimeError):
@@ -205,8 +217,13 @@ class CommandRunner:
         # How often a real job has claimed the plan. A preview build watches this
         # number and gives way when it moves; it does not need to know who moved it.
         self._plan_claims = 0
+        #: How many of those are at work now.
+        self._plans_for_real = 0
         #: Set by the server: makes the picture of a plan (`CutPath.of_a_burn`).
         self.path_of = None
+        #: What that needs of the drawing; a burn asks it before the drawing is let go.
+        self.note_layers = None
+        self._noted = None
         #: What the job started last burns; None before the first. Read it with `burning`.
         self.burn_path: dict | None = None
         #: The machine it was started on, and what each job in the engine's queue burns.
@@ -474,6 +491,8 @@ class CommandRunner:
                 code="machine.notConnected",
             )
         rd = self.build_job_bytes(mutators)
+        if not rd:
+            raise nothing_to_burn()
         title = self._job_title(name, burnable)
         # The plan's own estimate travels with the job: the link keeps it, and the
         # status counts the burn against it (`StatusReader.line_job_snapshot`).
@@ -486,7 +505,9 @@ class CommandRunner:
         earlier = self.burn_path, self._burn_on
         self.burn_path, self._burn_on = getattr(rd, "path", None), self.kernel.device
         try:
-            link.start_job(rd, title, estimate_seconds=estimate)
+            link.start_job(
+                rd, title, estimate_seconds=estimate, head=getattr(rd, "head", None)
+            )
         except (ConnectionError, TimeoutError) as error:
             self.burn_path, self._burn_on = earlier
             raise refused_to_start(error) from error
@@ -513,7 +534,6 @@ class CommandRunner:
     def _require_something_to_burn(self) -> int:
         """The count `start_job` does too, split out so both read it."""
         from .design import shapes_in
-        from .edits import DesignError
 
         burnable = 0
         for operation in self.kernel.elements.ops():
@@ -523,11 +543,7 @@ class CommandRunner:
                 continue
             burnable += len(shapes_in(operation))
         if not burnable:
-            raise DesignError(
-                "There is nothing to burn. Draw or load something, and put it in a "
-                "layer that burns: a layer that is switched off is skipped.",
-                code="job.nothingToBurn",
-            )
+            raise nothing_to_burn()
         return burnable
 
     def build_job_bytes(self, mutators=()) -> bytes:
@@ -592,7 +608,7 @@ class CommandRunner:
                 # Before the driver walks the plan: what the burn will take, from
                 # the plan itself.
                 seconds, _ = plan_seconds(steps, self.kernel.device)
-                path = self._path_of(plan)
+                path = self._path_of(plan, self._noted)
                 driver = self._upload_driver_for(device)
                 job = LaserJob("upload", steps, driver=driver)
                 driver.job_start(job)
@@ -602,6 +618,8 @@ class CommandRunner:
                 built = JobFile(driver.controller.job.get_contents())
                 built.seconds = seconds if seconds > 0 else None
                 built.path = path
+                # Here, because a rotary puts another scale on the machine's own units.
+                built.head = self._head_clock(path)
                 return built
 
     def _upload_driver_for(self, device):
@@ -744,20 +762,44 @@ class CommandRunner:
 
             all_mutators.append(lambda steps: self._with_passes(steps, ConsoleOperation))
             after.append(self._share_pass_settings)
-        root = self.kernel.root
-        root.setting(bool, "opt_merge_ops", True)
-        root.setting(bool, "opt_merge_passes", True)
-        previous = (root.opt_merge_ops, root.opt_merge_passes)
-        root.opt_merge_ops = False
-        root.opt_merge_passes = False
-        try:
+        with self._merging(off=True):
             output = self.run(PLAN_COPY)
             self._apply_mutators(all_mutators)
-            output += self.run(PLAN_BLOB)
+            # What the burn screen says about the layers comes from the drawing too, and
+            # that may change from here on.
+            self._noted = self._note_the_layers()
+            self._finish_the_plan()
             self._apply_mutators(after)
             return output
-        finally:
-            root.opt_merge_ops, root.opt_merge_passes = previous
+
+    def _finish_the_plan(self) -> None:
+        """
+        `PLAN_BLOB`, on the plan itself and not as a console line.
+
+        A console line is taken one at a time (`run`), and this one is as long as working
+        out the job takes: every edit that needs the console waited for it. The steps are
+        the ones the engine's own commands take (`core/planner.py`, `plan_preprocess` to
+        `plan_optimize`), and what they work on is a copy.
+
+        Drawing goes on after `preprocess` and not before: that is where a `{name}` in a
+        text gets its name, out of the list that is attached at that moment. Measured with
+        the list taken off just before it: a job of 0 bytes, and with another list attached
+        the wrong name.
+        """
+        from meerk40t.core.cutplan import CutPlanningFailedError
+
+        plan = self.kernel.planner.get_or_make_plan("0")
+        try:
+            plan.preprocess()
+            if self.document is not None:
+                self.document.copied()
+            plan.execute()
+        except CutPlanningFailedError as error:
+            plan.clear()
+            raise CommandError(PLAN_BLOB, [str(error)]) from error
+        plan.blob()
+        plan.preopt()
+        plan.execute()
 
     # ------------------------------------------------------ zakken per pass
 
@@ -779,8 +821,50 @@ class CommandRunner:
         """
         with self._lock:
             self._plan_claims += 1
-        with self._plan_lock:
+            self._plans_for_real += 1
+        try:
+            with self._plan_lock:
+                yield
+        finally:
+            with self._lock:
+                self._plans_for_real -= 1
+
+    @contextmanager
+    def _plan_to_look_at(self, claims: int):
+        """
+        The plan for a preview, and never by waiting for a job.
+
+        A preview holds the drawing still while it copies it. Waiting for a job that was
+        being worked out for 3 s, it kept a save waiting for 3.4 s and the edit after that
+        for 3.2 s.
+        """
+        while not self._plan_lock.acquire(timeout=0.05):
+            self._give_way(claims)
+        try:
+            self._give_way(claims)
             yield
+        finally:
+            self._plan_lock.release()
+
+    @contextmanager
+    def _merging(self, off: bool):
+        """
+        Without the engine's merging of layers and passes, and then as it was.
+
+        Only with the plan in hand. A preview that read these while a job had them off put
+        that back afterwards, and they stayed off for good.
+        """
+        root = self.kernel.root
+        root.setting(bool, "opt_merge_ops", True)
+        root.setting(bool, "opt_merge_passes", True)
+        earlier = (root.opt_merge_ops, root.opt_merge_passes)
+        if off:
+            root.opt_merge_ops = False
+            root.opt_merge_passes = False
+        try:
+            yield
+        finally:
+            root.opt_merge_ops, root.opt_merge_passes = earlier
 
     @property
     def plan_claims(self) -> int:
@@ -815,25 +899,20 @@ class CommandRunner:
         # Split off only so that the rotary wraps the whole build; `preprocess` is the
         # phase that reads `device.rotary`, and it is one of the phases below.
         multi = self._multi_pass_layers()
-        root = self.kernel.root
-        root.setting(bool, "opt_merge_ops", True)
-        root.setting(bool, "opt_merge_passes", True)
-        earlier = (root.opt_merge_ops, root.opt_merge_passes)
-        if multi:
-            # Same reason as in `_plan_with_mutators`: with merging on, the
-            # optimisation glues the passes into one piece and pushes the console
-            # steps to the back, so the preview would draw a Z drop that happens
-            # after the burning instead of between the passes.
-            root.opt_merge_ops = False
-            root.opt_merge_passes = False
+        # `_merging(off=multi)` for the same reason as in `_plan_with_mutators`: with merging
+        # on, the optimisation glues the passes into one piece and pushes the console steps to
+        # the back, so the preview would draw a Z drop that happens after the burning instead
+        # of between the passes.
+        off = bool(multi)
+        started = False
         claims = self._plan_claims
         try:
             # The drawing first and then the plan, the order of a start. The Burn tab has
             # this built by itself, so an edit may come in while the shapes are copied.
             document = getattr(self, "document", None)
             still = document.aside() if document is not None else nullcontext()
-            with still, self._plan_lock:
-                self._give_way(claims)
+            with still, self._plan_to_look_at(claims), self._merging(off):
+                started = True
                 self.run(PLAN_COPY)
                 # In the burn's own order: what a plate leaves out first, and only then
                 # the passes of what is left. The other way round the passes of a place
@@ -847,20 +926,18 @@ class CommandRunner:
                         [lambda steps: self._with_passes(steps, ConsoleOperation)]
                     )
             for phase in PREVIEW_PHASES:
-                with self._plan_lock:
-                    self._give_way(claims)
+                with self._plan_to_look_at(claims), self._merging(off):
                     self.run(phase)
-            with self._plan_lock:
-                self._give_way(claims)
+            with self._plan_to_look_at(claims), self._merging(off):
                 if multi:
                     self._apply_mutators([self._share_pass_settings])
                 self.run("plan preopt")
                 self.run("plan optimize")
                 return harvest(self.kernel.planner.default_plan)
         finally:
-            root.opt_merge_ops, root.opt_merge_passes = earlier
-            with self._plan_lock:
-                self.run("plan clear")
+            if started:
+                with self._plan_lock:
+                    self.run("plan clear")
 
     @contextmanager
     def rotary_applied(self):
@@ -878,7 +955,7 @@ class CommandRunner:
             yield scale
 
     def _give_way(self, claims: int) -> None:
-        if self._plan_claims != claims:
+        if self._plan_claims != claims or self._plans_for_real:
             raise PlanYielded()
 
     def _plan_and_spool(self, mutators=(), stops=None) -> list[str]:
@@ -951,12 +1028,30 @@ class CommandRunner:
             return None
         return self.burn_path
 
-    def _path_of(self, plan) -> dict | None:
+    def _head_clock(self, path):
+        """What follows the head through this plan. Never costs a start either."""
+        from .headclock import HeadClock
+
+        try:
+            return HeadClock.of(path, self.kernel.device)
+        except Exception as error:
+            self.kernel.channel("console")(f"The head is not followed: {error!r}")
+            return None
+
+    def _note_the_layers(self):
+        """What `path_of` needs of the drawing, taken while that stands still."""
+        try:
+            return self.note_layers() if self.note_layers is not None else None
+        except Exception as error:
+            self.kernel.channel("console")(f"The burn screen knows no layers: {error!r}")
+            return None
+
+    def _path_of(self, plan, noted=None) -> dict | None:
         """What this plan burns, for the screen beside the laser. Never costs a start."""
         if self.path_of is None:
             return None
         try:
-            return self.path_of(plan)
+            return self.path_of(plan, noted)
         except Exception as error:
             self.kernel.channel("console")(f"The burn screen has no picture: {error!r}")
             return None
@@ -975,16 +1070,10 @@ class CommandRunner:
         dereferences the ReferenceNodes and copies the shapes themselves. So what is mutated
         here does not touch the user's design.
         """
-        root = self.kernel.root
-        root.setting(bool, "opt_merge_ops", True)
-        root.setting(bool, "opt_merge_passes", True)
-        eerder = (root.opt_merge_ops, root.opt_merge_passes)
         # A step that only moves the work leaves nothing to glue wrongly, and a job with a
         # zero point burns in the order it would burn in without one.
-        if post or not all(getattr(one, "only_moves", False) for one in mutators):
-            root.opt_merge_ops = False
-            root.opt_merge_passes = False
-        try:
+        off = bool(post) or not all(getattr(one, "only_moves", False) for one in mutators)
+        with self._merging(off):
             output = self.run(PLAN_COPY)
             self._apply_mutators(mutators)
             output += self.run(PLAN_BLOB)
@@ -992,8 +1081,6 @@ class CommandRunner:
             # *after* `blob`. Spooling is the caller's, as the last step.
             self._apply_mutators(post)
             return output
-        finally:
-            root.opt_merge_ops, root.opt_merge_passes = eerder
 
     def _apply_mutators(self, mutators) -> list:
         """The processors over the copied plan. Returns the new steps."""

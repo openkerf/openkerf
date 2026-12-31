@@ -41,9 +41,10 @@ class Outcome:
         #: The sheet, the machine and the settings that belong to both.
         self.here = here
 
-    def asks(self, path: dict) -> list[dict]:
+    def asks(self) -> list[dict]:
         """
-        What to ask when this burn is done. Called while its plan is being made.
+        What to ask when a burn of this drawing is done, before its plan is worked out:
+        drawing goes on meanwhile. `burned` keeps what was in it.
 
         Nothing without a material and a thickness on the sheet: a setting is about those,
         so there would be nowhere to keep the answer. Nothing about a test grid either:
@@ -52,9 +53,6 @@ class Outcome:
         sheet, machine, presets = self.here()
         if not sheet or machine is None or sheet.get("thickness_mm") is None:
             return []
-        burned = path.get("burned")
-        if burned is None:
-            burned = [one["id"] for one in path.get("layers") or []]
         operations = {op.id: op for op in self.drawing.layers_in_the_list()}
         focused = {id(op) for op in self.commands._focus_layers()}
         found: dict[tuple, dict] = {}
@@ -62,8 +60,6 @@ class Outcome:
             operation = operations.get(layer["id"])
             kind = JUDGED_AS.get(layer["type"])
             if operation is None or kind is None or not layer["burns"]:
-                continue
-            if layer["id"] not in burned:
                 continue
             # A setting does not say at which height the head was, nor how far it went down
             # between the passes.
@@ -85,15 +81,13 @@ class Outcome:
             if not speed or not power:
                 continue
             numbers = (kind, round(speed, 3), round(power, 2), layer["passes"], interval)
+            named = {key: layer[key] for key in ("id", "label", "type")}
             if numbers in found:
                 # Two layers with one setting are one question.
-                found[numbers]["layers"].append(layer["id"])
+                found[numbers]["layers"].append(named)
                 continue
             found[numbers] = {
-                "id": layer["id"],
-                "layers": [layer["id"]],
-                "label": layer["label"],
-                "type": layer["type"],
+                "layers": [named],
                 "operation": kind,
                 "speed_mm_s": speed,
                 "power_percent": power,
@@ -107,6 +101,19 @@ class Outcome:
                 "sheet_id": sheet["id"],
             }
         return list(found.values())
+
+    @staticmethod
+    def burned(asks: list[dict], path: dict) -> list[dict]:
+        """The questions about layers that are in this job."""
+        there = path.get("burned")
+        if there is None:
+            there = [one["id"] for one in path.get("layers") or []]
+        left = []
+        for ask in asks:
+            layers = [one for one in ask["layers"] if one["id"] in there]
+            if layers:
+                left.append({**ask, **layers[0], "layers": [one["id"] for one in layers]})
+        return left
 
     def answer(self, burn: str, layer: str, good: bool) -> dict:
         """

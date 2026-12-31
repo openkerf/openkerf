@@ -511,5 +511,5 @@ def test_an_open_subpath_beside_a_closed_one_is_not_closed(nodes):
     geometry.end()
     geometry.polyline([60000 + 0j, 80000 + 0j, 80000 + 20000j])
 
-    assert nodes._closed(geometry) is False
+    assert nodes.closed(geometry) is False
     assert len(nodes._unique(geometry)) == 6

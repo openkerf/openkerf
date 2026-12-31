@@ -404,6 +404,12 @@ test('a job past its estimate is not drawn as finished', () => {
 	const job = { progress: 0.99, elapsed_seconds: 500, estimated: true };
 	assert.equal(planSeconds(job, 100), 99);
 	assert.equal(planSeconds({ ...job, elapsed_seconds: 30 }, 100), 30);
+	assert.equal(planSeconds({ ...job, elapsed_seconds: 30 }, 100, 2), 32);
+	// The head was seen half way: that is where it is, and it goes on at that pace.
+	const seen = { ...job, elapsed_seconds: 80, plan_seconds: 40 };
+	assert.equal(planSeconds(seen, 100), 40);
+	assert.equal(planSeconds(seen, 100, 2), 41);
+	assert.equal(planSeconds({ ...seen, plan_seconds: 100 }, 100), 99);
 	// Steps and not seconds: another laser. Its clock is not the clock of the plan.
 	assert.equal(planSeconds({ progress: 0.5, elapsed_seconds: 7, estimated: false }, 100), 50);
 });

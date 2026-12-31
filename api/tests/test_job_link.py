@@ -10,6 +10,8 @@ source. A `FakeJobLink` stands where `RuidaLink` would, so no socket opens.
 """
 
 import json
+import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -38,7 +40,7 @@ class FakeJobLink(FakeLink):
         #: Raised by `start_job` instead of starting, when set.
         self.refuses: BaseException | None = None
 
-    def start_job(self, rd, name=None, estimate_seconds=None):
+    def start_job(self, rd, name=None, estimate_seconds=None, head=None):
         if self.refuses is not None:
             raise self.refuses
         self.started.append((bytes(rd), name))
@@ -650,9 +652,9 @@ def test_stop_at_the_very_moment_of_sending_is_sent_again_after_the_job(
     a_rectangle(kernel)
     real = link.start_job
 
-    def start(rd, name=None, estimate_seconds=None):
+    def start(rd, name=None, **kwargs):
         client.post("/api/job/stop")
-        real(rd, name, estimate_seconds)
+        real(rd, name, **kwargs)
 
     monkeypatch.setattr(link, "start_job", start)
     assert client.post("/api/job/start").status_code == 409
@@ -675,3 +677,198 @@ def test_the_burn_screen_gets_the_plan_the_file_was_made_of(client, server, kern
     monkeypatch.setattr(link, "start_job", taken)
     assert client.post("/api/job/start").status_code == 409
     assert client.get("/api/job/burning").json()["id"] == path["id"]
+
+
+def test_drawing_goes_on_while_a_job_is_worked_out(client, server, kernel, tmp_path, monkeypatch):
+    """
+    An edit waited for the whole calculation, and after 20 s it was refused.
+
+    What is drawn, changed or undone meanwhile is not in the job, and the question
+    afterwards is about the numbers that were burned: measured before, a layer set to
+    other values in between was asked about, and kept as tested, with those.
+    """
+    from meerk40t.core.cutplan import CutPlan
+
+    link = link_of(kernel, a_ruida(client))
+    client.post("/api/machine/connect")
+    client.post("/api/project/new", json={"discard": True})
+    material = client.post("/api/library/materials", json={"name": "Birch"}).json()["id"]
+    sheet = client.get("/api/sheets").json()["active"]
+    client.patch(f"/api/sheets/{sheet}", json={"material_id": material, "thickness_mm": 3})
+    client.get("/api/library/active-machine")
+
+    def rect(x):
+        return client.post("/api/design/elements", json={
+            "type": "rect", "x_mm": x, "y_mm": 10, "width_mm": 20, "height_mm": 20})
+
+    assert rect(10).status_code == 201
+    layer = next(o for o in client.get("/api/design").json()["operations"] if o["element_ids"])
+    client.patch(f"/api/design/operations/{layer['id']}",
+                 json={"speed": 12, "power_percent": 70, "label": "Lid"})
+    alone = server.commands.build_job_bytes()
+
+    working, go = threading.Event(), threading.Event()
+    real = CutPlan.blob
+
+    def slow(self):
+        working.set()
+        assert go.wait(20)
+        return real(self)
+
+    monkeypatch.setattr(CutPlan, "blob", slow)
+    answers = []
+    start = threading.Thread(target=lambda: answers.append(client.post("/api/job/start")))
+    start.start()
+    try:
+        assert working.wait(10), [a.text for a in answers]
+        assert rect(60).status_code == 201
+        assert client.patch(f"/api/design/operations/{layer['id']}",
+                            json={"speed": 99, "label": "Other"}).status_code == 200
+        assert client.post("/api/design/undo").status_code == 200
+        assert client.post("/api/design/undo").status_code == 200
+        assert client.post("/api/project/new", json={"discard": True}).status_code == 200
+        assert not answers, "the job is still being worked out"
+    finally:
+        go.set()
+        start.join(20)
+    assert answers[0].status_code == 200, answers[0].text
+    (sent,) = link.started
+    assert bytes(sent[0]) == bytes(alone)
+    path = client.get("/api/job/burning").json()
+    assert [one["label"] for one in path["layers"]] == ["Lid"]
+    assert [(a["speed_mm_s"], a["label"]) for a in path["asks"]] == [(12, "Lid")]
+
+
+def held(monkeypatch, client, meanwhile, phase="blob"):
+    """Start a job, hold its plan at this phase, do `meanwhile`, and let it go."""
+    from meerk40t.core.cutplan import CutPlan
+
+    working, go = threading.Event(), threading.Event()
+    real = getattr(CutPlan, phase)
+
+    def slow(self):
+        working.set()
+        assert go.wait(20)
+        return real(self)
+
+    monkeypatch.setattr(CutPlan, phase, slow)
+    answers = []
+    start = threading.Thread(target=lambda: answers.append(client.post("/api/job/start")))
+    start.start()
+    try:
+        assert working.wait(10), [a.text for a in answers]
+        monkeypatch.setattr(CutPlan, phase, real)
+        result = meanwhile()
+        assert not answers, "the job is still being worked out"
+    finally:
+        go.set()
+        start.join(20)
+    assert answers[0].status_code == 200, answers[0].text
+    return result
+
+
+def on_the_line(client, kernel):
+    link = link_of(kernel, a_ruida(client))
+    client.post("/api/machine/connect")
+    client.post("/api/project/new", json={"discard": True})
+    return link
+
+
+def test_a_photo_changed_while_a_job_is_worked_out_burns_as_it_was(
+    client, server, kernel, monkeypatch
+):
+    """The copy of a photo shared its steps with the photo: contrast at 100 went along."""
+    import io
+
+    from PIL import Image
+
+    link = on_the_line(client, kernel)
+    png = io.BytesIO()
+    Image.linear_gradient("L").resize((60, 60)).save(png, "PNG", dpi=(254, 254))
+    client.post("/api/job/load", files={"file": ("a.png", png.getvalue(), "image/png")})
+    photo = next(e["id"] for e in client.get("/api/design").json()["elements"])
+    change = server.images.set_adjustment
+    change(photo, "contrast", True, {"contrast": 0, "brightness": 0})
+    alone = bytes(server.commands.build_job_bytes())
+    held(monkeypatch, client,
+         lambda: change(photo, "contrast", True, {"contrast": 100, "brightness": 60}),
+         phase="execute")
+    assert bytes(link.started[-1][0]) == alone
+    assert bytes(server.commands.build_job_bytes()) != alone, "the change did nothing"
+
+
+@pytest.mark.parametrize("what", ["detach", "attach", "new"])
+def test_a_list_changed_while_a_job_is_worked_out_burns_as_it_was(
+    client, server, kernel, monkeypatch, what
+):
+    """Before: 0 bytes to the laser with the list taken off, and another name with another."""
+    link = on_the_line(client, kernel)
+
+    def names(*of):
+        return server.series.attach(
+            {"columns": ["name"], "rows": [{"name": n} for n in of], "header": True,
+             "delimiter": ",", "encoding": "utf-8"}, {})
+
+    names("Anna", "Bram")
+    made = client.post("/api/design/elements", json={
+        "type": "text", "text": "{name}", "x_mm": 20, "y_mm": 40, "font_size_mm": 10})
+    assert made.status_code == 201, made.text
+    alone = bytes(server.commands.build_job_bytes(server.series.plain_mutators()))
+    done = []
+    change = threading.Thread(target=lambda: done.append({
+        "detach": lambda: client.delete("/api/series"),
+        "attach": lambda: client.post(
+            "/api/series/attach",
+            json={"kind": "numbers", "first": 7, "last": 8, "column": "name"}),
+        "new": lambda: client.post("/api/project/new", json={"discard": True}),
+    }[what]()))
+
+    def meanwhile():
+        # The names go in during `preprocess`, so the list stays until that is over.
+        change.start()
+        change.join(0.4)
+        assert not done
+
+    held(monkeypatch, client, meanwhile, phase="preprocess")
+    change.join(20)
+    assert done and done[0].status_code < 300, done[0].text
+    assert alone and bytes(link.started[-1][0]) == alone
+
+
+def test_an_empty_file_is_not_started(client, server, kernel, monkeypatch):
+    link = on_the_line(client, kernel)
+    client.post("/api/design/elements", json={
+        "type": "rect", "x_mm": 10, "y_mm": 10, "width_mm": 20, "height_mm": 20})
+    monkeypatch.setattr(server.commands, "build_job_bytes", lambda *_: b"")
+    answer = client.post("/api/job/start")
+    assert answer.headers["X-OpenKerf-Error"] == "job.nothingToBurn" and not link.started
+
+
+def test_a_preview_gives_way_to_a_job_and_leaves_the_settings(
+    client, server, kernel, monkeypatch
+):
+    """
+    The Burn tab builds one by itself, and that waited for the job with the drawing in hand:
+    a save took 3.4 s, and as long as the job on a large design. It put the engine's merging
+    back as the job had it as well: off, for good.
+    """
+    from openkerf_api.commands import PlanYielded
+
+    on_the_line(client, kernel)
+    rect = {"type": "rect", "x_mm": 10, "y_mm": 10, "width_mm": 20, "height_mm": 20}
+    client.post("/api/design/elements", json=rect)
+    root = kernel.root
+    root.setting(bool, "opt_merge_ops", True)
+    root.setting(bool, "opt_merge_passes", True)
+    root.opt_merge_ops = root.opt_merge_passes = True
+
+    def meanwhile():
+        before = time.monotonic()
+        with pytest.raises(PlanYielded):
+            server.commands.preview_plan(lambda plan: pytest.fail("harvested the job"))
+        assert client.post("/api/projects/Mine").status_code == 200
+        return time.monotonic() - before
+
+    assert held(monkeypatch, client, meanwhile) < 2
+    assert (root.opt_merge_ops, root.opt_merge_passes) == (True, True)
+    assert server.commands.preview_plan(server.cutpath.harvest)["steps"]

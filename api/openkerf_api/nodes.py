@@ -73,7 +73,7 @@ class Nodes:
             "id": element_id,
             "type": node.type,
             "editable": node.type in SHAPES,
-            "closed": self._closed(geometry),
+            "closed": self.closed(geometry),
             "points": [
                 {"index": index, **self._mm(point)}
                 for index, point in enumerate(anchors)
@@ -176,7 +176,7 @@ class Nodes:
                 "That node is no longer there. Select the shape again.",
                 code="nodes.noSuchNode",
             )
-        closed = self._closed(geometry)
+        closed = self.closed(geometry)
         if closed and len(anchors) <= 3:
             raise DesignError(
                 "A closed shape needs at least three nodes, so this one stays.",
@@ -399,7 +399,7 @@ class Nodes:
             previous = complex(row[4])
         return groups
 
-    def _closed(self, geometry) -> bool:
+    def closed(self, geometry) -> bool:
         """
         Does the shape come back to where it started?
 

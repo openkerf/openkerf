@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from test_keeper import Process, root  # noqa: F401  (a fixture)
 
 from openkerf_api import gate as gate_module
-from openkerf_api.gate import Gate
+from openkerf_api.gate import BURN, EDIT, ORDER, STEP, UNDO, Gate
 from openkerf_api.projects import ProjectError
 from openkerf_api.server import ApiServer
 
@@ -222,34 +222,34 @@ def test_the_turns_are_fair_and_a_turn_that_is_called_off_is_passed_on():
     async def play():
         gate, seen = Gate(), []
 
-        async def visit(name, alone, stay=0.01):
-            await gate.enter(alone)
+        async def visit(name, kind, stay=0.01):
+            await gate.enter(kind)
             seen.append(name)
             await asyncio.sleep(stay)
-            gate.leave(alone)
+            gate.leave(kind)
 
-        await gate.enter(False)
-        order = asyncio.create_task(visit("order", True))
+        await gate.enter(EDIT)
+        order = asyncio.create_task(visit("order", ORDER))
         await asyncio.sleep(0)
-        edits = [asyncio.create_task(visit(f"edit {n}", False)) for n in range(3)]
+        edits = [asyncio.create_task(visit(f"edit {n}", EDIT)) for n in range(3)]
         await asyncio.sleep(0)
         assert seen == [], "an edit that came after the order goes after it"
-        gate.leave(False)
+        gate.leave(EDIT)
         await asyncio.gather(order, *edits)
         assert seen[0] == "order" and len(seen) == 4
 
-        await gate.enter(False)
-        off = asyncio.create_task(visit("off", True))
+        await gate.enter(EDIT)
+        off = asyncio.create_task(visit("off", ORDER))
         await asyncio.sleep(0)
-        late = asyncio.create_task(visit("late", False))
+        late = asyncio.create_task(visit("late", EDIT))
         await asyncio.sleep(0)
         off.cancel()
         await asyncio.wait_for(late, 1)
-        gate.leave(False)
+        gate.leave(EDIT)
         with pytest.raises(ProjectError):
-            await gate.enter(True)
-            await gate.enter(False, patience=0.01)
-        gate.leave(True)
+            await gate.enter(ORDER)
+            await gate.enter(EDIT, patience=0.01)
+        gate.leave(ORDER)
         assert not gate._alone and gate._together == 0 and not gate._queue
 
     asyncio.run(play())
@@ -485,6 +485,38 @@ def test_a_stop_while_the_plan_is_built_keeps_the_job_from_starting(
     assert ran[-1] == "plan spool"
 
 
+@pytest.mark.parametrize("what, passed", [("job", {EDIT, UNDO, ORDER}), ("run", {EDIT, UNDO})])
+def test_who_may_go_on_while_a_burn_is_worked_out(what, passed):
+    """Nobody before the drawing is copied; after it whoever the burn has no say over."""
+
+    async def play():
+        for kind in (EDIT, STEP, UNDO, ORDER, BURN):
+            gate = Gate()
+            await gate.enter(BURN)
+            early = asyncio.create_task(gate.enter(kind))
+            step = asyncio.create_task(gate.enter(STEP))
+            await asyncio.sleep(0.01)
+            assert not early.done(), kind
+            gate.copied(what)
+            await asyncio.sleep(0.01)
+            assert early.done() == (kind in passed), kind
+            assert not step.done()
+            if early.done():
+                # And one that comes later passes the step that is waiting.
+                gate.leave(kind)
+                await asyncio.wait_for(gate.enter(EDIT), 1)
+                gate.leave(EDIT)
+            gate.leave(BURN)
+            await asyncio.wait_for(early, 1)
+            if kind not in passed:
+                gate.leave(kind)
+            await asyncio.wait_for(step, 1)
+            gate.leave(STEP)
+            assert not gate._alone and not gate._burn and not gate._together
+
+    asyncio.run(play())
+
+
 def test_a_stop_while_a_start_waits_for_its_turn_keeps_it_from_starting(
     server, client, monkeypatch
 ):
@@ -493,7 +525,7 @@ def test_a_stop_while_a_start_waits_for_its_turn_keeps_it_from_starting(
     real = server.commands.run
     monkeypatch.setattr(server.commands, "run", lambda c: ran.append(c) or real(c))
     gate = server.document.gate
-    gate._take(True)  # an order is under way
+    gate._take(ORDER)  # an order is under way
     answers = []
     start = threading.Thread(target=lambda: answers.append(client.post("/api/job/start")))
     start.start()
@@ -502,7 +534,7 @@ def test_a_stop_while_a_start_waits_for_its_turn_keeps_it_from_starting(
         time.sleep(0.01)
     assert gate._queue
     client.post("/api/job/stop")
-    gate.leave(True)
+    gate.leave(ORDER)
     start.join(10)
     assert answers[0].headers["X-OpenKerf-Error"] == "job.stoppedBeforeStart"
     assert "plan spool" not in ran

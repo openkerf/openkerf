@@ -572,6 +572,9 @@ remaining time is in the status bar on every tab, next to the total.
 seconds between your press on start and the first movement; press Stop in that time and
 nothing burns: "You pressed Stop before the job had started, so it was not started."
 
+You can go on drawing while a job is being prepared, also when that takes a minute. OpenKerf
+has copied the drawing by then: the job burns what was there when you pressed **Start now**.
+
 On a Ruida, Stop does not wait for an earlier message that gets no answer: it goes out
 after a tenth of a second at most. When the line has just dropped it is tried again at
 once, and Stop goes first. When nothing confirms it, it is sent once more; when that is
@@ -607,11 +610,16 @@ with its own Stop. At a desk it does not open by itself; there the button **Show
 screen** in the Burn tab does. **Back to the drawing** closes it, and so does Escape; the
 job goes on.
 
-Dark is burned and pale is still to come. That goes by the clock: "Black is burned, by the
-clock. The machine does not report how far it is." So on a laser that is slower or faster
-than the estimate the picture runs ahead or behind. When the job takes longer than
-estimated, the last bit stays pale until the machine says it is done. The teal dot is
-where the machine says its head is.
+Dark is burned and pale is still to come. A Ruida does not say how far a job is, only where
+its head stands. OpenKerf looks up that place in the job, and the picture, the percentage and
+the time left go by it: "Black is burned. OpenKerf follows the head of the laser for this."
+A laser that is slower or faster than the estimate is then still drawn where it is.
+
+That takes some ten seconds of burning, and a head that moves. Until then, and when the head is
+nowhere on the path of the job, it goes by the clock, and the screen says so: "Black is burned,
+by the clock. The machine does not report how far it is." Then the picture runs ahead or behind
+on a laser that is slower or faster. The last bit stays pale until the machine says it is done.
+The teal dot is where the machine says its head is.
 
 What it draws is the job itself, in the order in which it burns: the zero point, the tile or
 the sheet of a series that is on the machine now. A job of more than 20,000 pieces is not
@@ -675,15 +683,19 @@ above.
 - **The bar, the percentage and the time left are an estimate.** The controller
   takes the file in far faster than it burns it — on the KH-5030 a raster of
   12,177 bytes was in within 0.1 s and then burned for 77 s — and it does not say
-  how far the head has got, so the packets it has acknowledged count for nothing.
-  What the bar shows instead is the time the burn has run against the time the
+  how far the job is, so the packets it has acknowledged count for nothing.
+  What the bar shows first is the time the burn has run against the time the
   job's own cut plan said it would take, worked out when you press start. The
   clock starts when the file is in, and it stands still while the job is paused,
   so a pause does not eat into the time left. The block says so under the figures:
   "This percentage is an estimate based on time. The machine does not report how
-  far it is." — and the times read "~0:57 left (estimate)" here and "estimate
-  1:17" beside it in the status bar. There is no step count, because what the line
-  counts is packets.
+  far it is." After some ten seconds OpenKerf has found the head on the path of the
+  job. From then on the bar and the time left go by where the head is and by how fast
+  this job really goes: "This percentage is an estimate. OpenKerf follows the head of
+  the laser for it." When it loses the head, the clock takes over again at that same
+  pace. Tried with a head that was played, not yet on a laser. The times read
+  "~0:57 left (estimate)" here and "estimate 1:17" beside it in the status bar. There
+  is no step count, because what the line counts is packets.
 - **A burn slower than its estimate waits at 99%.** It is not called done until
   the machine says so (next point), and instead of "0:00 left" the time reads
   "taking longer than the estimate of 1:17". The estimate counts the turns at the

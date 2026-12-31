@@ -188,8 +188,8 @@ class Presetariat:
         """
         The starting points that ship inside this package.
 
-        The 26 entries for 80 W the catalogue holds, and 27 for 50 W that were looked up in
-        published tables on 31 December 2026 (each note names them), carrying the same licence and the same per-entry `by` — CC-BY means
+        27 entries for 50 W and 27 for 80 W, looked up in published tables on 31 December
+        2026 (each note names them), carrying the same licence and the same per-entry `by` — CC-BY means
         the credit travels or the copy is not licensed. `from_seed` is set so that every
         surface can say which of the two it is offering from: a starting point from the
         app is not a lie, but pretending it came from the shared set would be.

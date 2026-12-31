@@ -10,10 +10,12 @@ database.
 """
 
 import json
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from openkerf_api import presetariat
 from openkerf_api.library import Library, LibraryError
 from openkerf_api.matching import nearest, subject
 from openkerf_api.server import ApiServer
@@ -592,13 +594,28 @@ def test_a_laser_gets_the_values_of_the_power_closest_to_its_own(tmp_path, watt,
     _, shop, _, machine = _shop(tmp_path, watt)
     rows = shop.browse(machine)["presets"]
     assert {r["machine"]["power_watt"] for r in rows} == {origin}
-    assert len({subject(r) for r in rows}) == len(rows) == (27 if origin == 50 else 26)
+    assert len({subject(r) for r in rows}) == len(rows) == 27
     birch = next(r for r in rows if r["id"].startswith("berkentriplex-3mm-snijden"))
-    assert (birch["speed_mm_s"], birch["power_percent"]) == (12, 75 if origin == 50 else 65)
+    assert (birch["speed_mm_s"], birch["power_percent"]) == ((12, 75) if origin == 50 else (15, 70))
+
+
+def test_a_stronger_laser_is_never_told_to_burn_longer_or_harder():
+    """
+    Per subject the 80 W row asks less of the tube than the 50 W one, and no more than a
+    third more heat of the material. Before the 80 W rows had sources, nine of them asked
+    more: cork 2.3 times the percentage for each mm/s, so 3.7 times the heat.
+    """
+    seed = json.loads((Path(presetariat.__file__).parent / "starter_seed.json").read_text())
+    ask = lambda p: p["power_percent"] * p["passes"] / p["speed_mm_s"]  # noqa: E731
+    by = {(subject(p), p["machine"]["power_watt"]): ask(p) for p in seed["presets"]}
+    subjects = {one for one, _ in by}
+    assert len(subjects) == 27 and len(by) == 54
+    for one in subjects:
+        assert by[one, 80] < by[one, 50] and by[one, 80] * 80 < 1.34 * by[one, 50] * 50, one
 
 
 def test_a_laser_of_unknown_power_gets_the_careful_list(tmp_path):
-    """The least energy on one tube: the 80 W row for cork burns 2.8 %/(mm/s), the 50 W one 1.2."""
+    """The least energy on one tube: the old 80 W row for cork burned 2.8 %/(mm/s), the 50 W one 1.2."""
     library, shop, _, machine = _shop(tmp_path, None)
     library.update_machine(machine, {"starter_state": "power_unknown"})
     rows = shop.browse(machine)["presets"]

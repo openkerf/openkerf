@@ -51,6 +51,7 @@
 		sheetMaterialName = null,
 		sheetThicknessMm = null,
 		targetLayer = null,
+		currentLayer = null,
 		onApplied,
 		onMakeGrid,
 		onReadBoard,
@@ -68,6 +69,8 @@
 		sheetThicknessMm?: number | null;
 		/** The layer Apply should point at, when this window was opened from one. */
 		targetLayer?: string | null;
+		/** The layer new work goes to: where Apply points when no other was asked for. */
+		currentLayer?: string | null;
 		onApplied?: () => void;
 		/** Opens the test grid dialog for this material. */
 		onMakeGrid?: (materialId: number | null) => void;
@@ -554,7 +557,10 @@
 	// "Layer 21 · Board labels" (P12). `drawnLayers` is the list the panel counts over.
 	let layers = $derived(drawnLayers(operations));
 	let chosenOperation = $derived(
-		layers.find((o) => o.id === targetOperation) ?? layers[0] ?? null
+		layers.find((o) => o.id === targetOperation) ??
+			layers.find((o) => o.id === currentLayer) ??
+			layers[0] ??
+			null
 	);
 	let layerNumber = $derived(
 		chosenOperation ? layers.findIndex((o) => o.id === chosenOperation.id) + 1 : 0

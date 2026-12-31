@@ -143,12 +143,18 @@ export class EditController {
 	 * be from what that colour did on this machine before. Without a selection it sets
 	 * the colour for new work.
 	 */
-	async paletteColor(color: string, ids: string[] = []) {
+	async paletteColor(color: string, ids: string[] = [], layer?: string) {
 		const result = await this.#post('/api/design/palette', {
 			color,
+			layer_id: layer,
 			ids: ids.length ? ids : undefined
 		});
 		return result.ok;
+	}
+
+	/** The colour for new work, from choosing a layer. Greys nothing: no work changes. */
+	async newWorkColor(color: string, layer: string) {
+		return (await this.send('/api/design/palette', { color, layer_id: layer })) !== null;
 	}
 
 	addLayer(type: string, label?: string, speed?: number, powerPercent?: number) {

@@ -484,10 +484,12 @@ test('a change is sent while the page is still waiting for the design', async (t
 	const { ids } = await four();
 	const { page, close } = await open(browser, DESK, 'en');
 	try {
-		await choose(page, ids[3]);
 		// From here on nobody answers: a read that hangs is not a reason to keep a number.
+		// Before the row is chosen: that sends its colour, and with a request under way the
+		// browser let every later read past this.
 		let asked = 0;
 		await page.route('**/api/design', () => void (asked += 1));
+		await choose(page, ids[3]);
 		await put(page, 'speed', '14');
 		await page.keyboard.press('Enter');
 		await until('14 mm/s', async () => (await layerOf(ids[3]))?.speed === 14);

@@ -1537,7 +1537,9 @@
 					{#if rest}<span class="now-rest">{rest}</span>{/if}
 				</div>
 				{#if estimated}
-					<p class="help">{t('job.progressEstimated')}</p>
+					<p class="help">
+						{job?.progress_basis === 'head' ? t('job.progressFollowed') : t('job.progressEstimated')}
+					</p>
 				{/if}
 			{/if}
 

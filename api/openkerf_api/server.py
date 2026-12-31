@@ -355,6 +355,7 @@ class ApiServer:
         # that takes seconds is a request the browser gives up on.
         self.cutpath = CutPath(kernel, self.commands, self.drawing)
         self.commands.path_of = self._path_of_a_burn
+        self.commands.note_layers = self._layers_of_a_burn
         self.images = Images(kernel, self.commands)
         self.nodes = Nodes(kernel, self.commands)
         self.sheets = Sheets(
@@ -588,16 +589,21 @@ class ApiServer:
         presets = self.library.presets(sheet["material_id"], machine_id=profile["id"])
         return sheet, profile["id"], presets
 
-    def _path_of_a_burn(self, plan) -> dict:
-        """What the burn screen draws, and what it asks when the job is done."""
-        path = self.cutpath.of_a_burn(plan)
+    def _layers_of_a_burn(self) -> dict:
+        """The names of the layers and the questions about them, as the drawing is now."""
         try:
-            asks = self.outcome.asks(path)
+            asks = self.outcome.asks()
         except Exception as error:
             # A question is never worth a start.
             self.kernel.channel("console")(f"Nothing to ask after this job: {error!r}")
             asks = []
-        return {**path, "asks": asks}
+        return {"names": self.cutpath.layer_names(), "asks": asks}
+
+    def _path_of_a_burn(self, plan, noted=None) -> dict:
+        """What the burn screen draws, and what it asks when the job is done."""
+        noted = noted or self._layers_of_a_burn()
+        path = self.cutpath.of_a_burn(plan, noted["names"])
+        return {**path, "asks": self.outcome.burned(noted["asks"], path)}
 
     def _setting_for(self, layer_type: str) -> dict | None:
         return sheet_settings.setting_for(layer_type, *self._settings_here())
@@ -2259,6 +2265,7 @@ class ApiServer:
             return {
                 "machine": {"key": key, "name": name},
                 "default_color": self.drawing.default_color(),
+                "default_layer": getattr(self.drawing.current_layer(), "id", None),
                 "colors": [
                     {
                         "color": colour.lower(),
@@ -2276,7 +2283,7 @@ class ApiServer:
 
             With a selection: it moves to the layer of that colour, which is created if
             need be on what that colour did before. Without a selection: the colour for new
-            work. That distinction comes from LightBurn and is the reason assigning is one
+            work, and `layer_id` the layer that was chosen by it. That distinction comes from LightBurn and is the reason assigning is one
             action there and was three with us.
             """
             colour = body.get("color")
@@ -2292,7 +2299,8 @@ class ApiServer:
                     if not result["from_material"]:
                         self._remember_layer(result["operation_id"])
                     return result
-                return {**self.drawing.set_default_color(colour), "operation_id": None}
+                layer = body.get("layer_id")
+                return {**self.drawing.set_default_color(colour, layer), "operation_id": None}
 
             return manage(run)
 

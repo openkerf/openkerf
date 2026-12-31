@@ -70,6 +70,10 @@ STEPS = re.compile(
 #: as Stop does, or the laser starts after somebody pressed "Stop these tiles".
 HOLDS_BACK = re.compile(r"^/api/(series/stop|tiling/cancel)$")
 
+#: Another state of the same work. Alone as well, but a burn that has copied the drawing does
+#: not mind (`gate.py`).
+UNDOES = re.compile(r"^/api/design/(undo|redo)$")
+
 #: What sends the work on the bed to the machine, or the head around it. Alone until that
 #: has been read off the bed, so that it is the work it was meant for and nothing in between
 #: (`Pass.enter`).
@@ -135,6 +139,8 @@ class Document:
         self.stops = 0
         #: The stops there were when the burn now at the gate was asked for; `None` without one.
         self.burn_asked_at = None
+        #: The burn at the gate calls this once it has copied the drawing (`Gate.copied`).
+        self.copied = lambda: None
         #: The sheet somebody is looking at; `ApiServer` fills it in.
         self.sheet = lambda: None
         #: The row of the list the bed shows; `ApiServer` fills it in.

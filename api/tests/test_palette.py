@@ -235,3 +235,105 @@ def test_the_memory_is_not_a_provenance(client, server):
     ).json()["operation_id"]
 
     assert server.provenance.lookup(server.sheets.active_id, again, 42, None) is None
+
+
+# ------------------------------------------------ the layer that is in hand
+
+
+def drawn_into(client, kind, shape):
+    """A layer of this kind in hand, one shape drawn: the layers and the shape."""
+    client.post("/api/project/new", json={"discard": True})
+    layer = client.post("/api/design/operations", json={"type": kind}).json()["id"]
+    of = lambda: client.get("/api/design").json()  # noqa: E731
+    colour = next(o for o in of()["operations"] if o["id"] == layer)["color"]
+    client.post("/api/design/palette", json={"color": colour})
+    path, body = shape
+    made = client.post(path, json=body)
+    assert made.status_code == 201, made.text
+    design = of()
+    (element,) = [e for e in design["elements"] if e["id"] == made.json()["ids"][0]]
+    holds = [o["id"] == layer for o in design["operations"] if element["id"] in o["element_ids"]]
+    return holds, len(design["operations"]), element
+
+
+RECT = "/api/design/elements", {
+    "type": "rect", "x_mm": 10, "y_mm": 10, "width_mm": 5, "height_mm": 5}
+LINE = "/api/design/elements", {
+    "type": "line", "x1_mm": 10, "y1_mm": 10, "x2_mm": 20, "y2_mm": 20}
+
+
+def pen(closed):
+    return "/api/design/path", {"points": [[10, 10], [20, 10], [20, 20]], "closed": closed}
+
+
+@pytest.mark.parametrize("shape", [RECT, LINE, pen(True), pen(False)])
+@pytest.mark.parametrize("kind", ["cut", "engrave", "raster"])
+def test_a_drawing_goes_in_the_layer_in_hand(client, kind, shape):
+    """With an area layer in hand a rectangle got a line layer beside it, in one colour."""
+    holds, layers, element = drawn_into(client, kind, shape)
+    assert holds == [True] and layers == 1
+    # In an area layer a shape without a fill burns only its outline.
+    assert bool(element["fill"]) == (kind == "raster" and shape in (RECT, pen(True)))
+
+
+def test_what_the_layer_in_hand_cannot_hold_gets_its_own(client):
+    holds, layers, _ = drawn_into(client, "image", RECT)
+    assert holds == [False] and layers == 2
+
+
+def test_a_drawing_in_an_area_layer_is_one_undo(client):
+    drawn_into(client, "raster", RECT)
+    client.post("/api/design/undo")
+    design = client.get("/api/design").json()
+    assert not design["elements"] and len(design["operations"]) == 1
+
+
+def test_of_two_layers_in_one_colour_the_chosen_one_is_in_hand(client):
+    """The row of the area was in hand, and the rectangle went to the cut layer: it was cut."""
+    client.post("/api/project/new", json={"discard": True})
+    of = lambda kind: client.post("/api/design/operations", json={"type": kind}).json()["id"]  # noqa: E731
+    cut, area = of("cut"), of("raster")
+    for layer in (cut, area):
+        client.patch(f"/api/design/operations/{layer}", json={"color": "#e5484d"})
+    in_hand = lambda: client.get("/api/design/palette").json()["default_layer"]  # noqa: E731
+    client.post("/api/design/palette", json={"color": "#e5484d"})
+    assert in_hand() == cut
+    client.post("/api/design/palette", json={"color": "#e5484d", "layer_id": area})
+    assert in_hand() == area
+    client.post(RECT[0], json=RECT[1])
+    holds = {o["id"]: len(o["element_ids"]) for o in client.get("/api/design").json()["operations"]}
+    assert holds == {cut: 0, area: 1}
+    client.delete(f"/api/design/operations/{area}")
+    assert in_hand() == cut
+
+
+def test_text_in_an_area_layer_is_filled_when_its_letters_have_an_inside(client):
+    """Without a fill only the outline of the letters burned."""
+    fonts = client.get("/api/design/fonts").json()
+    letters = next(f["file"] for f in fonts if f["file"].lower().endswith(".ttf"))
+    lines = next((f["file"] for f in fonts if f["file"].lower().endswith(".jhf")), None)
+    for font, filled in ((letters, True), (lines, False)):
+        if font is None:
+            continue
+        holds, layers, element = drawn_into(client, "raster", ("/api/design/elements", {
+            "type": "text", "text": "Hoi", "x_mm": 20, "y_mm": 40, "font_size_mm": 10,
+            "font": font}))
+        assert holds == [True] and layers == 1
+        assert bool(element["fill"]) == filled, font
+
+
+def test_a_layer_in_a_colour_outside_the_ten_stays_in_hand(client):
+    """The strip asks what the colour is, and that put it back on red."""
+    client.post("/api/project/new", json={"discard": True})
+    layer = client.post("/api/design/operations", json={"type": "engrave"}).json()["id"]
+    client.patch(f"/api/design/operations/{layer}", json={"color": "#123456"})
+    client.post("/api/design/palette", json={"color": "#123456"})
+    for _ in range(2):
+        assert client.get("/api/design/palette").json()["default_color"] == "#123456"
+    path, body = RECT
+    client.post(path, json=body)
+    (only,) = client.get("/api/design").json()["operations"]
+    assert only["id"] == layer and only["element_ids"]
+    # Without that layer no swatch would be on, so then it is one of the ten again.
+    client.delete(f"/api/design/operations/{layer}")
+    assert client.get("/api/design/palette").json()["default_color"] != "#123456"
