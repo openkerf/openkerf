@@ -31,6 +31,7 @@ from openkerf_api.ruida.link import (
     NEVER_SEEN_RUNNING,
     RuidaLink,
 )
+from openkerf_api.ruida.monitor import machine_state
 
 from ruida_peer import ruida_peer
 
@@ -65,6 +66,25 @@ def wait_for(predicate, timeout=3.0):
             return
         time.sleep(0.005)
     raise AssertionError("Timed out waiting")
+
+
+def busy_for_a_while(line, peer):
+    """
+    The controller says "busy" for five reads, however long those take.
+
+    A fixed 0.1 s was too short once, with the whole suite beside it: the job never saw its
+    machine at work and waited for `START_SECONDS`.
+    """
+    peer.state = "busy"
+    seen = set()
+
+    def often():
+        reading = line.monitor.reading(MEM_MACHINE_STATUS)
+        if reading is not None and machine_state(reading.value) == "running":
+            seen.add(reading.at)
+        return len(seen) >= 5
+
+    wait_for(often)
 
 
 def phase(link):
@@ -195,8 +215,7 @@ def test_the_phase_follows_the_emulators_words(line, peer):
     assert line.line_in_use() == "burning"
     sent_in_full(line)
     wait_for(lambda: phase(line) == "running")
-    peer.state = "busy"
-    time.sleep(0.15)
+    busy_for_a_while(line, peer)
     assert phase(line) == "running"
     peer.state = "hold"
     wait_for(lambda: phase(line) == "paused")
@@ -237,8 +256,7 @@ def test_idle_before_the_controller_begins_is_not_done(line, peer):
     answers = line.monitor.answers
     wait_for(lambda: line.monitor.answers >= answers + 12)  # four or more status words
     assert phase(line) == "running"
-    peer.state = "busy"
-    time.sleep(0.15)
+    busy_for_a_while(line, peer)
     peer.state = "idle"
     wait_for(lambda: phase(line) == "done")
     assert line.job()["detail"] is None
@@ -482,8 +500,7 @@ def test_one_job_at_a_time_and_nothing_else_beside_it(line, peer):
     with pytest.raises(ConnectionError, match=JOB_ON_LINE):
         line.start_job(golden("cut_3_passes"))
     assert line.job()["name"] == "first"
-    peer.state = "busy"
-    time.sleep(0.1)
+    busy_for_a_while(line, peer)
     peer.state = "idle"
     wait_for(lambda: phase(line) == "done")
     assert line.line_in_use() is None

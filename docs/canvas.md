@@ -5,7 +5,7 @@ work area to scale, the sheet of material lying in it, and everything you have d
 imported. This page covers the tools on the left, how you pick things up and change them,
 how the view moves, and how sheets work.
 
-![An empty bed with rulers in millimetres along the top and left, the tool rail on the left, and the words "Empty bed" in the middle with the buttons Open… and Add a design…](images/05-canvas-empty.png)
+![An empty bed with rulers in millimetres along the top and left, the tool rail on the left, and the words "Empty bed" in the middle with the buttons Choose material, Open… and Add a design…](images/05-canvas-empty.png)
 
 A fresh bed says **Empty bed**, with "Add a design, open a project, or draw with the tools
 on the left." and the buttons **Open…** and **Add a design…**. That block disappears as

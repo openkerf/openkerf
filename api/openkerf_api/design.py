@@ -70,6 +70,10 @@ LAYER_NAMES = {
 }
 
 
+#: The name the engine gives a raster layer it makes itself (`Elemental.classify`). It stood
+#: in every list, warning and question about a file with a filled shape.
+ENGINE_NAMES = re.compile(r"Standard-Raster|Auto-Raster #\d+")
+
 #: A layer that nobody named and that burns nothing but these is called after them.
 EFFECT_NAMES = {"effect hatch": "Hatch", "effect wobble": "Wobble"}
 
@@ -115,6 +119,7 @@ def operation_label(op) -> str:
         and label != plain
         and "{" not in label
         and not re.search(r"#[0-9a-fA-F]{6}", label)
+        and not ENGINE_NAMES.fullmatch(label)
     ):
         return label
     return EFFECT_NAMES.get(effects_only(op), plain)

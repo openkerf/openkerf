@@ -77,6 +77,11 @@ const WINDOWS: Window[] = [
 	{ key: 'gen.title', open: fromBed(/^Generators/) },
 	{ key: 'clipart.title', open: fromBed(/^Search clipart/) },
 	{ key: 'series.title', open: fromBed(/^Set up series/) },
+	{ key: 'tablet.title', open: (page) => page.getByRole('button', { name: 'Use on a tablet' }).click() },
+	{
+		key: 'status.disconnect.sure',
+		open: (page) => page.locator('.statusbar').getByRole('button', { name: 'Disconnect' }).click()
+	},
 	{ key: 'controller.files.title', open: fromBed(/^Files on the machine/) },
 	{
 		key: 'calibrate.title',

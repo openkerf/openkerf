@@ -1,10 +1,19 @@
 <script lang="ts">
 	import '$lib/tokens.css';
 	import { page } from '$app/stores';
+	import { afterNavigate, goto } from '$app/navigation';
+	import { codeIn } from '$lib/access';
 	import Welcome from '$components/Welcome.svelte';
 	import { i18n, t } from '$lib/i18n/index.svelte';
 
 	let { children } = $props();
+
+	// The access code out of the QR code is kept by now (+layout.ts). The router still has
+	// the address it came with, and would write the code back into the bar.
+	afterNavigate(({ to }) => {
+		if (to && codeIn(to.url.hash))
+			void goto(to.url.pathname + to.url.search, { replaceState: true, keepFocus: true, noScroll: true });
+	});
 
 	/**
 	 * The document's language follows the interface.

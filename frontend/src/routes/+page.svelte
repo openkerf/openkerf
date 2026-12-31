@@ -42,6 +42,7 @@
 	import Notice from '$components/Notice.svelte';
 	import MaterialLibrary from '$components/MaterialLibrary.svelte';
 	import ControllerFiles from '$components/ControllerFiles.svelte';
+	import TabletAccess from '$components/TabletAccess.svelte';
 	import Generators from '$components/Generators.svelte';
 	import CameraCalibration from '$components/CameraCalibration.svelte';
 	import Clipart from '$components/Clipart.svelte';
@@ -127,7 +128,7 @@ import { SeriesStore } from '$lib/series.svelte';
 		typeof localStorage === 'undefined' ? '' : (localStorage.getItem('openkerf.token') ?? '')
 	);
 
-	let canEdit = $derived(!control.needsToken);
+	let canEdit = $derived(!control.tokenProbleem);
 	let hasSelection = $derived(design.selectedIds.length > 0);
 	let tool = $state<Tool>('select');
 	// Cropping: the next drag frame crops the selected image.
@@ -270,6 +271,7 @@ import { SeriesStore } from '$lib/series.svelte';
 	let gridOpen = $state(false);
 	/** "On the machine": the files a Ruida keeps, read from its controller. */
 	let controllerOpen = $state(false);
+	let tabletOpen = $state(false);
 	let freshGrid = $state<number | null>(null);
 	/** Which half of the test grid window is up: making one, or reading a burned one. */
 	let gridView = $state<'make' | 'read'>('make');
@@ -1732,6 +1734,7 @@ import { SeriesStore } from '$lib/series.svelte';
 	{projects}
 	mayName={canEdit}
 	{projectMenu}
+	onTablet={control.capabilities?.lets_in ? () => (tabletOpen = true) : undefined}
 />
 <!-- *From this computer…*: a project file, or a drawing that becomes a project. -->
 <input
@@ -2208,6 +2211,7 @@ import { SeriesStore } from '$lib/series.svelte';
 					}}
 					onLayers={() => selectTab('layers')}
 					onTestGrid={makeGrid}
+					onMaterial={() => openPage('material')}
 					onBurnScreen={status.snapshot?.burn ? () => (burnScreen.open = true) : undefined}
 					onCutPath={() => (cutPathOpen = true)}
 					colorFor={(id) => design.colorFor(id)}
@@ -2424,6 +2428,7 @@ import { SeriesStore } from '$lib/series.svelte';
 <!-- What the Ruida keeps in its own memory. Read when it opens and on "Read again",
      never on a timer: every read talks to the machine. -->
 <ControllerFiles bind:open={controllerOpen} token={token()} />
+<TabletAccess bind:open={tabletOpen} />
 
 <TestGridWindow
 	bind:open={gridOpen}

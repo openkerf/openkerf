@@ -511,6 +511,7 @@ test('the translation is not accidentally still the source language', () => {
 	// the same is rare enough to be worth one line each.
 	const SAME = new Set([
 		'status.openkerf.live', // a product name and a word Dutch borrowed whole
+		'job.token.placeholder', // an example of a code
 		'canvas.bedSize', // "bed … mm": a unit, and a noun Dutch spells the same way
 		'setup.head.machines', // "OpenKerf — machines", a window title around the product name
 		'rotary.head', // "Rotary — OpenKerf", the same, and a rotary is a rotary in the workshop

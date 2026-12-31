@@ -229,6 +229,8 @@ def test_write_routes_are_limited_to_the_known_set(client):
         "/api/sheets",
         "/api/sheets/{sheet_id}/activate",
         "/api/sheets/{sheet_id}/move",
+        # On this computer only, see `access.py` and `test_access.py`.
+        "/api/access/code",
         "/api/camera/start",
         "/api/camera/stop",
         "/api/camera/calibrate",

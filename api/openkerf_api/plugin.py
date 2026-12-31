@@ -183,7 +183,7 @@ def plugin(kernel, lifecycle=None):
                 if token is None:
                     channel(
                         _(
-                            "Reachable from the network. Token for write actions: {token}"
+                            "Reachable from the network. Access code: {token}"
                         ).format(token=server.token)
                     )
                 else:

@@ -19,6 +19,7 @@ from .busy import the_line_is_in_use
 from .commands import CommandRunner
 from .link import is_ruida, links_for
 from .refusals import Refusal, fault, note
+from .status import StatusReader
 
 # Settings a first-time setup actually needs. Everything else stays available
 # through the full sheet listing, but the wizard leads with these.
@@ -183,6 +184,9 @@ class MachineManager:
                 "provider": getattr(device, "registered_path", None),
                 "active": device.path == active,
                 "configured": self._configured(device),
+                # What tells two machines apart: how big, and where it is.
+                "bed": StatusReader(self.kernel).bed(device),
+                "address": str(getattr(device, "address", "") or "") if is_ruida(device) else "",
             }
             for device in self.kernel.services("device")
         ]

@@ -149,7 +149,9 @@ def test_every_mutating_route_requires_the_write_guard(local_client):
     assert mutating, "there are write routes"
     for route in mutating:
         names = [getattr(d.call, "__name__", "") for d in route.dependant.dependencies]
-        assert "require_write" in names, f"{route.path} has no write guard"
+        # The two that show and change the code itself: the code is not enough for those.
+        guard = "only_here" if route.path.startswith("/api/access") else "require_write"
+        assert guard in names, f"{route.path} has no write guard"
 
 
 def test_machine_detection_is_not_a_write_route(local_client):

@@ -213,8 +213,10 @@ export const nl: Catalogue = {
 	'status.disconnect': 'Verbreken',
 	'status.disconnect.busy': 'Bezig met verbreken…',
 	'status.disconnect.title': 'Geef de laser vrij, bijvoorbeeld voor een ander programma',
-	'status.disconnect.ask':
-		'Verbinding met de laser verbreken? Hij kan intussen veranderen, dus controleer hem voordat je weer verbindt.',
+	'status.disconnect.sure': 'Verbinding met de laser verbreken?',
+	'status.disconnect.ask': 'Hij kan intussen veranderen, dus controleer hem voordat je weer verbindt.',
+	'status.disconnect.running':
+		'Er loopt een opdracht, en die gaat door. Stoppen kan dan alleen nog op de machine zelf.',
 	'status.disconnect.keep': 'Verbonden blijven',
 	'status.openkerf.live': 'Verbonden met OpenKerf',
 	'status.openkerf.away': 'Geen verbinding met OpenKerf',
@@ -678,7 +680,7 @@ export const nl: Catalogue = {
 	'job.forgetSpot': 'Deze plek verwijderen',
 	'job.nothing.title': 'Er is niets om te branden',
 	'job.adjust.title': 'Bijstellen tijdens de opdracht',
-	'job.token.placeholder': 'plak de toegangscode',
+	'job.token.placeholder': 'K7QM-4XRB',
 	'job.checklist.air': 'Afzuiging en air assist staan aan',
 	'job.layerAria': 'Laag {n}',
 	'job.checklist.workpiece': 'Materiaal ligt vlak en kan niet schuiven',
@@ -748,8 +750,26 @@ export const nl: Catalogue = {
 	'job.section.theJob': 'De opdracht',
 	'job.token.rejected': 'Deze toegangscode klopt niet',
 	'job.token.label': 'Toegangscode',
-	'job.token.rejectedHint': 'De juiste staat in het venster waarin OpenKerf draait.',
-	'job.token.hint': 'De code staat in het venster waarin OpenKerf draait.',
+	'job.token.hint':
+		'Druk op de computer waarop OpenKerf draait bovenaan op “Op een tablet gebruiken”. In dat venster staat de code.',
+	'job.token.own': 'Het is de code waarmee OpenKerf is gestart. Vraag het aan wie dat heeft ingesteld.',
+
+	'tablet.title': 'Op een tablet gebruiken',
+	'tablet.what':
+		'Werk op een tablet naast de laser. Die moet op hetzelfde netwerk zitten als deze computer.',
+	'tablet.open': 'Tablet toelaten',
+	'tablet.close': 'Geen tablets meer toelaten',
+	'tablet.scan': 'Richt de camera van de tablet op de code en open de link.',
+	'tablet.qr': 'QR-code met het adres en de toegangscode',
+	'tablet.address': 'Adres',
+	'tablet.byHand': 'Geen camera? Open het adres en vul de toegangscode in op het tabblad Branden.',
+	'tablet.care': 'Wie de toegangscode heeft, kan je ontwerp wijzigen en de laser starten.',
+	'tablet.look': 'Zonder code kunnen anderen op je netwerk wel meekijken, maar niets wijzigen.',
+	'tablet.stays': 'De code blijft hetzelfde tot je een nieuwe maakt.',
+	'tablet.renew': 'Nieuwe toegangscode',
+	'tablet.renewed': 'De oude code werkt niet meer. Scan met elke tablet opnieuw.',
+	'tablet.noNetwork':
+		'Deze computer zit nu niet op een netwerk. Zodra dat weer zo is, staat de code hier.',
 	'job.noRaster.one':
 		'De laag “{label}” wordt niet gebrand en de tijd ervan telt niet mee. Maak er een lijn- of snijlaag van.',
 	'job.noRaster.many':
@@ -2127,6 +2147,7 @@ export const nl: Catalogue = {
 	'setup.none.title': 'Nog geen machine',
 	'setup.none.body':
 		'Voeg je laser toe. OpenKerf weet dan hoe groot het bed is en wat de machine kan.',
+	'setup.bed': 'Bed {w} × {h} mm',
 	'setup.inUse': 'In gebruik',
 	'setup.use': 'Gebruiken',
 	'setup.settings': 'Instellingen',
@@ -2187,7 +2208,7 @@ export const nl: Catalogue = {
 	'error.serverGone':
 		'OpenKerf reageert niet, dus dit is niet aangekomen. Kijk of OpenKerf nog draait.',
 	'error.tokenRefused':
-		'Deze toegangscode klopt niet. De juiste staat in het venster waarin OpenKerf draait.',
+		'Deze toegangscode klopt niet. Vul de juiste in op het tabblad Branden.',
 	'error.tokenNeeded':
 		'Anderen op het netwerk kunnen bij deze OpenKerf. Vul de toegangscode in om verder te gaan.',
 	'error.machineRefused': 'De machine weigerde dit (foutcode {status}).',
@@ -3291,6 +3312,10 @@ export const nl: Catalogue = {
 	'api.tiles.sheetGone': 'Het vel van deze tegelreeks is weg of niet meer actief. Kies dat vel opnieuw, of stop de reeks.',
 	'api.tiles.stale': 'Het ontwerp of vel is gewijzigd nadat deze reeks begon. Maak dat ongedaan, of kies “Stoppen met tegels” en begin opnieuw op nieuw materiaal.',
 	'api.file.notChosen': 'Er is geen bestand gekozen. Kies eerst een bestand.',
+	'api.access.hereOnly': 'Dit kan alleen op de computer waarop OpenKerf draait.',
+	'api.access.wide': 'OpenKerf is gestart voor het hele netwerk. Start het opnieuw zonder dat om het te sluiten.',
+	'api.access.noNetwork': 'Deze computer zit niet op een netwerk. Verbind hem met de wifi waar de tablet op zit en probeer het opnieuw.',
+	'api.access.taken': 'Een ander programma op deze computer gebruikt poort {port} op het netwerk.',
 	'api.access.needed': 'Deze OpenKerf is beschermd, en de toegangscode ontbreekt of klopt niet. Vul de toegangscode in en probeer het opnieuw.',
 	'api.internal': 'Er ging iets mis in OpenKerf. Controleer of dit is gebeurd. De technische tekst staat op het tabblad Branden, onder “Meldingen van de machine”.',
 	// Wat de API meldt in een antwoord dat geen weigering is (`refusals.note`).

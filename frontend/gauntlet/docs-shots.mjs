@@ -877,6 +877,18 @@ await scene('25-language.png', '/?tab=design', {}, async (page) => {
 	await page.waitForTimeout(500);
 });
 
+// With an address and a code of nobody: the real ones belong in no picture.
+await scene('60-tablet.png', '/?tab=design', {}, async (page) => {
+	const qr = `3fc53b7f 304c6841 37490c5d 3747c35d 3740215d 3054f341 3fd5557f 20072800 32d077a0 2a16f069 3b4a5bbe 3604e5ce 2b6d0e6b 2f3f2a24 36f18427 3b179e9a 28e3da0a 2634c1c1 34d24d8b 22821ea3 334c31f4 201c3117 3fcb1952 3052771e 374029f8 375499d2 3744cbb9 304e7b8a 3fdecb82`
+		.split(' ')
+		.map((row) => parseInt(row, 16).toString(2).slice(1));
+	const now = { open: true, wanted: true, fixed: false, taken: false };
+	const body = { ...now, url: 'http://192.168.1.20:8080/', code: 'K7QM-4XRB', qr };
+	await page.route('**/api/access', (route) => route.fulfill({ json: body }));
+	await page.locator('button.tablet').click();
+	await page.locator('svg.qr').waitFor();
+});
+
 // The sheet tabs are only a row of tabs once there is more than one sheet, so this
 // shot makes two extra ones first. Cropped to the strip and the top of the bed:
 // full screen, the tabs are a 30-pixel band nobody will find.

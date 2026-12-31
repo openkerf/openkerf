@@ -596,7 +596,7 @@ def test_every_write_route_is_a_change_or_says_why_not(server):
         r"^/api/("
         r"job/(pause|resume|stop|adjust)|spooler/|printcut/|camera/"
         r"|machines|machine/(?!upload|frame)|tiling/(?!burn)"
-        r"|controller/|presetariat/|library/"
+        r"|controller/|presetariat/|library/|access(/code)?$"
         # It marks the change itself, only when a layer got a tested setting (`outcome._note`).
         r"|job/burning/outcome$"
         # The work stays on the bed, and what is saved is what was there before.

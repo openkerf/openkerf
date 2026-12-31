@@ -15,6 +15,8 @@ at once:
   name."
 """
 
+from types import SimpleNamespace
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -117,3 +119,14 @@ def test_the_route_refuses_it_with_the_code_in_the_header(client):
     assert refused.status_code == 409
     assert refused.headers["X-OpenKerf-Error"] == "layer.needsName"
     assert "name" in refused.json()["detail"].lower()
+
+
+@pytest.mark.parametrize("engine, shown", [
+    ("Standard-Raster", "Raster"),
+    ("Auto-Raster #1", "Raster"),
+    ("Standard-Raster for the lid", "Standard-Raster for the lid"),
+])
+def test_the_raster_layer_the_engine_makes_has_no_name(engine, shown):
+    """It stood in every list and question about a file with a filled shape."""
+    op = SimpleNamespace(type="op raster", label=engine, children=[])
+    assert operation_label(op) == shown
