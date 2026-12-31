@@ -68,6 +68,7 @@
 		onSortLayers,
 		onLayers,
 		onTestGrid,
+		onMaterial,
 		onBurnScreen
 	}: {
 		control: Controller;
@@ -135,6 +136,8 @@
 		onSortLayers?: () => void;
 		onLayers?: () => void;
 		onTestGrid?: () => void;
+		/** The material page: a starting value for every layer in three presses. */
+		onMaterial?: () => void;
 		/** The large picture of the job, for the tablet beside the laser. */
 		onBurnScreen?: () => void;
 	} = $props();
@@ -1100,14 +1103,13 @@
 				{control.rejected ? t('job.token.rejected') : t('job.token.label')}
 			</label>
 			<div class="token-row">
-				<input id="token" type="password" bind:value={tokenDraft} placeholder={t('job.token.placeholder')} />
+				<!-- To be read while it is typed over from another screen. -->
+				<input id="token" class="mono" type="text" autocomplete="off" autocapitalize={control.capabilities?.own_code ? 'off' : 'characters'} spellcheck="false" bind:value={tokenDraft} placeholder={control.capabilities?.own_code ? undefined : t('job.token.placeholder')} />
 				<button class="btn" onclick={() => control.saveToken(tokenDraft)}>{t('common.save')}</button>
 			</div>
 			<!-- An instruction: where to find the token. You need it to act, so it stays. -->
 			<p class="help">
-				{control.rejected
-					? t('job.token.rejectedHint')
-					: t('job.token.hint')}
+				{control.capabilities?.own_code ? t('job.token.own') : t('job.token.hint')}
 			</p>
 		</div>
 	{/if}
@@ -1272,6 +1274,9 @@
 							})}
 						</p>
 						<span class="ways">
+							{#if onMaterial}
+								<button class="btn mini" onclick={() => onMaterial?.()}>{t('topbar.material.choose')}</button>
+							{/if}
 							<button class="btn mini" onclick={() => onLayers?.()}>{t('job.toLayers')}</button>
 							<button class="btn mini" onclick={() => onTestGrid?.()}>{t('library.makeGrid')}</button>
 						</span>
@@ -2275,6 +2280,8 @@
 	/* ── The token ──────────────────────────────────────────────────────────── */
 	.token {
 		display: grid;
+		/* As wide as the card and no wider: the field pushed Save off a tablet. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-2);
 		margin-bottom: var(--space-3);
 		border-color: var(--warn-edge);
@@ -2288,6 +2295,7 @@
 	}
 	.token-row input {
 		flex: 1;
+		min-width: 0;
 	}
 
 	/* ── The progress block ─────────────────────────────────────────────────

@@ -183,6 +183,12 @@ export type Capabilities = {
 		files: boolean;
 		parameters: boolean;
 	};
+	/** Can a tablet be let in from this page: true on the computer OpenKerf runs on. */
+	lets_in?: boolean;
+	/** The code we sent along is not the right one (any more). */
+	code_refused?: boolean;
+	/** The code was given at the start (Docker), so no window of ours shows it. */
+	own_code?: boolean;
 	auth_required: boolean;
 };
 

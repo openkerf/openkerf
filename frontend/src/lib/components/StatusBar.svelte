@@ -2,6 +2,8 @@
 	import {
 		connectionWarning,
 		formatDuration,
+		jobBusy,
+		jobPhase,
 		machineConnection,
 		formatMm,
 		panelJob,
@@ -18,6 +20,7 @@
 	import { connection } from '$lib/connection.svelte';
 	import { t } from '$lib/i18n/index.svelte';
 	import ConnectionCard from './ConnectionCard.svelte';
+	import Dialog from './Dialog.svelte';
 	import Notice from './Message.svelte';
 
 	let {
@@ -225,26 +228,6 @@
 		{verbindingstekst}
 	</span>
 	{#if kanVerbinden}
-		{#if zekerVerbreken}
-			<span class="verbreek-ask">
-				{t('status.disconnect.ask')}
-				<!-- The shared ask row (`.ask-actions` in tokens.css). It stood the other way
-				     round — the verb that pulls the plug on the left and *Leave it* on the
-				     right — which is the reverse of every other question in the app. -->
-				<span class="ask-actions">
-					<button class="btn mini verbind" onclick={() => (zekerVerbreken = false)}>{t('status.disconnect.keep')}</button>
-					<button
-						class="btn mini danger verbind"
-						disabled={control.busy === 'disconnect'}
-						title={control.busy === 'disconnect' ? t('reason.busy') : undefined}
-						onclick={() => {
-							zekerVerbreken = false;
-							control.disconnect();
-						}}
-					>{t('status.disconnect')}</button>
-				</span>
-			</span>
-		{:else}
 			<!-- Connect is a plain small button. Disconnect is a ghost: it stays reachable
 			     while a job burns — the connection is yours to release — but it must not
 			     sit there as the most tempting thing in the bar. -->
@@ -267,7 +250,6 @@
 							? t('status.disconnect')
 							: t('status.connect')}
 			</button>
-		{/if}
 	{/if}
 	<!--
 		Pause and stop used to be here. They have gone to the top bar, where start
@@ -286,6 +268,26 @@
 		{connected ? t('status.openkerf.live') : t('status.openkerf.away')}
 	</span>
 </footer>
+
+<!-- In a window and not in the bar: there it was one line that did not wrap, and at 1024 both
+     answers lay past the edge of the screen. -->
+<Dialog title={t('status.disconnect.sure')} bind:open={zekerVerbreken} size="s">
+	{#if jobBusy(jobPhase(device, job, false))}
+		<p>{t('status.disconnect.running')}</p>
+	{/if}
+	<p>{t('status.disconnect.ask')}</p>
+	{#snippet footer()}
+		<!-- The way out first, as in every other question. -->
+		<button class="btn" onclick={() => (zekerVerbreken = false)}>{t('status.disconnect.keep')}</button>
+		<button
+			class="btn danger"
+			onclick={() => {
+				zekerVerbreken = false;
+				control.disconnect();
+			}}>{t('status.disconnect')}</button
+		>
+	{/snippet}
+</Dialog>
 
 <style>
 	/* Above the status bar, across the full width: this is about the whole page and
@@ -371,20 +373,12 @@
 	/* The shared small button, flattened to the bar on a desk (the bar is 28px) and
 	   back on the 44px floor beside the machine. */
 	.verbind {
+		/* Its word stuck out of a button of 52 px when the line dropped at 1024. */
+		flex: none;
 		min-height: max(22px, var(--target-min));
 		padding-block: 0;
 		margin-left: var(--space-1);
 	}
-	.verbreek-ask {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		margin-left: var(--space-1);
-		color: var(--text-1);
-	}
-	/* The bar is one line of small type; the row keeps its order and its alignment from
-	   tokens.css and only its gap is the bar's own. */
-	.verbreek-ask .ask-actions { gap: var(--space-1); }
 
 	/* Not yet connected is neither a fault nor a promise. The same muted tone as
 	   the rest of the bar, with an underline saying there is an explanation behind

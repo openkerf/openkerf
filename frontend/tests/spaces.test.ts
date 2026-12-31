@@ -210,10 +210,11 @@ test('the library: a setting you type in stands chosen in its material', async (
 		const dialog = page.locator('[role="dialog"]');
 		assert.equal(await dialog.locator('select').first().evaluate((s: HTMLSelectElement) => s.selectedOptions[0].text), 'Windows birch');
 		const inputs = dialog.locator('.grid input');
-		await inputs.nth(1).fill('17');
-		await inputs.nth(1).blur();
-		await inputs.nth(2).fill('57');
+		// Thickness, passes, speed, power.
+		await inputs.nth(2).fill('17');
 		await inputs.nth(2).blur();
+		await inputs.nth(3).fill('57');
+		await inputs.nth(3).blur();
 		await dialog.locator('footer .btn.primary').click();
 		await page.waitForSelector('.preset.chosen', { timeout: 10000 });
 		assert.match(await page.locator('.preset.chosen').innerText(), /17/);

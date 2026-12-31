@@ -500,21 +500,49 @@ tablet, look in the browser’s site settings." A notification the browser then
 swallows is reported as "The browser did not show the notification. Closing
 OpenKerf and opening it again often helps."
 
+## Use on a tablet
+
+The tablet button at the right of the top bar, on the computer OpenKerf runs on. Press
+**Let a tablet in**, point the camera of the tablet at the QR code and open the link: the
+tablet has the address and the access code at once. The tablet has to be on the same
+network as this computer.
+
+![The window Use on a tablet: a QR code on the left; beside it "Point the camera of the tablet at the code and open the link.", the address http://192.168.1.20:8080/ and the access code K7QM-4XRB. Under it the buttons New access code, Stop letting tablets in and Close.](images/60-tablet.png)
+
+It stays on when OpenKerf starts again, with the same code. **New access code** shuts out
+every tablet that had the old one; **Stop letting tablets in** closes it altogether. Whoever
+has the access code can change your design and start the laser. Without it, others on the
+network can still look, at your design, your library and the camera. So do not leave it open on
+a network you share with strangers. The line to the tablet is not encrypted.
+
+**When it goes wrong.** "This computer is not on a network. Connect it to the Wi-Fi the
+tablet is on, and try again." When the link does not open on the tablet, it is mostly on
+another network, such as one for guests, or the firewall of the computer holds it back: on a
+Mac, allow Python under System Settings, Network, Firewall. With a VPN on, try it without.
+
+The button is not there in a window narrower than 1024 pixels, on the tablet itself, nor when OpenKerf was started with a code of
+your own (`-t`, Docker) or without the built interface (`-f`). Behind a web server of your own on
+the same computer, always start it with `-t`: everybody then seems to come from this
+computer. Started with `-b 0.0.0.0` it shows the code and cannot be closed.
+
 ## The access code
 
 When OpenKerf is reachable from your network it asks for an access code
 before anything may change or move. Until it has one, the app is read-only:
 drawing tools are off, edits are refused, and the machine will not budge.
 
-The field is in the Burn tab, at the top, labelled "Access code", with the hint
-"The code is in the window OpenKerf runs in." Paste it, press Save, and the
-tools come to life.
+On the computer OpenKerf runs on itself you never need it. A tablet that scans the QR
+code gets it by itself; see [Use on a tablet](#use-on-a-tablet). Otherwise the field is in
+the Burn tab, at the top, labelled "Access code", with the hint "On the computer OpenKerf
+runs on, press “Use on a tablet” at the top. The code is in that window." Capitals and the
+dash do not matter. Press Save, and the tools come to life.
 
 ![The Burn tab with the job getting ready: the row "Material" reading "not entered for this sheet", a box "Cutting comes before engraving." with the button "Sort by burn order", the line "3 layers have settings that are not tested. Try them on scrap first.", a green "Prepare job 3:26" with a narrower arrow button joined to its right, a "Show cut path" button, the layer table with its speed, power and passes and, under those, a thumbnail of the sheet.](images/12-job-preflight.png)
 
 **When it goes wrong.** An access code OpenKerf does not accept turns the label into
-"This access code is not right" and the hint into "The right one is in the
-window OpenKerf runs in." The field stays, so you can put a different one in.
+"This access code is not right". The field stays, so you can put a different one in.
+With a code that was given at the start, as in Docker, the hint reads "It is the code
+OpenKerf was started with. Ask whoever set it up."
 Elsewhere a blocked edit reads "The access code is missing or wrong, so you
 cannot edit."; the machine buttons say "Enter the access code first"; the tool
 rail says "{name}: enter the access code first".

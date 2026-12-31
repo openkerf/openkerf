@@ -27,6 +27,9 @@ export type Machine = {
 	/** Set up by a human, or invented by the engine itself at startup? Absent on
 	 *  an older server. */
 	configured?: boolean;
+	bed?: { width_mm: number | null; height_mm: number | null };
+	/** Where a Ruida is on the network; empty for the others. */
+	address?: string;
 };
 
 export type SettingField = {

@@ -94,7 +94,7 @@ Above the list stand the search field, the filters, **New setting** and **More**
 Each of these but the photo is a view of its own inside the window, with **Back to the library**
 at the top.
 
-![The Material library window. Across the top a search field, the button New setting and a button More; under them the ticked box "Only settings for KH-5030 (emulated)". On the left the materials, each with the number of settings and a ⋯ button: Acrylaat (geëxtrudeerd) 3, Berkentriplex 5, MDF 2, and several at 0. On the right the settings with their thickness, material and kind, speed, power and a badge each: green Tested, grey Entered by you, amber Calculated, amber Imported. The engrave rows carry a small amber "other kind", because the layer they would land on cuts. At the foot "Use for" with "Layer 1 · Outline", the line "Choose a setting first" and the greyed-out button Use for “Outline”.](images/14-library.png)
+![The Material library window. Across the top a search field, the button New setting and a button More; under them the ticked box "Only settings for KH-5030 (emulated)". On the left the materials, each with the number of settings and a ⋯ button: Acrylaat (geëxtrudeerd) 3, Berkentriplex 5, MDF 2, and several at 0. On the right the settings with their thickness, material and kind, speed, power and a badge each: green Tested, grey Entered by you, amber Calculated, amber Imported. At the foot "Use for" with "Layer 1 · Outline", the line "Choose a setting first" and the greyed-out button Use for “Outline”.](images/14-library.png)
 
 Two checkboxes narrow the list, and both are starting points rather than walls: **Only settings for
 {machine}** shows the settings of the laser that is switched on now, and **Only settings for {material}**
@@ -172,8 +172,8 @@ they are not offered here and they do not count towards the number either: on a 
 with a 4 × 4 test grid the layer the panel calls **Layer 5** is **Layer 5** here too.
 
 A setting only goes to a layer of its own kind: 12 mm/s at 65% does something very different
-from 250 mm/s at 20%. A row of another kind has a small tag **other kind**, with the reason in
-its tooltip:
+from 250 mm/s at 20%. Choose a row of another kind and it gets a small tag
+**other kind**, with the reason in its tooltip:
 
 > This setting is for: {operation}. Layer {n} is another kind: {layerKind}.
 

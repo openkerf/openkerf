@@ -35,7 +35,8 @@
 		onOpenMaterial,
 		projects,
 		mayName = false,
-		projectMenu
+		projectMenu,
+		onTablet
 	}: {
 		device: Device | null;
 		state: MachineState;
@@ -86,6 +87,8 @@
 		mayName?: boolean;
 		/** The project menu's rows, from `projectMenu` in `actions.ts`. */
 		projectMenu: MenuList;
+		/** Let a tablet in; absent anywhere but on the computer OpenKerf runs on. */
+		onTablet?: () => void;
 	} = $props();
 
 	/**
@@ -485,6 +488,11 @@
 			<span class="btn-label stays">{t('transport.pause')}</span>
 		</button>
 	{/if}
+	{#if onTablet}
+		<button class="btn ghost icon tablet" title={t('tablet.title')} aria-label={t('tablet.title')} onclick={onTablet}>
+			<Icon name="tablet" />
+		</button>
+	{/if}
 	<LanguagePicker />
 </header>
 
@@ -515,6 +523,10 @@
 	/* Narrow screen: buttons show only their icon. The title is in the tooltip and the
 	   aria-label, so no meaning is lost. The bound is at 1200px, not at 900: on a 1024
 	   tablet the labels otherwise break over two lines and the bar grows with them. */
+	/* A narrow window on the computer itself: the project's name needs this room more. */
+	@media (max-width: 1023px) {
+		.topbar .tablet { display: none; }
+	}
 	@media (max-width: 1199px) {
 		/* `.topbar .frame .short`, three classes and not two: the `.btn-label.short
 		   { display: none }` default further down this file has two, and at equal

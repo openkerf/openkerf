@@ -37,13 +37,18 @@ def alone(method):
     return held
 
 
-def write_whole(path: Path, text: str) -> None:
-    """Write `text` to `path`: a reader gets the old file or the new one, never half of one."""
+def write_whole(path: Path, text: str, private: bool = False) -> None:
+    """
+    Write `text` to `path`: a reader gets the old file or the new one, never half of one.
+
+    `private` keeps it from the other people on this computer, from the first byte.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     # Of this thread alone, and beside the file: a rename does not cross a disk.
     staging = path.with_name(f".{path.name}.{threading.get_ident()}.new")
     try:
-        with open(staging, "w") as written:
+        opener = (lambda name, flags: os.open(name, flags, 0o600)) if private else None
+        with open(staging, "w", opener=opener) as written:
             written.write(text)
             written.flush()
             # On the disk before the name points at it, or a power cut leaves the new name on

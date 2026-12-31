@@ -25,7 +25,8 @@ import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
-from .auth import extract_token, generate_token, is_loopback, token_matches
+from .access import Access, from_here
+from .auth import extract_token
 from . import boardcode, picture
 from .commands import CommandError, CommandRunner
 from .design import DesignReader
@@ -473,10 +474,11 @@ class ApiServer:
         self.bridge = EventBridge()
         self.channel = kernel.channel("openkerf-api")
 
-        # Loopback means "this computer only", so a token would be friction
-        # without added safety. Anything wider and writes must be authenticated.
-        self.local_only = is_loopback(bind)
-        self.token = token or generate_token()
+        # This computer only, so a code would be friction without added safety. Anything
+        # wider and writes must be authenticated. Beside the library: about this computer.
+        self.access = Access(
+            Path(self.library.path).with_name("openkerf-access.json"), bind, port, token
+        )
         self._upload_dir = None
 
         self._server = None
@@ -492,6 +494,14 @@ class ApiServer:
         # After the opening above, and from here on after every change.
         self.document.settle = self._settle
         self._settle()
+
+    @property
+    def local_only(self) -> bool:
+        return not self.access.wide and not self.access.wanted
+
+    @property
+    def token(self) -> str:
+        return self.access.code
 
     # ------------------------------------------------------------------ app
 
@@ -927,9 +937,9 @@ class ApiServer:
             return answer(e, status)
 
         async def require_write(request: Request):
-            if self.local_only:
+            if not self.access.needed(request.scope):
                 return
-            if not token_matches(extract_token(request.headers), self.token):
+            if not self.access.fits(extract_token(request.headers)):
                 raise refuse_and_report(
                     DesignError(
                         "This OpenKerf is protected, and the access code is missing or "
@@ -958,6 +968,17 @@ class ApiServer:
                     raise refuse_and_report(e) from e
 
         write = [Depends(require_write), Depends(through_the_gate)]
+
+        async def only_here(request: Request):
+            """The code is shown, and the door opened, on this computer and nowhere else."""
+            if self.access.given or not from_here(request.scope):
+                raise refuse_and_report(
+                    DesignError(
+                        "This is only possible on the computer OpenKerf runs on.",
+                        code="access.hereOnly",
+                    ),
+                    status=403,
+                )
 
         def act(action, *args):
             """
@@ -1033,6 +1054,9 @@ class ApiServer:
                 yield
             finally:
                 heartbeat.cancel()
+                # Gone before the door shuts, or it opens another one behind our back.
+                await asyncio.gather(heartbeat, return_exceptions=True)
+                await self.access.shut()
 
         app = FastAPI(
             title="OpenKerf API",
@@ -1086,12 +1110,14 @@ class ApiServer:
             return snapshot
 
         @app.get("/api/capabilities")
-        def capabilities():
+        def capabilities(request: Request):
             """
             Which control actions the *active* device supports. pause/resume/
             estop are registered by the Ruida service, not by the kernel, so
             this changes when the user switches device.
             """
+            needed = self.access.needed(request.scope)
+            supplied = extract_token(request.headers)
             return {
                 "actions": self.commands.capabilities(),
                 "motion": self.motion.capabilities(),
@@ -1105,8 +1131,38 @@ class ApiServer:
                 "connection": self.motion.connection_capabilities(),
                 # Reading the controller's settings and stored files: a Ruida only.
                 "controller": self.controller.capabilities(),
-                "auth_required": not self.local_only,
+                "auth_required": needed,
+                # A code was sent along and it is not the right one (any more).
+                "code_refused": needed and supplied is not None
+                and not self.access.fits(supplied),
+                # A tablet can be let in from here (`access.py`). Not from a tablet, not with a
+                # code of somebody's own, and not when we have no page to show it.
+                "lets_in": not self.access.given and self.frontend is not None
+                and from_here(request.scope),
+                "own_code": bool(self.access.given),
             }
+
+        # ------------------------------------------------------- a tablet along
+
+        @app.get("/api/access", dependencies=[Depends(only_here)])
+        def access():
+            """The address, the code and the QR code for a tablet. See `access.py`."""
+            return self.access.state()
+
+        @app.put("/api/access", dependencies=[Depends(only_here)])
+        async def access_switch(body: dict):
+            """`open`: whether a tablet on this network can come in."""
+            try:
+                await self.access.switch(bool(body.get("open")))
+            except OUR_REFUSALS as e:
+                raise refuse_and_report(e) from e
+            return self.access.state()
+
+        @app.post("/api/access/code", dependencies=[Depends(only_here)])
+        def access_renew():
+            """Another code. Who had the old one has to scan again."""
+            self.access.renew()
+            return self.access.state()
 
         # ---------------------------------------------------------- write API
 
@@ -4378,6 +4434,10 @@ class ApiServer:
     async def _heartbeat(self):
         """Push a full snapshot periodically so clients converge after a miss."""
         while True:
+            try:
+                await self.access.settle()
+            except Exception as error:  # pragma: no cover - the heartbeat goes on
+                self.channel(f"The network door gave trouble: {error!r}")
             await asyncio.sleep(HEARTBEAT_SECONDS)
             if self.bridge.client_count:
                 await self.bridge.broadcast(
@@ -4391,6 +4451,7 @@ class ApiServer:
 
         self.document.gate.open()
         app = self.build_app()
+        self.access.serves(app)
         config = uvicorn.Config(
             app, host=self.bind, port=self.port, log_level="warning", access_log=False
         )
@@ -4415,9 +4476,9 @@ class ApiServer:
         self._write_before_ending()
         self.channel(f"OpenKerf API listening on http://{self.bind}:{self.port}/")
         if self.local_only:
-            self.channel("Write actions are open (bound to localhost).")
+            self.channel("Write actions are open (this computer only).")
         else:
-            self.channel(f"Write actions need this token: {self.token}")
+            self.channel("Write actions from the network need the access code.")
 
     def connect_once(self):
         """

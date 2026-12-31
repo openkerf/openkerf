@@ -111,8 +111,9 @@ keeps its source label.
 
 A layer at **100% power** that is not tested gets a box of its own, by number and name: "Layer 1 · Cut
 burns at 100% power, and that is not tested." That is what a new layer starts with. With it come
-two ways on: **Look at the layers**, and **Make a test grid** to find the power your material
-wants. You can still start.
+three ways on: **Choose material**, which gives the layers the values that belong to it,
+**Look at the layers**, and **Make a test grid** to find the power your material wants. You can
+still start.
 
 When something is cut loose before it is engraved, the same words as on the Layers tab stand
 here: "Cutting comes before engraving." followed by "A piece that is cut loose can shift before it is
@@ -353,7 +354,7 @@ numbers and the drawing are in sight together. In a narrow window they stand und
 All three carry the same explanation: "See the order of burning and where the
 head moves without burning".
 
-![The Cut path window. On the left the bed: a red square with a smaller red square inside it, a second red square to its right, an engraved bar below them, dashed grey lines running from one to the next, and the numbers 1, 2, 3 and 4, with the 1 on the inner square and the 2 on the one around it. The first two are drawn in solid red, the other two faint; a filled dot sits on the left edge of square 2. Under it a Play button, a scrubber at 0:35 of 1:09 and the line "The replay runs 3 times faster than the machine." On the right Time 1:09, Burning 1,230 mm, Moving 359.7 mm · 5% and Contours 4, the closed fold with the order as a list, the two layers with their speed and power and the closed fold "How exact is this?"](images/29-cutpath.png)
+![The Cut path window. On the left the work, drawn as large as fits: a red square with a smaller red square inside it, a second red square to its right, an engraved bar below them, dashed grey lines running from one to the next, and the numbers 1, 2, 3 and 4, with the 1 on the inner square and the 2 on the one around it. The first two are drawn in solid red, the other two faint; a filled dot sits on the left edge of square 2. Under it a Play button, a scrubber at 0:35 of 1:09, a button Whole bed and the line "The replay runs 3 times faster than the machine." On the right Time 1:09, Burning 1,230 mm, Moving 359.7 mm · 5% and Contours 4, the closed fold with the order as a list, the two layers with their speed and power and the closed fold "How exact is this?"](images/29-cutpath.png)
 
 The picture shows the work as large as it goes. **Whole bed** shows it where it lies, with
 the way the head travels to it.
@@ -486,9 +487,8 @@ button is: "Show outline moves the head sideways and turns the object."
 **When it goes wrong.**
 
 - Without an access code nothing can be written. The panel then shows a field, **Access
-  code**, with "The code is in the window OpenKerf runs in." A refused access code
-  says **This access code is not right** and "The right one is in the window
-  OpenKerf runs in."
+  code**, with where to find it. A refused access code says **This access code is not
+  right**. See [The access code](reference.md#the-access-code).
 - A known disconnected machine blocks **Start now**, including a connection lost after preparation. The check says: "The machine is not connected. Switch it on and connect it first."
   An unknown connection state still lets you start, because some lasers connect only then. Failed sends are not promised to restart automatically after reconnection.
 - When other work came on the bed a moment before you pressed, and this screen did not show
@@ -964,9 +964,9 @@ pause/stop controls remain separate; a local spooler entry is not proof of a wor
 connection. Head coordinates are marked as last seen while the connection is unconfirmed.
 
 **Connect** opens the line to the machine. **Disconnect** closes it, and it stays
-closed until you press **Connect** again. Its confirmation reads "Disconnect from
-the laser? It can change while disconnected, so check it before you connect
-again." Stop and inspect the machine itself if you cannot confirm its state
+closed until you press **Connect** again. It asks first: "It can change while
+disconnected, so check it before you connect again." During a job it adds that you can then
+only stop the machine with its own button. Stop and inspect the machine itself if you cannot confirm its state
 through the connection.
 
 **On a Ruida.** When OpenKerf starts and the active machine is a Ruida with an

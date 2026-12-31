@@ -224,8 +224,10 @@ export const en = {
 	'status.disconnect': 'Disconnect',
 	'status.disconnect.busy': 'Disconnecting…',
 	'status.disconnect.title': 'Release the laser, for example for another program',
-	'status.disconnect.ask':
-		'Disconnect from the laser? It can change while disconnected, so check it before you connect again.',
+	'status.disconnect.sure': 'Disconnect from the laser?',
+	'status.disconnect.ask': 'It can change while disconnected, so check it before you connect again.',
+	'status.disconnect.running':
+		'A job is running, and it goes on. You can then only stop it at the machine.',
 	'status.disconnect.keep': 'Stay connected',
 	'status.openkerf.live': 'Connected to OpenKerf',
 	'status.openkerf.away': 'No connection to OpenKerf',
@@ -705,7 +707,7 @@ export const en = {
 	'job.forgetSpot': 'Remove this position',
 	'job.nothing.title': 'There is nothing to burn',
 	'job.adjust.title': 'Adjust during the job',
-	'job.token.placeholder': 'paste the access code',
+	'job.token.placeholder': 'K7QM-4XRB',
 	'job.checklist.air': 'Extraction and air assist are on',
 	'job.layerAria': 'Layer {n}',
 	'job.checklist.workpiece': 'Material lies flat and cannot move',
@@ -789,8 +791,26 @@ export const en = {
 	'job.section.theJob': 'The job',
 	'job.token.rejected': 'This access code is not right',
 	'job.token.label': 'Access code',
-	'job.token.rejectedHint': 'The right one is in the window OpenKerf runs in.',
-	'job.token.hint': 'The code is in the window OpenKerf runs in.',
+	'job.token.hint':
+		'On the computer OpenKerf runs on, press “Use on a tablet” at the top. The code is in that window.',
+	'job.token.own': 'It is the code OpenKerf was started with. Ask whoever set it up.',
+
+	'tablet.title': 'Use on a tablet',
+	'tablet.what':
+		'Work on a tablet beside the laser. It has to be on the same network as this computer.',
+	'tablet.open': 'Let a tablet in',
+	'tablet.close': 'Stop letting tablets in',
+	'tablet.scan': 'Point the camera of the tablet at the code and open the link.',
+	'tablet.qr': 'QR code with the address and the access code',
+	'tablet.address': 'Address',
+	'tablet.byHand': 'No camera? Open the address and enter the access code on the Burn tab.',
+	'tablet.care': 'Whoever has the access code can change your design and start the laser.',
+	'tablet.look': 'Without it, others on your network can look but not change anything.',
+	'tablet.stays': 'The code stays the same until you make a new one.',
+	'tablet.renew': 'New access code',
+	'tablet.renewed': 'The old code no longer works. Scan again with every tablet.',
+	'tablet.noNetwork':
+		'This computer is not on a network now. As soon as it is, the code comes back here.',
 	'job.noRaster.one':
 		'The layer “{label}” will not burn and its time is not counted. Make it a line or cut layer.',
 	'job.noRaster.many':
@@ -2211,6 +2231,7 @@ export const en = {
 	'setup.none.title': 'No machine yet',
 	'setup.none.body':
 		'Add your laser. OpenKerf then knows how big the bed is and what the machine can do.',
+	'setup.bed': '{w} × {h} mm bed',
 	'setup.inUse': 'In use',
 	'setup.use': 'Use',
 	'setup.settings': 'Settings',
@@ -2270,7 +2291,7 @@ export const en = {
 	'error.serverGone':
 		'OpenKerf is not responding, so this did not arrive. Check whether OpenKerf is still running.',
 	'error.tokenRefused':
-		'This access code is not right. You find the right one in the window OpenKerf runs in.',
+		'This access code is not right. Enter the right one on the Burn tab.',
 	'error.tokenNeeded':
 		'Others on the network can reach this OpenKerf. Enter the access code before you go on.',
 	'error.machineRefused': 'The machine refused this (error code {status}).',
@@ -3475,6 +3496,10 @@ export const en = {
 	'api.tiles.sheetGone': 'The sheet of this tile run is gone or no longer active. Choose that sheet again, or stop the run.',
 	'api.tiles.stale': 'The design or sheet changed after this tile run started. Undo that change. Otherwise press “Stop these tiles” and start again on new material.',
 	'api.file.notChosen': 'No file has been chosen. Choose a file first.',
+	'api.access.hereOnly': 'This is only possible on the computer OpenKerf runs on.',
+	'api.access.wide': 'OpenKerf was started for the whole network. Start it again without that to close it.',
+	'api.access.noNetwork': 'This computer is not on a network. Connect it to the Wi-Fi the tablet is on, and try again.',
+	'api.access.taken': 'Another program on this computer uses port {port} on the network.',
 	'api.access.needed': 'This OpenKerf is protected, and the access code is missing or wrong. Fill in the access code and try again.',
 	'api.internal': 'Something went wrong in OpenKerf. Check whether this was done. The technical text is on the Burn tab, under “Messages from the machine”.',
 	// What the API says in an answer that is not a refusal (`refusals.note`): a warning, or

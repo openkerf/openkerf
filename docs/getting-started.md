@@ -247,7 +247,7 @@ to rotate; the arrow keys move 0.1 mm, and 1 mm with shift held.
 
 > **When a tool is greyed out.** Every tool except Select needs write access, and
 > the tooltip then reads "{label}: enter the access code first". The access code is
-> filled in on the Burn tab of the right-hand panel, under "Access code"; OpenKerf prints it in its own window when it starts.
+> filled in on the Burn tab of the right-hand panel, under "Access code"; see [Use on a tablet](reference.md#use-on-a-tablet).
 
 **Add a file.** **Add a design…**, on the empty bed and in the project menu, reads a
 file into the sheet you are working on: SVG, DXF, RD, EGV, G-code, LBRN, EZD, XCS and the common image
@@ -394,7 +394,7 @@ again.
 **Prepare job**, the one filled button on that tab, does not start anything. It
 arms the job — see "Burning" below.
 
-![The Burn tab: the row "Material" reading "not entered for this sheet", a box "Cutting comes before engraving." with the button "Sort by burn order", the line "3 layers have settings that are not tested. Try them on scrap first.", then the filled "Prepare job 3:26" with a plain arrow button joined to its right-hand end, and under it a "Show cut path" button, the table of layers with mm/s, %, passes and source, and a small picture of the sheet with "Sheet 1 500 × 300 mm" and "work 295 × 176 mm" under it](images/12-job-preflight.png)
+![The Burn tab: the row "Material" reading "not entered for this sheet", a box "Cutting comes before engraving." with the button "Sort by burn order", the line "3 layers have settings that are not tested. Try them on scrap first.", then the filled "Prepare job 3:26" with a plain arrow button joined to its right-hand end, and under it a "Show cut path" button, the table of layers, each with its kind under its name, with mm/s, %, passes and source, and a small picture of the sheet with "Sheet 1 500 × 300 mm" and "work 295 × 176 mm" under it](images/12-job-preflight.png)
 
 From top to bottom it holds:
 
@@ -518,8 +518,9 @@ connected. Check that first."
 > with the button on the machine." There is a **Try again now** button, and it
 > retries by itself as well.
 
-> **Before you disconnect on purpose.** OpenKerf asks: "Disconnect from the laser?
-> It can change while disconnected, so check it before you connect again."
+> **Before you disconnect on purpose.** OpenKerf asks: "Disconnect from the laser?"
+> During a job it says as well: "A job is running, and it goes on. You can then only stop it
+> at the machine."
 
 Connecting, disconnecting and the move controls beside them are covered in
 [Burning](job.md#connect-and-disconnect).

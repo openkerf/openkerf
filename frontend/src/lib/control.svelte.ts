@@ -108,12 +108,19 @@ export class Controller {
 		if (typeof localStorage !== 'undefined') {
 			localStorage.setItem(TOKEN_KEY, this.token);
 		}
+		// Asked at once: a typing error took the field away and left every tool on.
+		void this.refreshCapabilities();
 	}
 
 	async refreshCapabilities() {
 		try {
-			const response = await fetch('/api/capabilities');
-			if (response.ok) this.capabilities = await response.json();
+			const sent = this.token;
+			const response = await fetch('/api/capabilities', { headers: this.#headers() });
+			if (!response.ok) return;
+			const able: Capabilities = await response.json();
+			this.capabilities = able;
+			// About the code that was sent, and that may be another one by now.
+			if (sent === this.token && able.code_refused !== undefined) this.rejected = able.code_refused;
 		} catch {
 			// What the machine can do does not change because we cannot hear it. Forgetting it
 			// turned one Stop off while the other stayed on; whether a button reaches

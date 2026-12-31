@@ -1918,20 +1918,12 @@
 	{#if view === 'new' && draft}
 		<div class="entry">
 		<div class="grid" bind:this={newForm}>
-			<label class="field-label wide">
+			<label class="field-label">
 				<span>{t('library.material')}</span>
 				<select bind:value={draft.material_id}>
 					<option value={null}>{t('library.pickMaterialOption')}</option>
 					{#each library.materials as material (material.id)}
 						<option value={material.id}>{material.name}</option>
-					{/each}
-				</select>
-			</label>
-			<label class="field-label">
-				<span>{t('library.operation')}</span>
-				<select bind:value={draft.operation}>
-					{#each operationChoices() as op (op.value)}
-						<option value={op.value}>{op.label}</option>
 					{/each}
 				</select>
 			</label>
@@ -1941,6 +1933,21 @@
 				step={0.5}
 				min={0}
 				bind:value={draft.thickness_mm}
+			/>
+			<label class="field-label">
+				<span>{t('library.operation')}</span>
+				<select bind:value={draft.operation}>
+					{#each operationChoices() as op (op.value)}
+						<option value={op.value}>{op.label}</option>
+					{/each}
+				</select>
+			</label>
+			<NumberField
+				label={t('library.passes')}
+				step={1}
+				whole
+				min={1}
+				bind:value={draft.passes}
 			/>
 			<NumberField
 				label={t('library.speed')}
@@ -1956,13 +1963,6 @@
 				min={1}
 				max={100}
 				bind:value={draft.power_percent}
-			/>
-			<NumberField
-				label={t('library.passes')}
-				step={1}
-				whole
-				min={1}
-				bind:value={draft.passes}
 			/>
 			{#if draft.operation === 'graveren-raster'}
 				<NumberField

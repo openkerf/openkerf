@@ -7,9 +7,10 @@ export default defineConfig({
 	plugins: [sveltekit()],
 	server: {
 		// In dev the frontend runs on 5173 and the engine on 8080; proxying keeps
-		// the app's own URLs identical to how it is served in production.
+		// the app's own URLs identical to how it is served in production. The host stays
+		// the page's own: OpenKerf holds it against the origin (`access.py`).
 		proxy: {
-			'/api': { target: API, changeOrigin: true, ws: true }
+			'/api': { target: API, ws: true }
 		}
 	}
 });

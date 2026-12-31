@@ -19,6 +19,17 @@
 	let eigen = $derived(store.machines.filter((m) => m.configured !== false));
 	let placeholder = $derived(store.machines.find((m) => m.configured === false) ?? null);
 
+	/** What tells two machines apart: the bed, and where a Ruida is on the network. */
+	function about(machine: Machine): string {
+		const { width_mm: w, height_mm: h } = machine.bed ?? {};
+		return [
+			w && h ? t('setup.bed', { w: i18n.number(w, 0), h: i18n.number(h, 0) }) : '',
+			machine.address ?? ''
+		]
+			.filter(Boolean)
+			.join(' · ');
+	}
+
 	async function useMachine(machine: Machine) {
 		if (await store.activate(machine.path)) await store.loadMachines();
 	}
@@ -181,7 +192,7 @@
 				<li>
 					<div class="who">
 						<div class="name" title={machine.label}>{machine.label}</div>
-						<div class="help mono">{machine.path}</div>
+						<div class="help">{about(machine)}</div>
 					</div>
 					<div class="verbs">
 						<!-- "In use" is a state, so a badge and never the accent. -->

@@ -3,8 +3,8 @@ Write-action protection.
 
 Reading is always open. Writing — anything that moves the machine or queues a
 job — needs a token as soon as the API is reachable beyond this computer.
-Binding to localhost keeps a local session frictionless; binding to 0.0.0.0 so
-the phone can reach it is exactly when a stray request becomes dangerous.
+A session on this computer alone is frictionless; a tablet that can reach it is exactly
+when a stray request becomes dangerous. Who needs the code, and which one: `access.py`.
 """
 
 import ipaddress
@@ -22,10 +22,6 @@ def is_loopback(bind: str) -> bool:
         return False
 
 
-def generate_token() -> str:
-    return secrets.token_urlsafe(24)
-
-
 def extract_token(headers) -> str | None:
     """Accept either `Authorization: Bearer <token>` or `X-OpenKerf-Token`."""
     header = headers.get("authorization")
@@ -38,4 +34,4 @@ def token_matches(supplied: str | None, expected: str) -> bool:
     if not supplied:
         return False
     # Constant-time: token comparison should not leak length or prefix.
-    return secrets.compare_digest(supplied, expected)
+    return secrets.compare_digest(supplied.encode(), expected.encode())

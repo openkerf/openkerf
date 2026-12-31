@@ -57,8 +57,9 @@ cd frontend && npm install && npm run dev
 ```
 
 The interface then runs on `http://localhost:5173` and talks to the API through a proxy.
-To reach it from a tablet next to the machine, start the engine with
-`openkerf -p 8080 -b 0.0.0.0`.
+For a tablet next to the machine there is a button in the app, when the engine
+starts with the built interface (`npm run build`, then `-f frontend/build`); see
+[Use on a tablet](docs/reference.md#use-on-a-tablet).
 
 Only one program may talk to a Ruida at a time. Stop any other OpenKerf, LightBurn or
 MeerK40t connected to the same controller before you connect this one; see

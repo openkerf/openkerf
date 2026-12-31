@@ -49,6 +49,7 @@
 		onSortLayers,
 		onLayers,
 		onTestGrid,
+		onMaterial,
 		onBurnScreen
 	}: {
 		device: Device | null;
@@ -96,6 +97,7 @@
 		onSortLayers?: () => void;
 		onLayers?: () => void;
 		onTestGrid?: () => void;
+		onMaterial?: () => void;
 		onBurnScreen?: () => void;
 	} = $props();
 
@@ -127,7 +129,7 @@
      now is the thing you came to this panel for. `SeriesRun` decides that for itself
      off the run in the status payload, the same way `TileRun` does. -->
 <SeriesRun {series} />
-<JobControls {control} {device} {series} job={activeJob} {revision} {nothingBurns} {designLoaded} {sheetName} bind:preflight {onJog} {onHome} {onUnlock} {onLock} {onFocus} {onCutPath} {colorFor} {profile} {selectedIds} {tiling} {sheetId} {onSortLayers} {onLayers} {onTestGrid} {onBurnScreen} />
+<JobControls {control} {device} {series} job={activeJob} {revision} {nothingBurns} {designLoaded} {sheetName} bind:preflight {onJog} {onHome} {onUnlock} {onLock} {onFocus} {onCutPath} {colorFor} {profile} {selectedIds} {tiling} {sheetId} {onSortLayers} {onLayers} {onTestGrid} {onMaterial} {onBurnScreen} />
 
 <!-- Only when there is something to report. "Spooler — nothing in the queue"
      under a block that already says nothing is running says it twice. -->
