@@ -19,6 +19,7 @@ import {
 	enclosed,
 	flatten,
 	pickAt,
+	shapeAround,
 	segmentTouchesBox,
 	touched,
 	type Selectable
@@ -153,4 +154,19 @@ test('equally near: the smallest, then the topmost', () => {
 	assert.equal(pickAt([twin, hole], 40, 30, 1), 'twin');
 	assert.equal(distanceTo(hole, 50, 30), 10);
 	assert.equal(distanceTo(panel, 50, 30), 0);
+});
+
+test('a click on no line takes the smallest closed shape around it', () => {
+	const panel = rect('panel', 0, 0, 100, 60);
+	const hole = rect('hole', 40, 20, 60, 40);
+	assert.equal(shapeAround([hole, panel], 50, 30), 'hole');
+	assert.equal(shapeAround([hole, panel], 10, 10), 'panel');
+	assert.equal(shapeAround([hole, panel], 110, 10), null);
+	assert.equal(shapeAround([{ ...hole, hidden: true }, { ...panel, locked: true }], 50, 30), null);
+	// An open line has no inside, however round it is.
+	const bow = { id: 'bow', bounds: [0, 0, 20, 10], path: 'M 0,0 A 10,10 0 0 0 20,0' };
+	assert.equal(shapeAround([bow], 10, 4), null);
+	assert.equal(shapeAround([{ ...bow, path: `${bow.path} Z` }], 10, 4), 'bow');
+	// Between the letters of a text is on the text.
+	assert.equal(shapeAround([{ ...bow, text: true }, panel], 10, 9), 'bow');
 });

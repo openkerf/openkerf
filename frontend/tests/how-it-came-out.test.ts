@@ -81,6 +81,10 @@ test('after a job it asks once per setting, and an answer goes from the other sc
 	const kept = await get(`/api/library/presets?material_id=${material.id}`);
 	assert.deepEqual(kept.map((one: { tested: boolean; tested_in: string }) => [one.tested, one.tested_in]), [[true, 'job']]);
 
+	// Loaded again, the page still knows that the job is done and what is left to ask.
+	await desk.page.reload();
+	await line.locator('b').waitFor({ timeout: 10000 });
+
 	// "Not well" keeps nothing, and says so.
 	await desk.page.waitForTimeout(600);
 	await line.getByRole('button', { name: 'Not well' }).click();
@@ -159,4 +163,21 @@ test('on a tablet the bars are one row each, with aligning behind one button', a
 	const left = (await get('/api/design')).elements.map((one: { x_mm: number }) => Math.round(one.x_mm));
 	assert.equal(new Set(left).size, 1, String(left));
 	await close();
+});
+
+test('a job whose line was gone is not called done, also after a reload', async (t) => {
+	if (!reachable) return noServer(t, BASE);
+	await untested();
+	await running(95);
+	const { page } = await open(browser, DESK, 'en', undefined, false, 'job');
+	await page.waitForTimeout(2500);
+	await state({ connection: 'disconnected', phase: 'idle', job: null });
+	await page.waitForTimeout(2500);
+	await page.reload();
+	await page.waitForTimeout(2500);
+	await rest();
+	await page.locator('.job-ended').waitFor({ timeout: 8000 });
+	assert.match((await page.locator('.job-ended').textContent()) ?? '', /did not hear how/);
+	assert.equal(await page.locator('.job-ended .came-out').count(), 0);
+	await page.context().close();
 });

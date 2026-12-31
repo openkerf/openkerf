@@ -1177,7 +1177,7 @@
 
 {#if !selected && elements.length}
 	<div class="section">
-		<p class="help">{t('panel.nothingSelected')}</p>
+		<EmptyState icon={false} title={t('reason.nothingSelected')} text={t('panel.nothingSelected')} />
 	</div>
 {/if}
 

@@ -154,7 +154,8 @@ by a job: OpenKerf tries once when it starts, and otherwise when you press **Con
 connected is refused rather than connecting it. Other lasers open their line when
 work first goes to them.
 
-If the sheet you have does not match the new bed, it asks "Make your sheet as large as
+The empty sheet a new project starts with gets the size of the new bed by itself. When there is
+work on it, or you gave it a name, a size, a material or a thickness, it asks "Make your sheet as large as
 this bed?" with **Keep sheet** or **Resize sheet**. Why the two may rightly differ — a
 sheet is the piece of material you put in, not the bed itself — is behind **Why?**.
 

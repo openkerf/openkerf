@@ -20,6 +20,7 @@
 		library,
 		sheet,
 		elements = 0,
+		canEdit = true,
 		onBack,
 		onMaterial,
 		onRemoved
@@ -31,6 +32,7 @@
 		 *  moment of deleting, `countOnServer()` asks the server, because this value lags
 		 *  briefly after a sheet switch. */
 		elements?: number;
+		canEdit?: boolean;
 		onBack: () => void;
 		/** The page of the material, the one the chip in the top bar opens (decision B1). */
 		onMaterial: () => void;
@@ -55,6 +57,8 @@
 	const margin = new Field(() => String(sheet.tiling?.margin_mm ?? 10));
 	const overlap = new Field(() => String(sheet.tiling?.overlap_mm ?? 25));
 	const marker = new Field(() => String(sheet.tiling?.marker_size_mm ?? 8));
+
+	let why = $derived(canEdit ? undefined : t('reason.needsToken'));
 
 	/** Under which part a refusal stands. */
 	let part = $state<'size' | 'tiling' | 'removing'>('size');
@@ -153,6 +157,8 @@
 			<input
 				type="text"
 				bind:value={name.value}
+				disabled={!canEdit}
+				title={why}
 				onchange={() => save(name, 'size', { name: name.value })}
 			/>
 		</label>
@@ -162,6 +168,8 @@
 			step={10}
 			min={5}
 			bind:value={width.value}
+			disabled={!canEdit}
+			{why}
 			onchange={(v) => save(width, 'size', { width_mm: Number(v) })}
 		/>
 		<NumberField
@@ -170,6 +178,8 @@
 			step={10}
 			min={5}
 			bind:value={height.value}
+			disabled={!canEdit}
+			{why}
 			onchange={(v) => save(height, 'size', { height_mm: Number(v) })}
 		/>
 		{@render refusal('size')}
@@ -177,7 +187,7 @@
 		     only raise the question which is the real one. -->
 		<div class="field-label wide">
 			<span id="sheet-material">{t('library.material')}</span>
-			<button class="btn material" aria-describedby="sheet-material" onclick={onMaterial}>
+			<button class="btn material" aria-describedby="sheet-material" disabled={!canEdit} title={why} onclick={onMaterial}>
 				<span
 					>{material ?? t('topbar.material.choose')}{sheet.thickness_mm === null
 						? ''
@@ -201,6 +211,8 @@
 		<NumberField
 			label={t('sheets.tiling.margin')}
 			bind:value={margin.value}
+			disabled={!canEdit}
+			{why}
 			step={1}
 			min={0}
 			max={100}
@@ -209,6 +221,8 @@
 		<NumberField
 			label={t('sheets.tiling.overlap')}
 			bind:value={overlap.value}
+			disabled={!canEdit}
+			{why}
 			step={1}
 			min={0}
 			onchange={(v) => save(overlap, 'tiling', { tiling: { overlap_mm: Number(v) } })}
@@ -216,6 +230,8 @@
 		<NumberField
 			label={t('sheets.tiling.marker')}
 			bind:value={marker.value}
+			disabled={!canEdit}
+			{why}
 			step={1}
 			min={1}
 			onchange={(v) => save(marker, 'tiling', { tiling: { marker_size_mm: Number(v) } })}
@@ -256,8 +272,8 @@
 		<button
 			class="btn mini danger drop"
 			bind:this={drop}
-			disabled={sheets.sheets.length < 2}
-			title={sheets.sheets.length < 2 ? t('sheets.needsOne') : undefined}
+			disabled={!canEdit || sheets.sheets.length < 2}
+			title={why ?? (sheets.sheets.length < 2 ? t('sheets.needsOne') : undefined)}
 			onclick={() => askOrGo(sheet.id)}>{t('sheets.removeSheet')}</button
 		>
 	{/if}

@@ -117,7 +117,7 @@ A second note warns about weight: a drawing built from more than 400 separate pa
 
 ### When it goes wrong
 
-- A search that returns nothing: `Nothing found. English words often give more results.` Before you have searched at all: `Type a word and press Enter.`
+- A search that returns nothing: `No clipart found`, with `English words often give more results.` Before you have searched at all: `Type a word above and press Enter.`
 - One collection down while the others answer: `{reason} You do see the other results.` — in the picture above, `{source} gave an answer OpenKerf cannot read.`
 - An SVG MeerK40t cannot read at all is refused, with the notes about what it contained appended to the reason.
 - Only the three collections are fetched. An address pasted from elsewhere is refused, with the advice to pick a drawing from the search window instead.

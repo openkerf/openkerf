@@ -48,9 +48,9 @@ test('an empty bed asks to add something and not to select', async (t) => {
 	const { page, close } = await open(browser, DESK, 'en', undefined, false, 'design');
 	const panel = page.locator('.panel');
 	await panel.getByText('Nothing to edit yet').waitFor();
-	assert.equal(await panel.getByText('Nothing is selected.').count(), 0);
+	assert.equal(await panel.getByText('Nothing is selected', { exact: true }).count(), 0);
 	await send('POST', '/api/design/elements', { type: 'rect', x_mm: 40, y_mm: 40, width_mm: 40, height_mm: 30 });
-	await panel.getByText('Nothing is selected.').waitFor();
+	await panel.getByText('Nothing is selected', { exact: true }).waitFor();
 	await close();
 });
 

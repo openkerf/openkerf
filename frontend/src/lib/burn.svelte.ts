@@ -28,6 +28,31 @@ type Burning = CutPathAnswer & { id?: string; asks?: Ask[] };
 /** `over`: it is gone and nobody said how. Never read as done. */
 export type Outcome = 'done' | 'stopped' | 'failed' | 'over';
 
+/** What a tab remembers of its last job, to go on with after a reload. */
+type Kept = {
+	burn: string;
+	device: string;
+	job: Job;
+	heard: number;
+	before: number | null;
+	outcome: Outcome | null;
+	ended: JobEnded | null;
+	seen: boolean;
+	answered: string[];
+	/** The line was gone for a while, or Stop was pressed: then it did not just get through. */
+	lost: boolean;
+	stop: boolean;
+};
+const KEPT = 'openkerf.burn';
+
+function recall(): Kept | null {
+	try {
+		return JSON.parse(sessionStorage.getItem(KEPT) ?? 'null') as Kept | null;
+	} catch {
+		return null;
+	}
+}
+
 export class BurnScreen {
 	open = $state(false);
 	/** The job on the screen: the running one, or the last thing heard of it. */
@@ -65,6 +90,48 @@ export class BurnScreen {
 	#lost = false;
 	#stop = false;
 	#gone = 0;
+	/** What this tab knew before it was loaded again. */
+	#was: Kept | null = recall();
+
+	/** For this tab: a reload took the question away while nobody had answered it. */
+	#keep() {
+		if (!this.#burn || !this.#device || !this.job) return;
+		const now: Kept = {
+			burn: this.#burn,
+			device: this.#device,
+			job: $state.snapshot(this.job) as Job,
+			heard: this.heard,
+			before: this.#before,
+			outcome: this.outcome,
+			ended: this.ended,
+			seen: this.seen,
+			answered: this.#answered,
+			lost: this.#lost,
+			stop: this.#stop
+		};
+		try {
+			sessionStorage.setItem(KEPT, JSON.stringify(now));
+		} catch {
+			// Without storage it is as it was: a reload forgets.
+		}
+	}
+
+	/** Take up what the page knew before it was loaded again, if that burn is still the last. */
+	#resume(was: Kept, device: string | null, burn: string | null) {
+		if (was.burn !== burn || was.device !== device) return;
+		this.#burn = burn;
+		this.job = was.job;
+		this.heard = was.heard;
+		this.#before = was.before;
+		this.#answered = was.answered;
+		this.outcome = was.outcome;
+		this.ended = was.ended;
+		this.seen = was.seen;
+		this.#lost = was.lost;
+		this.#stop = was.stop;
+		this.#under = was.outcome === null;
+		void this.#load(burn);
+	}
 
 	/**
 	 * One heartbeat. `beside`: this screen stands beside the laser (a tablet), so a job
@@ -105,13 +172,21 @@ export class BurnScreen {
 			this.job = seen;
 			this.heard = Date.now();
 			this.#before = ended?.finished ?? null;
+			this.#was = null;
+			this.#keep();
 			return;
+		}
+		if (this.#was) {
+			const was = this.#was;
+			this.#was = null;
+			this.#resume(was, device.path, burn);
 		}
 		if (!this.#under) return;
 		// A line that is gone says nothing about the job: wait for it (`gridRun.status`).
 		const line = device.connection?.state;
 		if (line === 'disconnected' || line === 'connecting') {
 			this.#lost = true;
+			this.#keep();
 			return;
 		}
 		this.#under = false;
@@ -126,6 +201,7 @@ export class BurnScreen {
 			const there = burn === this.#burn && !this.#lost;
 			this.outcome = there && this.job && gotThrough(this.job, (Date.now() - this.heard) / 1000) ? 'done' : 'over';
 		}
+		this.#keep();
 	}
 
 	/** Away from this screen. Whoever closes it after the end has seen the end. */
@@ -133,12 +209,14 @@ export class BurnScreen {
 		this.open = false;
 		this.verdict = null;
 		if (this.outcome !== null) this.seen = true;
+		this.#keep();
 	}
 
 	/** The line above the bed is closed, and the questions on it with it. */
 	dismiss() {
 		this.close();
 		this.#answered = [...this.#answered, ...this.asks.map((ask) => ask.id)];
+		this.#keep();
 	}
 
 	/** "Well" goes into the library as tested; "not well" keeps nothing. True when it is kept. */
@@ -185,6 +263,7 @@ export class BurnScreen {
 		// The heartbeat without the job can be here before the answer to the button.
 		const just = Date.now() - this.#gone < 5000;
 		if (just && (this.outcome === 'done' || this.outcome === 'over')) this.outcome = 'stopped';
+		this.#keep();
 	}
 
 	async #load(burn: string | null) {

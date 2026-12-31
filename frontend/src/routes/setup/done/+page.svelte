@@ -87,6 +87,27 @@
 				(state.devices ?? []).find((d: { active: boolean }) => d.active);
 			if (dev?.bed?.width_mm > 0 && dev?.bed?.height_mm > 0)
 				bed = { w: dev.bed.width_mm, h: dev.bed.height_mm };
+			// The sheet a new project starts with: as large as the bed of a machine we know,
+			// and nobody said or drew anything on it. Then there is no choice to make. Any
+			// other size is somebody's own, an offcut for one.
+			const only = sheets.sheets.length === 1 && sheets.active;
+			// 310 × 210 is the bed of the machine the engine starts with before there is one.
+			const beds: { width_mm: number; height_mm: number }[] = [
+				{ width_mm: 310, height_mm: 210 },
+				...(state.devices ?? []).flatMap((d: { bed?: { width_mm: number; height_mm: number } }) => d.bed ?? [])
+			];
+			const aBed = beds.some(
+				(one) =>
+					only &&
+					Math.abs(one.width_mm - only.width_mm) < 0.5 &&
+					Math.abs(one.height_mm - only.height_mm) < 0.5
+			);
+			const asMade =
+				only && aBed && only.name === 'Sheet 1' && only.material_id === null && only.thickness_mm === null;
+			if (sheetQuestion && asMade) {
+				const work = await fetch('/api/design');
+				if (work.ok && (await work.json()).elements?.length === 0) await useBedSize();
+			}
 		} catch {
 			/* without a bed size we do not ask the question — better nothing than a guess */
 		}

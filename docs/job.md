@@ -634,7 +634,7 @@ with the speed, the power and the material under it. **Well, keep as tested** ke
 material library as a tested setting, and the layer no longer says "not tested". **Not well** keeps
 nothing: "Nothing is kept. A test grid shows which values do work." You can also leave the
 question alone. It is only asked when the sheet has a material and a thickness, and after a job
-that ran to its end. A page that you reload after the job no longer asks.
+that ran to its end.
 
 ![The burn screen on a tablet after a job: "Done", 100%, and under it the question how one layer came out, with its speed, power and material, and two large buttons, Well, keep as tested and Not well](images/59-came-out.png)
 

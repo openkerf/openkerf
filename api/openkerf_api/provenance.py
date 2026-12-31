@@ -21,10 +21,11 @@ provenance than a wrong one.
 from __future__ import annotations
 
 import json
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .files import write_whole
+from .files import alone, write_whole
 
 # More generous than a rounding difference, tighter than a deliberate adjustment. The
 # engine keeps power in per mille, so 0.1% is the finest step there is.
@@ -35,6 +36,7 @@ POWER_SLACK = 0.1
 class Provenance:
     def __init__(self, path: Path | str):
         self.path = Path(path)
+        self._alone = threading.RLock()
 
     # ------------------------------------------------------------- opslag
 
@@ -50,6 +52,7 @@ class Provenance:
 
     # ------------------------------------------------------------ noteren
 
+    @alone
     def record(self, sheet_id: str | None, operation_id: str | None, preset: dict) -> None:
         """Remember that this preset was put on this layer of this sheet."""
         if not sheet_id or not operation_id:
@@ -77,6 +80,7 @@ class Provenance:
         }
         self._write(data)
 
+    @alone
     def forget_sheet(self, sheet_id: str) -> None:
         """
         A deleted sheet takes its notes with it.
@@ -88,12 +92,14 @@ class Provenance:
         if data.pop(sheet_id, None) is not None:
             self._write(data)
 
+    @alone
     def forget_layer(self, sheet_id: str | None, operation_id: str) -> None:
         """The next layer can get the id of one that is gone, and is not that layer."""
         data = self._read()
         if data.get(sheet_id or "", {}).pop(operation_id, None) is not None:
             self._write(data)
 
+    @alone
     def clear(self) -> None:
         """
         All the notes gone — on a new project.
@@ -121,6 +127,7 @@ class Provenance:
             {"library": library, "sheets": self._read()}, indent=1, ensure_ascii=False
         ).encode()
 
+    @alone
     def import_from(self, bundle, library: str | None) -> None:
         """
         The notes of the project that is opened, and of no other.
