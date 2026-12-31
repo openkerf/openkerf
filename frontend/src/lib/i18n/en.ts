@@ -1408,6 +1408,8 @@ export const en = {
 	'library.material': 'Material',
 	'library.pickMaterialOption': 'Choose a material',
 	'library.operation': 'Kind of layer',
+	'library.manual.from': 'Start from a setting you have',
+	'library.manual.fromRow': '{mm} mm · {operation}',
 	'library.manual.note': 'Values you enter yourself are not measured. The setting shows that.',
 	'library.manual.needsNumbers': 'Enter a speed and a power first',
 	'library.manual.speed': 'Enter a speed above 0 mm/s',

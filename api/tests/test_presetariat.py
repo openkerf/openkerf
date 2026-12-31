@@ -580,7 +580,7 @@ def test_the_offer_works_with_no_network_and_no_release(tmp_path):
     answer = catalogue.catalogue()
 
     assert answer["from_seed"] is True
-    assert answer["count"] == 26, answer["count"]
+    assert answer["count"] == 53, answer["count"]
     assert answer["stale"] is True and answer["error"]
     # And the licence travels with it, because CC-BY without the credit is not CC-BY.
     assert answer["license"] == "CC-BY-4.0"

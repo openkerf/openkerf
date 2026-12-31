@@ -1,30 +1,77 @@
 {
  "schema_version": 2,
- "version": "8c289c02516c",
- "released_at": "2026-08-23",
+ "version": "8c289c02516c+50w",
+ "released_at": "2026-12-31",
  "license": "CC-BY-4.0",
  "license_url": "https://creativecommons.org/licenses/by/4.0/",
  "attribution": "The Presetariat contributors (openkerf/presetariat)",
  "counts": {
   "measured": 0,
-  "starting_point": 26
+  "starting_point": 53
  },
  "starter": [
-  "berkentriplex-3mm-snijden-co2-80w",
-  "berkentriplex-3mm-graveren-raster-co2-80w",
-  "berkentriplex-6mm-snijden-co2-80w",
-  "populieren-triplex-3mm-snijden-co2-80w",
-  "mdf-3mm-snijden-co2-80w",
-  "mdf-3mm-graveren-vector-co2-80w",
-  "acrylaat-gegoten-3mm-snijden-co2-80w",
+  "acrylaat-gegoten-3mm-graveren-vector-co2-50w",
   "acrylaat-gegoten-3mm-graveren-vector-co2-80w",
+  "acrylaat-gegoten-3mm-snijden-co2-50w",
+  "acrylaat-gegoten-3mm-snijden-co2-80w",
+  "berkentriplex-3mm-graveren-raster-co2-50w",
+  "berkentriplex-3mm-graveren-raster-co2-80w",
+  "berkentriplex-3mm-snijden-co2-50w",
+  "berkentriplex-3mm-snijden-co2-80w",
+  "berkentriplex-6mm-snijden-co2-50w",
+  "berkentriplex-6mm-snijden-co2-80w",
+  "karton-2mm-snijden-co2-50w",
   "karton-2mm-snijden-co2-80w",
-  "papier-0p3mm-snijden-co2-80w",
+  "leer-plantaardig-gelooid-2mm-snijden-co2-50w",
   "leer-plantaardig-gelooid-2mm-snijden-co2-80w",
+  "mdf-3mm-graveren-vector-co2-50w",
+  "mdf-3mm-graveren-vector-co2-80w",
+  "mdf-3mm-snijden-co2-50w",
+  "mdf-3mm-snijden-co2-80w",
+  "papier-0p3mm-snijden-co2-50w",
+  "papier-0p3mm-snijden-co2-80w",
+  "populieren-triplex-3mm-snijden-co2-50w",
+  "populieren-triplex-3mm-snijden-co2-80w",
+  "vilt-wol-3mm-snijden-co2-50w",
   "vilt-wol-3mm-snijden-co2-80w"
  ],
  "boards": [],
  "presets": [
+  {
+   "id": "acrylaat-geextrudeerd-3mm-snijden-co2-50w",
+   "material": "Acrylaat (geëxtrudeerd)",
+   "synonyms": [
+    "extruded acrylic",
+    "XT"
+   ],
+   "thickness_mm": 3,
+   "operation": "snijden",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 10,
+   "power_percent": 70,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published for 40 to 60 W, kind of acrylic not stated: 10 mm/s at 70% (GetLaserQuote), 15 to 20 at 55 to 85% (RedShift, 60 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
   {
    "id": "acrylaat-geextrudeerd-3mm-snijden-co2-80w",
    "material": "Acrylaat (geëxtrudeerd)",
@@ -56,6 +103,42 @@
    "board": null,
    "measured_at": null,
    "catalogued_at": "2026-08-23",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
+   "id": "acrylaat-gegoten-3mm-graveren-vector-co2-50w",
+   "material": "Acrylaat (gegoten)",
+   "synonyms": [
+    "plexiglas",
+    "PMMA",
+    "cast acrylic"
+   ],
+   "thickness_mm": 3,
+   "operation": "graveren-vector",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 250,
+   "power_percent": 30,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published for 40 to 60 W: 250 mm/s at 25% (GetLaserQuote), 275 at 22% (Monport, 55 W), 450 at 20 to 30% (Thunder, 40 and 60 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
    "result": null,
    "derived_from": null,
    "verified_by": []
@@ -97,6 +180,42 @@
    "verified_by": []
   },
   {
+   "id": "acrylaat-gegoten-3mm-snijden-co2-50w",
+   "material": "Acrylaat (gegoten)",
+   "synonyms": [
+    "plexiglas",
+    "PMMA",
+    "cast acrylic"
+   ],
+   "thickness_mm": 3,
+   "operation": "snijden",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 9,
+   "power_percent": 75,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published for 40 to 50 W: 6 to 10 mm/s at 70 to 80% (OMTech), 8 to 10 at 70% (CTR Lasers), 10 at 80% (Make Stuff Now). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
    "id": "acrylaat-gegoten-3mm-snijden-co2-80w",
    "material": "Acrylaat (gegoten)",
    "synonyms": [
@@ -128,6 +247,42 @@
    "board": null,
    "measured_at": null,
    "catalogued_at": "2026-08-23",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
+   "id": "acrylaat-gegoten-5mm-snijden-co2-50w",
+   "material": "Acrylaat (gegoten)",
+   "synonyms": [
+    "plexiglas",
+    "PMMA",
+    "cast acrylic"
+   ],
+   "thickness_mm": 5,
+   "operation": "snijden",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 6,
+   "power_percent": 80,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 6 mm/s at 85% (GetLaserQuote, 40 to 60 W), 5 to 8 at 80% for 4.5 to 6 mm (Make Stuff Now, 50 W), 9 at 90% (Thunder, 60 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
    "result": null,
    "derived_from": null,
    "verified_by": []
@@ -169,6 +324,42 @@
    "verified_by": []
   },
   {
+   "id": "acrylaat-gegoten-8mm-snijden-co2-50w",
+   "material": "Acrylaat (gegoten)",
+   "synonyms": [
+    "plexiglas",
+    "PMMA",
+    "cast acrylic"
+   ],
+   "thickness_mm": 8,
+   "operation": "snijden",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 3,
+   "power_percent": 85,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 3 mm/s at 80% for 8 to 10 mm (Make Stuff Now, 50 W), 3 at 90% for 10 mm (Thunder, 60 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
    "id": "acrylaat-gegoten-8mm-snijden-co2-80w",
    "material": "Acrylaat (gegoten)",
    "synonyms": [
@@ -200,6 +391,41 @@
    "board": null,
    "measured_at": null,
    "catalogued_at": "2026-08-23",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
+   "id": "berkentriplex-3mm-graveren-raster-co2-50w",
+   "material": "Berkentriplex",
+   "synonyms": [
+    "berken multiplex",
+    "birch plywood"
+   ],
+   "thickness_mm": 3,
+   "operation": "graveren-raster",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 300,
+   "power_percent": 25,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published for 40 to 60 W: 200 to 350 mm/s at 20 to 40% (OMTech), 250 at 25% (GetLaserQuote), 400 at 20% (Thunder, 60 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
    "result": null,
    "derived_from": null,
    "verified_by": []
@@ -240,6 +466,41 @@
    "verified_by": []
   },
   {
+   "id": "berkentriplex-3mm-graveren-vector-co2-50w",
+   "material": "Berkentriplex",
+   "synonyms": [
+    "berken multiplex",
+    "birch plywood"
+   ],
+   "thickness_mm": 3,
+   "operation": "graveren-vector",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 250,
+   "power_percent": 30,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 200 mm/s at 40% for softer wood (Make Stuff Now, 50 W), 250 at 25% (GetLaserQuote, 40 to 60 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
    "id": "berkentriplex-3mm-graveren-vector-co2-80w",
    "material": "Berkentriplex",
    "synonyms": [
@@ -270,6 +531,41 @@
    "board": null,
    "measured_at": null,
    "catalogued_at": "2026-08-23",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
+   "id": "berkentriplex-3mm-snijden-co2-50w",
+   "material": "Berkentriplex",
+   "synonyms": [
+    "berken multiplex",
+    "birch plywood"
+   ],
+   "thickness_mm": 3,
+   "operation": "snijden",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 12,
+   "power_percent": 75,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 10 to 12 mm/s at 70% (CTR Lasers, 50 W), 10 to 15 at 80 to 90% (OMTech, 40 to 50 W), 12 at 70% (GetLaserQuote, 40 to 60 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
    "result": null,
    "derived_from": null,
    "verified_by": []
@@ -310,6 +606,41 @@
    "verified_by": []
   },
   {
+   "id": "berkentriplex-4mm-snijden-co2-50w",
+   "material": "Berkentriplex",
+   "synonyms": [
+    "berken multiplex",
+    "birch plywood"
+   ],
+   "thickness_mm": 4,
+   "operation": "snijden",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 9,
+   "power_percent": 80,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published for 4.5 mm: 11 mm/s at 60% (Thunder, 40 W), 15 at 90% (Thunder, 60 W); taken slower, to be sure it cuts through. Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
    "id": "berkentriplex-4mm-snijden-co2-80w",
    "material": "Berkentriplex",
    "synonyms": [
@@ -340,6 +671,41 @@
    "board": null,
    "measured_at": null,
    "catalogued_at": "2026-08-23",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
+   "id": "berkentriplex-6mm-snijden-co2-50w",
+   "material": "Berkentriplex",
+   "synonyms": [
+    "berken multiplex",
+    "birch plywood"
+   ],
+   "thickness_mm": 6,
+   "operation": "snijden",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 6,
+   "power_percent": 85,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 5 mm/s at 80% for 6 mm softer wood (Make Stuff Now, 50 W), 8 to 12 at 70 to 90% (RedShift, 60 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
    "result": null,
    "derived_from": null,
    "verified_by": []
@@ -380,6 +746,40 @@
    "verified_by": []
   },
   {
+   "id": "geanodiseerd-aluminium-markeren-co2-50w",
+   "material": "Geanodiseerd aluminium",
+   "synonyms": [
+    "anodised aluminium"
+   ],
+   "thickness_mm": null,
+   "operation": "markeren",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 400,
+   "power_percent": 30,
+   "passes": 1,
+   "air_assist": false,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 400 mm/s at 30% (Thunder, 40 W), 500 at 25% (Thunder, 60 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
    "id": "geanodiseerd-aluminium-markeren-co2-80w",
    "material": "Geanodiseerd aluminium",
    "synonyms": [
@@ -414,6 +814,40 @@
    "verified_by": []
   },
   {
+   "id": "glas-markeren-co2-50w",
+   "material": "Glas",
+   "synonyms": [
+    "glass"
+   ],
+   "thickness_mm": null,
+   "operation": "markeren",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 250,
+   "power_percent": 25,
+   "passes": 1,
+   "air_assist": false,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published for 40 to 60 W: 300 mm/s at 20% (OMTech), 200 at 30% (GetLaserQuote), 200 at 20% (Thunder, 40 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
    "id": "glas-markeren-co2-80w",
    "material": "Glas",
    "synonyms": [
@@ -443,6 +877,41 @@
    "board": null,
    "measured_at": null,
    "catalogued_at": "2026-08-23",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
+   "id": "karton-2mm-snijden-co2-50w",
+   "material": "Karton",
+   "synonyms": [
+    "cardboard",
+    "grijsbord"
+   ],
+   "thickness_mm": 2,
+   "operation": "snijden",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 35,
+   "power_percent": 60,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published for 50 W: 35 mm/s at 70% for 2 mm corrugated (Make Stuff Now), 40 to 100 at 30 to 70% for 3 mm (CTR Lasers). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
    "result": null,
    "derived_from": null,
    "verified_by": []
@@ -483,6 +952,40 @@
    "verified_by": []
   },
   {
+   "id": "kurk-3mm-snijden-co2-50w",
+   "material": "Kurk",
+   "synonyms": [
+    "cork"
+   ],
+   "thickness_mm": 3,
+   "operation": "snijden",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 25,
+   "power_percent": 30,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 20 to 40 mm/s at 20 to 30% (Tyvok), 30 at 25% for 60 to 80 W (1Laser); Thunder cuts it at 100 mm/s and 90% with 55 W. Cork darkens quickly. Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
    "id": "kurk-3mm-snijden-co2-80w",
    "material": "Kurk",
    "synonyms": [
@@ -512,6 +1015,42 @@
    "board": null,
    "measured_at": null,
    "catalogued_at": "2026-08-23",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
+   "id": "leer-plantaardig-gelooid-2mm-graveren-vector-co2-50w",
+   "material": "Leer (plantaardig gelooid)",
+   "synonyms": [
+    "leather",
+    "veg-tan",
+    "veg-tan leather"
+   ],
+   "thickness_mm": 2,
+   "operation": "graveren-vector",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 250,
+   "power_percent": 20,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 200 mm/s at 15% (Make Stuff Now, 50 W), 350 at 19% (Monport, 55 W), 500 at 18% (Thunder, 60 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
    "result": null,
    "derived_from": null,
    "verified_by": []
@@ -553,6 +1092,42 @@
    "verified_by": []
   },
   {
+   "id": "leer-plantaardig-gelooid-2mm-snijden-co2-50w",
+   "material": "Leer (plantaardig gelooid)",
+   "synonyms": [
+    "leather",
+    "veg-tan",
+    "veg-tan leather"
+   ],
+   "thickness_mm": 2,
+   "operation": "snijden",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 20,
+   "power_percent": 50,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 20 mm/s at 40% (GetLaserQuote, 40 to 60 W), 20 at 50% for thin leather (Make Stuff Now, 50 W), 25 to 30 at 40 to 50% (OMTech, 40 to 60 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
    "id": "leer-plantaardig-gelooid-2mm-snijden-co2-80w",
    "material": "Leer (plantaardig gelooid)",
    "synonyms": [
@@ -584,6 +1159,78 @@
    "board": null,
    "measured_at": null,
    "catalogued_at": "2026-08-23",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
+   "id": "leer-plantaardig-gelooid-3mm-snijden-co2-50w",
+   "material": "Leer (plantaardig gelooid)",
+   "synonyms": [
+    "leather",
+    "veg-tan",
+    "veg-tan leather"
+   ],
+   "thickness_mm": 3,
+   "operation": "snijden",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 10,
+   "power_percent": 75,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 10 mm/s at 60% for thick cowhide (Make Stuff Now, 50 W), 15 to 20 at 80 to 90% in 2 to 3 passes (OMTech, 40 to 60 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
+   "id": "massief-eiken-6mm-graveren-vector-co2-50w",
+   "material": "Massief eiken",
+   "synonyms": [
+    "oak",
+    "eikenhout",
+    "solid oak"
+   ],
+   "thickness_mm": 6,
+   "operation": "graveren-vector",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 200,
+   "power_percent": 40,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published for hardwood: 150 to 250 mm/s at 30 to 50% (OMTech, 40 to 60 W), 200 at 60% (Make Stuff Now, 50 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
    "result": null,
    "derived_from": null,
    "verified_by": []
@@ -625,6 +1272,42 @@
    "verified_by": []
   },
   {
+   "id": "massief-eiken-6mm-snijden-co2-50w",
+   "material": "Massief eiken",
+   "synonyms": [
+    "oak",
+    "eikenhout",
+    "solid oak"
+   ],
+   "thickness_mm": 6,
+   "operation": "snijden",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 3,
+   "power_percent": 85,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 3 mm/s at 80% for 6 mm dense hardwood (Make Stuff Now, 50 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
    "id": "massief-eiken-6mm-snijden-co2-80w",
    "material": "Massief eiken",
    "synonyms": [
@@ -656,6 +1339,41 @@
    "board": null,
    "measured_at": null,
    "catalogued_at": "2026-08-23",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
+   "id": "mdf-3mm-graveren-vector-co2-50w",
+   "material": "MDF",
+   "synonyms": [
+    "medium density fibreboard",
+    "mdf"
+   ],
+   "thickness_mm": 3,
+   "operation": "graveren-vector",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 300,
+   "power_percent": 20,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 300 mm/s at 18% (Reticle Red, 40 W), 400 at 22% (Thunder, 60 W), 500 at 25% (Thunder, 40 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
    "result": null,
    "derived_from": null,
    "verified_by": []
@@ -696,6 +1414,41 @@
    "verified_by": []
   },
   {
+   "id": "mdf-3mm-snijden-co2-50w",
+   "material": "MDF",
+   "synonyms": [
+    "medium density fibreboard",
+    "mdf"
+   ],
+   "thickness_mm": 3,
+   "operation": "snijden",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 10,
+   "power_percent": 75,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 10 to 15 mm/s at 70% (CTR Lasers, 50 W), 12 to 20 at 60 to 85% (RedShift, 60 W), 15 at 90% for 2.3 mm (Thunder, 60 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
    "id": "mdf-3mm-snijden-co2-80w",
    "material": "MDF",
    "synonyms": [
@@ -726,6 +1479,41 @@
    "board": null,
    "measured_at": null,
    "catalogued_at": "2026-08-23",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
+   "id": "mdf-6mm-snijden-co2-50w",
+   "material": "MDF",
+   "synonyms": [
+    "medium density fibreboard",
+    "mdf"
+   ],
+   "thickness_mm": 6,
+   "operation": "snijden",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 6,
+   "power_percent": 90,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 10 mm/s at full power (LaserUser, 50 W), 8 to 12 at 70 to 90% (RedShift, 60 W); taken slower, because some 50 W tubes did not get through. Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
    "result": null,
    "derived_from": null,
    "verified_by": []
@@ -766,6 +1554,41 @@
    "verified_by": []
   },
   {
+   "id": "papier-0p3mm-snijden-co2-50w",
+   "material": "Papier",
+   "synonyms": [
+    "paper",
+    "kaartpapier"
+   ],
+   "thickness_mm": 0.3,
+   "operation": "snijden",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 80,
+   "power_percent": 20,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 60 to 100 mm/s at 10 to 15% (Photo2Vector), 100 at 50% for thin card (Make Stuff Now, 50 W), 200 at 20% for 0.1 mm (Thunder, 60 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
    "id": "papier-0p3mm-snijden-co2-80w",
    "material": "Papier",
    "synonyms": [
@@ -801,6 +1624,40 @@
    "verified_by": []
   },
   {
+   "id": "populieren-triplex-3mm-snijden-co2-50w",
+   "material": "Populieren triplex",
+   "synonyms": [
+    "poplar plywood"
+   ],
+   "thickness_mm": 3,
+   "operation": "snijden",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 14,
+   "power_percent": 70,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published for plywood, kind of wood not stated: 12 mm/s at 70% (GetLaserQuote, 40 to 60 W), 15 to 20 at 60 to 80% (Photo2Vector). Poplar is lighter than birch. Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
    "id": "populieren-triplex-3mm-snijden-co2-80w",
    "material": "Populieren triplex",
    "synonyms": [
@@ -830,6 +1687,41 @@
    "board": null,
    "measured_at": null,
    "catalogued_at": "2026-08-23",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
+   "id": "rubber-lasergraveerbaar-2p3mm-graveren-raster-co2-50w",
+   "material": "Rubber (lasergraveerbaar)",
+   "synonyms": [
+    "laser rubber",
+    "stempelrubber"
+   ],
+   "thickness_mm": 2.3,
+   "operation": "graveren-raster",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 300,
+   "power_percent": 50,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 300 mm/s at 40% (Thunder, 40 W), 500 at 70% (Thunder, 60 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
    "result": null,
    "derived_from": null,
    "verified_by": []
@@ -870,6 +1762,41 @@
    "verified_by": []
   },
   {
+   "id": "steen-leisteen-graveren-vector-co2-50w",
+   "material": "Steen (leisteen)",
+   "synonyms": [
+    "slate",
+    "leisteen"
+   ],
+   "thickness_mm": null,
+   "operation": "graveren-vector",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 250,
+   "power_percent": 45,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 250 to 350 mm/s at 30 to 40% (Photo2Vector), 200 at 50% for stone (Reticle Red, 60 W), 500 at 35% for granite (Thunder, 60 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
    "id": "steen-leisteen-graveren-vector-co2-80w",
    "material": "Steen (leisteen)",
    "synonyms": [
@@ -900,6 +1827,42 @@
    "board": null,
    "measured_at": null,
    "catalogued_at": "2026-08-23",
+   "result": null,
+   "derived_from": null,
+   "verified_by": []
+  },
+  {
+   "id": "vilt-wol-3mm-snijden-co2-50w",
+   "material": "Vilt (wol)",
+   "synonyms": [
+    "felt",
+    "wolvilt",
+    "wool felt"
+   ],
+   "thickness_mm": 3,
+   "operation": "snijden",
+   "machine": {
+    "laser_type": "co2-glass",
+    "power_watt": 50,
+    "lens_mm": 50.8,
+    "tube_hours": null
+   },
+   "speed_mm_s": 60,
+   "power_percent": 60,
+   "passes": 1,
+   "air_assist": true,
+   "focus_offset_mm": 0,
+   "note": "A starting point out of published tables, not a measurement. Published: 80 to 100 mm/s at 50 to 85% for 2 mm (RedShift, 60 W), 100 at 50% (Make Stuff Now, 50 W). Burn a test grid before you trust it: a tube, a lens and a sheet of material all differ.",
+   "source": {
+    "kind": "handmatig",
+    "by": "openkerf-50w"
+   },
+   "verified": false,
+   "tier": "starting_point",
+   "by": "RespawnDespair",
+   "board": null,
+   "measured_at": null,
+   "catalogued_at": "2026-12-31",
    "result": null,
    "derived_from": null,
    "verified_by": []

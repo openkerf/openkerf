@@ -1367,6 +1367,8 @@ export const nl: Catalogue = {
 	'library.material': 'Materiaal',
 	'library.pickMaterialOption': 'Kies een materiaal',
 	'library.operation': 'Soort laag',
+	'library.manual.from': 'Begin met een instelling die je hebt',
+	'library.manual.fromRow': '{mm} mm · {operation}',
 	'library.manual.note': 'Waarden die je zelf invoert zijn niet gemeten. Dat staat bij de instelling.',
 	'library.manual.needsNumbers': 'Vul eerst een snelheid en een vermogen in',
 	'library.manual.speed': 'Vul een snelheid boven 0 mm/s in',

@@ -193,6 +193,7 @@ class RuidaPeer:
         self.replies: list[Reply] = []
 
         self._nak = self._drop_ack = self._ignore = 0
+        self._drop_ack_of = None
         self._swallow: tuple[bool, ...] = ()
         self._reads = 0
         self._changed = threading.Condition()
@@ -239,6 +240,12 @@ class RuidaPeer:
         """Process the next `count` packets but do not send their ACK."""
         with self._changed:
             self._drop_ack += count
+
+    def drop_ack_of(self, opcode):
+        """Process every packet that starts with `opcode` but do not send its ACK. For a
+        command beside a line that polls: with `drop_ack_next` a status read can use it up."""
+        with self._changed:
+            self._drop_ack_of = bytes(opcode)
 
     def ignore_next(self, count=1):
         """Lose the next `count` packets: no processing, no answer."""
@@ -308,6 +315,8 @@ class RuidaPeer:
         body = packet[2:1472]
         checksum_ok = int.from_bytes(packet[:2], "big") == sum(body) & 0xFFFF
         payload = self.emulator.unswizzle(body)
+        if self._drop_ack_of and payload.startswith(self._drop_ack_of):
+            drop_ack = True
         entry = Received(source, packet, "ack" if checksum_ok else "nak", checksum_ok,
                          payload, list(parse_commands(payload)))
         if injected_nak:

@@ -193,7 +193,6 @@ class Starter:
         """
         if profile is None or not self._described(profile):
             return {"known": False, "materials": []}
-        here = self._origins(profile["id"])
         found: dict[str, dict] = {}
         for row in self.presetariat.browse(profile["id"], at_hand=True)["presets"]:
             entry = found.setdefault(
@@ -208,7 +207,7 @@ class Starter:
                     "power_watt": (row.get("machine") or {}).get("power_watt"),
                 },
             )
-            if str(row["id"]) not in here:
+            if not row["imported"]:
                 entry["ids"].append(row["id"])
             thickness = row.get("thickness_mm")
             if thickness is not None and thickness not in entry["thicknesses"]:
@@ -342,12 +341,9 @@ class Starter:
         the catalogue is a source, not a second library, and a user ticking a row that
         is already in should not get an error for it.
 
-        "Already taken over" means *on this machine*, not anywhere in the library, and
-        that difference is measured: all 26 rows of the live catalogue are imported
-        already — onto the phantom `5030 CO2` — so `browse`'s library-wide `imported`
-        flag would leave the machine the engine is actually on with nothing to be
-        offered, which is the complaint rather than the fix. A setting filed under
-        another laser is not this laser's setting.
+        "Already taken over" is `imported` in `browse`, and with a machine that means *on
+        this machine* (`Presetariat._has`). The list on the screen reads the same field,
+        so it cannot offer what is refused here.
 
         Without explicit ids the catalogue's own `starter` list decides, when it names
         anything this machine can use. That list is the one lever a maintainer has over
@@ -355,12 +351,12 @@ class Starter:
         ignoring it would hand over the whole catalogue the day it grows past 26 rows.
         """
         found = self.presetariat.browse(machine_id=profile["id"], at_hand=at_hand)
-        here = self._origins(profile["id"])
-        usable = [p for p in found["presets"] if str(p.get("id")) not in here]
+        usable = [p for p in found["presets"] if not p["imported"]]
         if wanted:
             by_id = {str(p.get("id")): p for p in usable}
             rows = [by_id[i] for i in wanted if i in by_id]
-            missing = [i for i in wanted if i not in by_id and i not in here]
+            shown = {str(p.get("id")) for p in found["presets"]}
+            missing = [i for i in wanted if i not in shown]
             return rows, missing
         curated = self.presetariat.catalogue().get("starter")
         if isinstance(curated, list) and curated:
@@ -369,21 +365,6 @@ class Starter:
             if pick:
                 return pick, []
         return usable, []
-
-    def _origins(self, machine_id) -> set[str]:
-        """
-        Which catalogue rows this machine already carries.
-
-        Filtered on `machine_id` here rather than handed to `Library.presets()`,
-        because that view answers `(p.machine_id = ? OR p.machine_id IS NULL)`: a preset
-        measured on an unknown machine would otherwise count as this machine's, and a
-        row would silently stop being offered.
-        """
-        return {
-            str(preset["origin_id"])
-            for preset in self.library.presets()
-            if preset.get("machine_id") == machine_id and preset.get("origin_id")
-        }
 
     def _write_bundle(self, target: Path, profile: dict, rows: list[dict]) -> None:
         """
@@ -440,8 +421,8 @@ class Starter:
         synonyms = {}
         for row in rows:
             material = str(row.get("material") or "").strip()
-            for word in row.get("synonyms") or ():
-                synonyms.setdefault(material, []).append(str(word))
+            words = synonyms.setdefault(material, [])
+            words += [str(w) for w in row.get("synonyms") or () if str(w) not in words]
 
         payload = {
             "format": BUNDLE_FORMAT,

@@ -113,6 +113,25 @@
 		else backButton?.focus();
 	}
 
+	/** What the library has for the material of the new setting: a start for the next one. */
+	const alike = $derived(
+		library.presets
+			.filter((p) => draft?.material_id != null && p.material_id === draft.material_id)
+			.slice(0, 8)
+	);
+
+	function startFrom(preset: Preset) {
+		if (!draft) return;
+		draft.operation = preset.operation;
+		draft.thickness_mm = preset.thickness_mm === null ? '' : String(preset.thickness_mm);
+		draft.speed_mm_s = String(preset.speed_mm_s);
+		draft.power_percent = String(preset.power_percent);
+		// A board that needs two passes is not cut through by one.
+		draft.passes = String(preset.passes);
+		draft.interval_mm = preset.interval_mm ? String(preset.interval_mm) : '';
+		draft.kept = { air_assist: preset.air_assist, focus_offset_mm: preset.focus_offset_mm };
+	}
+
 	/** A setting is typed in for the layer and the sheet somebody is working on. */
 	function startOfDraft() {
 		const material = materialId ?? sheetMaterialId;
@@ -125,7 +144,10 @@
 				) ?? 'snijden',
 			thickness_mm: mm === null ? '' : String(mm),
 			speed_mm_s: '',
-			power_percent: ''
+			power_percent: '',
+			passes: '1',
+			interval_mm: '',
+			kept: {}
 		};
 	}
 
@@ -687,7 +709,13 @@
 			operation: draft.operation,
 			thickness_mm: draft.thickness_mm === '' ? null : Number(draft.thickness_mm),
 			speed_mm_s: Number(draft.speed_mm_s),
-			power_percent: Number(draft.power_percent)
+			power_percent: Number(draft.power_percent),
+			passes: Number(draft.passes) || 1,
+			interval_mm:
+				draft.operation === 'graveren-raster' && draft.interval_mm
+					? Number(draft.interval_mm)
+					: null,
+			...draft.kept
 		});
 		if (created) {
 			windowForms.preset = null;
@@ -1882,6 +1910,7 @@
 		<div class="failure"><Notice tone="danger" live>{again(library.error)}</Notice></div>
 	{/if}
 	{#if view === 'new' && draft}
+		<div class="entry">
 		<div class="grid" bind:this={newForm}>
 			<label class="field-label wide">
 				<span>{t('library.material')}</span>
@@ -1922,6 +1951,47 @@
 				max={100}
 				bind:value={draft.power_percent}
 			/>
+			<NumberField
+				label={t('library.passes')}
+				step={1}
+				whole
+				min={1}
+				bind:value={draft.passes}
+			/>
+			{#if draft.operation === 'graveren-raster'}
+				<NumberField
+					label={t('library.interval')}
+					unit="mm"
+					step={0.01}
+					min={0.01}
+					bind:value={draft.interval_mm}
+				/>
+			{/if}
+		</div>
+		{#if alike.length}
+			<!-- Another thickness is mostly the one you know, a little slower. -->
+			<section class="alike" aria-labelledby="alike">
+				<h4 class="label" id="alike">{t('library.manual.from')}</h4>
+				<ul>
+					{#each alike as preset (preset.id)}
+						<li>
+							<button class="btn ghost" onclick={() => startFrom(preset)}>
+								<span>{preset.thickness_mm === null
+									? operationLabel(preset.operation)
+									: t('library.manual.fromRow', {
+											mm: i18n.number(preset.thickness_mm),
+											operation: operationLabel(preset.operation)
+										})}</span>
+								<span class="mono">{t('starter.row.values', {
+									speed: i18n.number(preset.speed_mm_s),
+									power: i18n.number(preset.power_percent)
+								})}{preset.passes > 1 ? ` ${i18n.number(preset.passes)}×` : ''}</span>
+							</button>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 		</div>
 		<p class="help manual-note">{t('library.manual.note')}</p>
 	{:else if view === 'starters'}
@@ -2947,6 +3017,12 @@
 	.grid .wide { grid-column: 1 / -1; }
 	.grid input,
 	.grid select { width: 100%; }
+	.entry { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-6); }
+	.entry .grid { flex: 1 1 22rem; align-content: start; }
+	.alike { flex: 1 1 260px; min-width: 0; }
+	.alike h4 { margin: 0; }
+	.alike ul { list-style: none; margin: var(--space-1) 0 0; padding: 0; }
+	.alike .btn { width: 100%; justify-content: space-between; gap: var(--space-3); }
 	.manual-note { margin-bottom: var(--space-2); }
 
 	.uitknoppen { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); }

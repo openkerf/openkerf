@@ -265,13 +265,15 @@ does not burn is left out of the count, so the number matches what is about to h
 
 ## Entering a setting yourself
 
-**New setting**, above the list, opens the view **Enter a setting yourself**:
-material, operation, thickness, speed and power. It starts with the kind of the layer you are
-working on, and with the material and thickness you chose in the library or else those of the
-sheet. **Save** is off until the speed is above 0 and the power is above 0 and up to 100%, and the
-line beside it says which of the two is wrong. Close the window halfway and what you typed is
-still there the next time. After saving you are back in the library with the new setting chosen.
-The view is honest about what that produces:
+**New setting**, above the list, opens the view **Enter a setting yourself**: material,
+operation, thickness, speed, power and passes, and the line spacing when you engrave an area.
+It starts with the kind of the layer you are working on, and with the material and thickness
+you chose in the library or else those of the sheet. **Save** is off until the speed is above
+0 and the power is above 0 and up to 100%, and the line beside it says which of the two is
+wrong. Close the window halfway and what you typed is still there the next time. For a
+material you have settings for, they stand beside it under **Start from a setting you have**:
+tap one and its values are in the form, ready to change. After saving you are back in the
+library with the new setting chosen. The view is honest about what that produces:
 
 > Values you enter yourself are not measured. The setting shows that.
 
@@ -495,14 +497,14 @@ yet*.
 ## Starting points from the shared catalogue
 
 The shared catalogue holds settings other people wrote down, and anybody can add one. It is
-called the Presetariat and lives in a public
-repository, [openkerf/presetariat](https://github.com/openkerf/presetariat), under the
-Creative Commons licence **CC-BY-4.0** — free to use, on the condition that the credit
-travels with the numbers. OpenKerf reads a *tagged release* of that repository rather than
-whatever is on its main branch, so a row reaches you only after somebody merged it and then
-decided it was worth shipping. Twenty-six starting points also travel inside OpenKerf
-itself, so the offer works on a laptop with no network and on a day when the repository has
-no release yet.
+called the Presetariat and lives in a public repository,
+[openkerf/presetariat](https://github.com/openkerf/presetariat), under the Creative Commons
+licence **CC-BY-4.0** — free to use, on the condition that the credit travels with the
+numbers. OpenKerf reads a *tagged release* of that repository rather than whatever is on its
+main branch, so a row reaches you only after somebody merged it and then decided it was worth
+shipping. Fifty-three starting points also travel inside OpenKerf itself, 26 for a laser of 80
+W and 27 for one of 50 W, so the offer works on a laptop with no network and on a day when the
+repository has no release yet.
 
 It is not a window and it has no button on the tool rail. It used to be both. Both are
 gone: browsing other people's speeds adds nothing to a drawing, and a catalogue you
@@ -603,6 +605,12 @@ setting off a stronger laser under-burns, and that costs you a sheet. One off a 
 puts the same percentage into more energy than it was measured with, and that is char,
 burn-through and flame.
 
+When the catalogue has the same cut for more than one power, you get the one closest to yours:
+a 60 W laser gets the 50 W value, an 80 W laser the 80 W one. A setting that somebody burned
+goes before a starting point. When the power of your laser is not known, you get the value that
+puts the least energy in. What you already have stays as it is and is not offered again; remove
+a setting to be offered the closer one.
+
 Where every row on offer is a guess, the warning is said once above the list rather than
 tagged onto every row:
 
@@ -610,7 +618,8 @@ tagged onto every row:
 > before you trust them.
 
 That is the honest state of the catalogue today: **no setting in it has been measured by
-anybody.** All twenty-six are starting points.
+anybody.** All of them are starting points. The ones for 50 W were looked up in tables that
+makers and workshops publish for 40 to 60 W, and the note of each setting names them.
 
 When the machine has answered "Power not known" to the tube power, the same thing happens with the
 power tag — said once, above the list: *The power of this laser is not known, so these only
@@ -621,7 +630,8 @@ match the kind of laser.*
 Above the list, one line says which of the two sources you are looking at, and it never
 guesses:
 
-- **These starting values come with OpenKerf.** — the set inside the app.
+- **These starting values come with OpenKerf.** — the set inside the app. You also see this when
+  your copy of the catalogue is older than the app and has nothing for your power.
 - *From the shared catalogue, downloaded on 22 Aug 2026.* — a copy fetched from the release.
 - **The shared catalogue cannot be reached. These starting values come with OpenKerf.** —
   it tried and failed, and fell back.

@@ -91,7 +91,7 @@ def test_the_common_materials_are_there_without_a_network(client):
     assert answer["known"] is True
     found = {m["name"]: m for m in answer["materials"]}
     assert found["Berkentriplex"]["thicknesses"] == [3, 4, 6]
-    assert found["Berkentriplex"]["power_watt"] == 80
+    assert found["Berkentriplex"]["power_watt"] == 50
     assert found["Berkentriplex"]["material_id"] is None
 
 
@@ -128,9 +128,9 @@ def test_a_material_nobody_has_values_for(client):
 def test_a_shape_drawn_on_birch_burns_as_birch(client, server):
     birch(client)
     rect(client)
-    assert layers(client) == {"op engrave": (250, 20)}
+    assert layers(client) == {"op engrave": (250, 30)}
     [layer] = [o for o in ok(client.get("/api/design"))["operations"] if o["element_ids"]]
-    noted = server.provenance.lookup(server.sheets.active_id, layer["id"], 250, 20)
+    noted = server.provenance.lookup(server.sheets.active_id, layer["id"], 250, 30)
     assert noted["tested"] is False and noted["material_name"] == "Berkentriplex"
 
 
@@ -144,13 +144,13 @@ def test_the_material_goes_before_what_the_colour_did_last_time(client):
     birch(client)
     [new] = rect(client)["ids"]
     ok(client.post("/api/design/palette", json={"color": colour, "ids": [new]}))
-    assert layers(client) == {"op engrave": (250, 20)}
+    assert layers(client) == {"op engrave": (250, 30)}
 
 
 def test_a_drawing_that_comes_in_burns_at_the_material(client):
     birch(client)
     ok(client.post("/api/job/load", files={"file": ("a.svg", RED, "image/svg+xml")}))
-    assert layers(client) == {"op cut": (12, 65), "op raster": (350, 25)}
+    assert layers(client) == {"op cut": (12, 75), "op raster": (300, 25)}
 
 
 def test_a_file_with_its_own_speeds_keeps_them(client, tmp_path):
@@ -189,10 +189,10 @@ def test_the_strip_says_what_a_new_layer_gets(client):
     assert now["drawn"]["worth"] == "starting"
     assert now["drawn"]["from_material"] and now["drawn"]["speed_mm_s"] == 250
     [shape] = rect(client)["ids"]
-    assert layers(client) == {"op engrave": (250, 20)}
+    assert layers(client) == {"op engrave": (250, 30)}
     other = next(c["color"] for c in palette["colors"] if c is not now)
     ok(client.post("/api/design/palette", json={"color": other, "ids": [shape]}))
-    assert layers(client) == {"op cut": (12, 65)}
+    assert layers(client) == {"op cut": (12, 75)}
 
 
 # ------------------------------------------------------------------- all layers at once
@@ -204,7 +204,7 @@ def test_one_press_puts_the_material_on_every_layer_and_one_undo_takes_it_off(cl
     birch(client)
     done = ok(client.post("/api/design/use-material"))
     assert (len(done["changed"]), done["already"], done["without"]) == (2, [], [])
-    assert layers(client) == {"op cut": (12, 65), "op raster": (350, 25)}
+    assert layers(client) == {"op cut": (12, 75), "op raster": (300, 25)}
     assert len(ok(client.post("/api/design/use-material"))["already"]) == 2
     ok(client.post("/api/design/undo"))
     assert layers(client) == before
@@ -260,9 +260,9 @@ def test_a_shape_to_a_new_layer_is_one_step_back(client):
     birch(client)
     [shape] = rect(client)["ids"]
     ok(client.post("/api/design/palette", json={"color": "#30a46c", "ids": [shape]}))
-    assert layers(client) == {"op cut": (12, 65)}
+    assert layers(client) == {"op cut": (12, 75)}
     undone(client)
-    assert layers(client) == {"op engrave": (250, 20)}
+    assert layers(client) == {"op engrave": (250, 30)}
 
 
 def test_a_setting_that_cannot_burn_changes_nothing_at_all(client):

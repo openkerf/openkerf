@@ -32,6 +32,7 @@ from collections import deque
 
 from .document import (
     BY_WHAT_THEY_ASK,
+    HOLDS_BACK,
     STEPS,
     burns_the_work,
     changes_the_work,
@@ -159,6 +160,7 @@ class Pass:
         self.changes = changes_the_work(method, path)
         self.asks = BY_WHAT_THEY_ASK.get(path) if method == "POST" else None
         self.steps = method == "POST" and bool(STEPS.match(path))
+        self.holds_back = method == "POST" and bool(HOLDS_BACK.match(path))
         #: Meant for the work that was there when it was sent.
         self.meant_for = document.where()
         self.stops = document.stops
@@ -179,6 +181,9 @@ class Pass:
         long as nothing was exchanged while it waited here.
         """
         body = body or {}
+        if self.holds_back:
+            # Before the wait: the burn it is about holds the gate.
+            self.document.stops += 1
         if self.asks:
             self.changes = self.asks(body)
             if not self.changes:

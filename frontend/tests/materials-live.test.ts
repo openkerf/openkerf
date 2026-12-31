@@ -55,12 +55,13 @@ test('from the empty bed to a layer that burns at the values of birch', async (t
 	await page.locator('.page .settings dl').waitFor();
 	const said = await page.locator('.page .settings').innerText();
 	assert.equal(said.match(/not tested/g)?.length, 3, said);
-	assert.match(said, /laser of 80 W\. Yours has 50 W/);
-	await page.locator('.palette .memory', { hasText: /250 mm\/s · 20%\s*not tested/ }).waitFor();
+	// Off a laser of the same power, so there is nothing to say about that.
+	assert.doesNotMatch(said, /laser of/);
+	await page.locator('.palette .memory', { hasText: /250 mm\/s · 30%\s*not tested/ }).waitFor();
 
 	await send('POST', '/api/design/elements', { type: 'rect', x_mm: 40, y_mm: 40, width_mm: 40, height_mm: 30 });
 	const [layer] = await working();
-	assert.deepEqual([layer.speed, layer.power], [250, 200]);
+	assert.deepEqual([layer.speed, layer.power], [250, 300]);
 	await page.locator('.page .settings', { hasText: 'Your layers have these settings.' }).waitFor();
 
 	// Somebody turns it by hand: then the button is there, and one undo takes its work off.
@@ -189,5 +190,61 @@ test('a material that also lies on another sheet is not taken back from under it
 	await page.locator('.topbar .material').click();
 	await page.locator('.page .now', { hasText: 'Birch plywood' }).waitFor();
 	assert.equal(await page.locator('.page .took').count(), 0);
+	await close();
+});
+
+test('values off a laser of another power say so', async (t) => {
+	if (!reachable) return noServer(t, BASE);
+	await tidy('co2-glass', 70);
+	const { page, close } = await open(browser, WIDE, 'en', undefined, false, 'design');
+	await page.locator('.start .tile', { hasText: 'Birch plywood' }).click();
+	await chip(page, 3).click();
+	await page.locator('.page .settings', { hasText: /laser of 80 W\. Yours has 70 W/ }).waitFor();
+	await close();
+	await laser('co2-glass', 50);
+});
+
+test('a new setting starts from one the material has', async (t) => {
+	if (!reachable) return noServer(t, BASE);
+	await tidy();
+	await send('POST', '/api/library/starter/take', { material: 'Berkentriplex', name: 'Berkentriplex' });
+	const { page, close } = await open(browser, WIDE, 'en', undefined, false, 'design');
+	await page.locator('.rail button', { hasText: 'Material' }).first().click();
+	const window_ = page.getByRole('dialog');
+	page.setDefaultTimeout(6000);
+	await window_.getByRole('button', { name: 'New setting' }).click();
+	assert.equal(await window_.locator('.alike').count(), 0);
+	await window_.locator('.entry select').first().selectOption({ label: 'Berkentriplex' });
+	const rows = window_.locator('.alike button');
+	assert.equal(await rows.count(), 5);
+	await rows.filter({ hasText: '4 mm' }).click();
+	const speed = window_.getByLabel('Speed (mm/s)');
+	assert.equal(await speed.inputValue(), '9');
+	await window_.getByLabel('Thickness (mm)').fill('5');
+	await speed.fill('7');
+	await window_.getByRole('button', { name: 'Save' }).click();
+	await until('the new setting', async () =>
+		(await get('/api/library/presets')).some(
+			(p: { thickness_mm: number; speed_mm_s: number; power_percent: number; source: string }) =>
+				p.thickness_mm === 5 && p.speed_mm_s === 7 && p.power_percent === 80 && p.source === 'handmatig'
+		)
+	);
+	// A setting of two passes starts another one of two, and the row says so.
+	await window_.getByRole('button', { name: 'New setting' }).click();
+	const twice = (await get('/api/library/presets')).find((p: { thickness_mm: number }) => p.thickness_mm === 5);
+	await send('PATCH', `/api/library/presets/${twice.id}`, { passes: 2 });
+	await page.reload();
+	await page.locator('.rail button', { hasText: 'Material' }).first().click();
+	await window_.getByRole('button', { name: 'New setting' }).click();
+	await window_.locator('.entry select').first().selectOption({ label: 'Berkentriplex' });
+	await rows.filter({ hasText: /2×/ }).click();
+	assert.equal(await window_.getByRole('textbox', { name: 'Passes' }).inputValue(), '2');
+	await window_.getByLabel('Thickness (mm)').fill('7');
+	await window_.getByRole('button', { name: 'Save' }).click();
+	await until('two passes', async () =>
+		(await get('/api/library/presets')).some(
+			(p: { thickness_mm: number; passes: number }) => p.thickness_mm === 7 && p.passes === 2
+		)
+	);
 	await close();
 });

@@ -65,6 +65,11 @@ export type PresetDraft = {
 	thickness_mm: string;
 	speed_mm_s: string;
 	power_percent: string;
+	passes: string;
+	/** Only for engraving an area; empty is not known. */
+	interval_mm: string;
+	/** What the form does not show, off the setting it started from. */
+	kept: { air_assist?: boolean; focus_offset_mm?: number };
 };
 
 export class WindowForms {

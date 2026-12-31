@@ -50,6 +50,8 @@ is now matches nothing — unless it says so on purpose, which is what `kind_onl
 
 from __future__ import annotations
 
+import math
+
 #: The `source` value in a `dev_info` entry's defaults, to the laser kind it means.
 #: `Older CO2` is upstream's own label for the thirty g3v8 brands and is a string with
 #: a space in it, not a slug — copied verbatim rather than normalised, because
@@ -151,6 +153,48 @@ def power_match(origin, profile) -> bool | None:
     # that is the far end of the under-burn side rather than a case worth offering;
     # the plan's own band table asks for it hidden.
     return BAND_LOW <= ratio < BAND_HIGH
+
+
+def subject(row) -> tuple:
+    """What a catalogue row is about: the same material, thickness and operation."""
+    return (
+        str(row.get("material") or "").strip().casefold(),
+        row.get("thickness_mm"),
+        row.get("operation"),
+    )
+
+
+def nearest(rows, profile) -> list:
+    """
+    One value per subject: a burned one, else the one off the laser closest in power.
+
+    An 80 W and a 50 W value for the same plywood both lie in the band of a 50 W laser.
+    Side by side they are a question nobody can answer, and one import would file both.
+    Closest is the smallest ratio, so 60 W takes the 50 W row (1.2) before the 80 W one
+    (1.33).
+
+    A machine that does not know its power gets the value that puts the least energy in,
+    counted as if both were burned on one tube: too little costs a plate, too much burns.
+    That is not always the row of the strongest laser. Measured on the shipped set, the
+    80 W row is the hotter one for 9 of 26, cork and paper among them.
+    """
+    mine = _watt(profile)
+
+    def rank(row) -> tuple:
+        theirs = _watt(row.get("machine"))
+        if mine is None:
+            far = (row.get("power_percent") or 0) * (row.get("passes") or 1)
+            far /= row.get("speed_mm_s") or 1
+        else:
+            far = math.inf if theirs is None else abs(math.log(theirs / mine))
+        return (row.get("tier") != "measured", not row.get("verified"), far)
+
+    best: dict[tuple, dict] = {}
+    for row in rows:
+        known = best.get(subject(row))
+        if known is None or rank(row) < rank(known):
+            best[subject(row)] = row
+    return [row for row in rows if best[subject(row)] is row]
 
 
 #: The counting that decides whether a machine is offered starting values at all.
