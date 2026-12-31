@@ -193,3 +193,54 @@ def _marks_at(client, boundary: int) -> list[dict]:
     tile = layout["tiles"][boundary + 1]
     dx = tile["burn"]["x0_mm"]
     return [{"x_mm": p["x_mm"] - dx, "y_mm": p["y_mm"]} for p in mark["points"]]
+
+
+@pytest.mark.parametrize("step", ["advance", "cancel"])
+def test_a_step_during_a_burn_waits_for_it(kernel, tmp_path, monkeypatch, step):
+    """
+    Building the plan of a tile takes seconds, and the next tile can be pressed meanwhile.
+
+    The burn read the run before it started and wrote it back after. Measured before the
+    steps went through the gate: after Next the run stood on tile 0 again, with a new
+    alignment to come and the board already shifted; after Stop these tiles the run was back.
+    """
+    import threading
+
+    server = ApiServer(kernel, library_path=tmp_path / "v.db")
+    with TestClient(server.build_app()) as client:
+        wide_plate(client)
+        client.post("/api/tiling/start")
+        corner = {"points": [{"x_mm": 10, "y_mm": 10}], "reference": "plate_corner"}
+        assert client.post("/api/tiling/align", json=corner).status_code == 200
+        building, go_on, held_back = threading.Event(), threading.Event(), []
+
+        def slow(*args, **kwargs):
+            building.set()
+            go_on.wait(5)
+            held_back.append(server.document.stops != server.document.burn_asked_at)
+            return []
+
+        monkeypatch.setattr(server.tiles.runner, "start_job", slow)
+        answers = {}
+
+        def send(path):
+            answers[path] = client.post(f"/api/tiling/{path}")
+
+        burn = threading.Thread(target=send, args=("burn",))
+        burn.start()
+        assert building.wait(5)
+        after = threading.Thread(target=send, args=(step,))
+        after.start()
+        after.join(0.5)
+        go_on.set()
+        burn.join(10)
+        after.join(10)
+
+        assert {k: a.status_code for k, a in answers.items()} == {"burn": 200, step: 200}
+        # "Stop these tiles" also keeps the laser from starting on the tile being prepared.
+        assert held_back == [step == "cancel"]
+        run = client.get("/api/status").json()["tiling"]
+        if step == "advance":
+            assert (run["current"], run["done"]) == (1, [0])
+        else:
+            assert run is None

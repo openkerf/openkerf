@@ -325,7 +325,7 @@ def test_a_move_whose_ack_was_lost_is_not_called_unsent(line, peer):
     follow(peer)
     start = connected(line, peer, (100000, 100000))
     line.CONFINED = False
-    peer.drop_ack_next(2)
+    peer.drop_ack_of(b"\xd9")
     with pytest.raises(Exception) as refused:
         on_the_line(line.move_by, 10, 0)
     assert refused.value.code == "machine.unconfirmed"
@@ -390,24 +390,39 @@ def test_a_move_waits_for_the_last_one_to_arrive(line, peer, ruida):
 
 def test_pause_and_stop_overtake_queued_packets(line, peer):
     """
-    40 speed packets queued in the normal lane, then pause and stop: each went out
+    400 speed packets queued in the normal lane, then pause and stop: each went out
     as the next packet after the one already on the line, and nothing that was still
     waiting goes out after the stop.
+
+    Counted from the moment each is queued, under the session's own lock. Counted from the
+    start, this failed 9 of 120 times on a busy machine: between the two calls the test
+    itself had to wait its turn, and up to 14 packets went out before stop was called.
     """
     start = connected(line, peer)
     line.monitor.pause()
     wait_for(lambda: not line.session.busy)
     filler = encode.jog_speed(123)
-    receipts = [line.session.write(filler) for _ in range(40)]
+    receipts = [line.session.write(filler) for _ in range(400)]
+    real, before = line.session.write, {}
+
+    def write(data, **how):
+        with line.session._cond:
+            before[bytes(data)] = len(commands(peer, start))
+            return real(data, **how)
+
+    line.session.write = write
     line.pause()
     line.stop()
     failed = [receipt for receipt in receipts if receipt.exception(5) is not None]
-    assert failed and all("stop went before" in str(r.exception()) for r in failed)
+    assert all("stop went before" in str(r.exception()) for r in failed)
     time.sleep(0.05)
     sent = commands(peer, start)
-    assert len(sent) == 42 - len(failed)
-    assert sent.index(b"\xd8\x02") <= 2
-    assert sent[-1] == b"\xd8\x01" and sent.index(b"\xd8\x01") <= 3
+    # The packet on the line may have arrived and still be called failed: a stop does not
+    # wait for its answer.
+    assert 400 - len(failed) <= sent.count(filler) <= 401 - len(failed)
+    for urgent in (b"\xd8\x02", b"\xd8\x01"):
+        assert sent.index(urgent) <= before[urgent] + 1
+    assert set(sent[sent.index(b"\xd8\x01"):]) == {b"\xd8\x01"}
 
 
 def test_stop_ends_a_file_going_out(line, peer):

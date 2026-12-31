@@ -60,8 +60,15 @@ BY_WHAT_THEY_ASK = {
 }
 
 #: Not a change to save, and yet about the list on the bed. They read it, work and write it
-#: back; with another project in between, its list was replaced by that of the first.
-STEPS = re.compile(r"^/api/series/(row|start|advance|redo|stop)$")
+#: back; with another project in between, its list was replaced by that of the first. The
+#: steps of a tile run are the same kind: a burn that was still planning put its own copy back.
+STEPS = re.compile(
+    r"^/api/(series/(row|start|advance|redo|stop)|tiling/(start|align|advance|cancel))$"
+)
+
+#: The steps that also say: do not burn. A burn still building its plan is held back by them,
+#: as Stop does, or the laser starts after somebody pressed "Stop these tiles".
+HOLDS_BACK = re.compile(r"^/api/(series/stop|tiling/cancel)$")
 
 #: What sends the work on the bed to the machine, or the head around it. Alone until that
 #: has been read off the bed, so that it is the work it was meant for and nothing in between

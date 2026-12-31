@@ -63,7 +63,7 @@ from pathlib import Path
 
 from .catalogue_schema import BOARD_UID, SUPPORTED_SCHEMA, check_board, check_preset
 from .library import LibraryError
-from .matching import fits, power_match
+from .matching import fits, nearest, subject, power_match
 from .refusals import field_label
 
 #: The tagged release asset, not the branch tip.
@@ -188,8 +188,8 @@ class Presetariat:
         """
         The starting points that ship inside this package.
 
-        The same 26 entries the catalogue holds today, compiled from the same source by
-        the same tool, carrying the same licence and the same per-entry `by` — CC-BY means
+        The 26 entries for 80 W the catalogue holds, and 27 for 50 W that were looked up in
+        published tables on 31 December 2026 (each note names them), carrying the same licence and the same per-entry `by` — CC-BY means
         the credit travels or the copy is not licensed. `from_seed` is set so that every
         surface can say which of the two it is offering from: a starting point from the
         app is not a lie, but pretending it came from the shared set would be.
@@ -206,6 +206,38 @@ class Presetariat:
         # No `fetched_at`: it was never fetched. `_present` reads that field for the age it
         # reports, and a seed has no age of its own — it is as old as the app.
         return payload
+
+    def _with_shipped(self, payload: dict) -> dict:
+        """
+        A copy of the catalogue, with what the app ships and that copy does not have yet.
+
+        Only while the app's set is the newer of the two. The 50 W rows of 31 December
+        2026 came with the app, and the release of 23 August has 80 W rows only: whoever
+        had a copy of it, and that is everybody online, would never have seen them. Once
+        the catalogue has a later release it decides by itself again, so a row its
+        maintainer took out does not come back through here.
+        """
+        if payload.get("from_seed"):
+            return payload
+        seed = self._seed()
+        released = payload.get("released_at")
+        if not (
+            seed
+            and isinstance(released, str)
+            and released < str(seed.get("released_at") or "")
+            and isinstance(payload.get("presets"), list)
+        ):
+            return payload
+        here = {p.get("id") for p in payload["presets"] if isinstance(p, dict)}
+        extra = [{**p, "shipped": True} for p in seed["presets"] if p.get("id") not in here]
+        names = {p["id"] for p in extra}
+        merged = {**payload, "presets": [*payload["presets"], *extra]}
+        if isinstance(payload.get("starter"), list):
+            merged["starter"] = [
+                *payload["starter"],
+                *(i for i in seed.get("starter") or [] if i in names),
+            ]
+        return merged
 
     def _present(self, payload: dict, *, stale: bool, error: str | None) -> dict:
         """
@@ -231,6 +263,7 @@ class Presetariat:
                 code="presetariat.tooNew",
             )
 
+        payload = self._with_shipped(payload)
         presets, reasons = _keep(payload.get("presets"), check_preset)
         boards, board_reasons = _keep(payload.get("boards"), check_board)
         fetched_at = payload.get("fetched_at") or 0
@@ -296,6 +329,7 @@ class Presetariat:
                 for p in presets
                 if fits(p.get("machine"), profile, kind_only=kind_only)
             ]
+            presets = nearest(presets, profile)
         if material:
             needle = material.strip().lower()
             presets = [
@@ -308,8 +342,11 @@ class Presetariat:
             presets = [p for p in presets if p.get("operation") == operation]
 
         known = self._imported_ids()
+        has = self._has(profile["id"], catalogue["presets"]) if profile else None
         for preset in presets:
-            preset["imported"] = preset.get("id") in known
+            preset["imported"] = (
+                has(preset) if has else preset.get("id") in known
+            )
             preset["power_unmatched"] = (
                 profile is not None
                 and power_match(preset.get("machine"), profile) is None
@@ -328,7 +365,10 @@ class Presetariat:
             # Which of the two this list came from, and under what terms. The window says
             # "the shared catalogue" or "the starting points this app ships with", and
             # CC-BY means the credit has to be able to travel with a row that is kept.
-            "from_seed": catalogue.get("from_seed", False),
+            # A copy can be topped up with rows of the app (`_with_shipped`); a list with
+            # nothing else in it did not come from the shared catalogue.
+            "from_seed": catalogue.get("from_seed", False)
+            or bool(presets) and all(p.get("shipped") for p in presets),
             "license": catalogue.get("license"),
             "attribution": catalogue.get("attribution"),
             "machine_id": profile["id"] if profile else None,
@@ -704,6 +744,39 @@ class Presetariat:
             for row in self.library.presets()
             if row.get("origin_id")
         }
+
+    def _has(self, machine_id, catalogue):
+        """
+        Whether this machine has a setting for what a row is about, or that row itself.
+
+        On this machine and not in the whole library: a setting filed under another laser
+        is not this laser's. And by the setting that is there, wherever it came from: the
+        import leaves that one alone, so a 50 W row for plywood that has its 80 W value,
+        or one typed in, was offered, taken and skipped, every time again.
+        """
+        from .library import _round_mm
+
+        mine = [p for p in self.library.presets() if p.get("machine_id") == machine_id]
+        origins = {str(p["origin_id"]) for p in mine if p.get("origin_id")}
+        subjects = {
+            (p["material_id"], _round_mm(p.get("thickness_mm")), p["operation"]) for p in mine
+        }
+        # What came from here stays recognised when its material got another name.
+        taken = {subject(row) for row in catalogue if str(row.get("id")) in origins}
+        named: dict[str, int | None] = {}
+
+        def has(row) -> bool:
+            if subject(row) in taken or str(row.get("id")) in origins:
+                return True
+            name = str(row.get("material") or "")
+            if name not in named:
+                found = self.library.material_named(name, row.get("synonyms"))
+                named[name] = found["id"] if found else None
+            return (
+                named[name], _round_mm(row.get("thickness_mm")), row.get("operation")
+            ) in subjects
+
+        return has
 
     def _material_id(self, preset: dict) -> int:
         name = str(preset.get("material") or "").strip()

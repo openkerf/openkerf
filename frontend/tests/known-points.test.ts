@@ -115,7 +115,7 @@ test('the steps of the setup stay in their place', async (t) => {
 	const left = new Set<number>();
 	for (const step of ['kind', 'name', 'settings', 'done']) {
 		await page.goto(`${BASE}/setup/${step}`);
-		left.add((await page.locator('.steps ol').boundingBox())!.x);
+		left.add((await page.locator('ol.steps').boundingBox())!.x);
 	}
 	assert.equal(left.size, 1, [...left].join(', '));
 	await close();

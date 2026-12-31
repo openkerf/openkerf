@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/stores';
 	import Logo from '$components/Logo.svelte';
+	import Steps from '$components/Steps.svelte';
 	import { t } from '$lib/i18n/index.svelte';
 
 	let { children } = $props();
@@ -9,7 +10,7 @@
 	// refresh does not throw you back to step 1.
 	// "Machines" used to be the first step here, but that is an overview of *all*
 	// machines — a destination, not a step within one machine. Two levels in one row
-	// of pills reads as a mistake, and it was one.
+	// of steps reads as a mistake, and it was one.
 	const STEPS = [
 		{ path: '/setup/kind', title: t('setup.step.kind') },
 		{ path: '/setup/type', title: t('setup.step.model') },
@@ -38,21 +39,16 @@
 
 <main>
 	{#if current >= 0}
-	<nav class="steps" aria-label={t('setup.progress')}>
-		<!-- Five pills without a count do not say how far you are; when they wrap, the
-		     highlighted pill is the only foothold. The sentence before it always works. -->
+	<nav class="where">
 		<p class="help stepper">{t('setup.stepOf', { n: current + 1, total: STEPS.length })}</p>
-		<ol>
-			{#each STEPS as step, index (step.path)}
-				<li class:current={index === current} class:done={current > index}>
-					{#if current > index}
-						<a href={step.path}>{step.title}</a>
-					{:else}
-						<span aria-current={index === current ? 'step' : undefined}>{step.title}</span>
-					{/if}
-				</li>
-			{/each}
-		</ol>
+		<Steps
+			label={t('setup.progress')}
+			now={current + 1}
+			steps={STEPS.map((step, i) => ({
+				name: step.title,
+				href: i < current ? step.path : undefined
+			}))}
+		/>
 	</nav>
 	{/if}
 
@@ -105,43 +101,17 @@
 		box-shadow: var(--lift-1);
 		padding: var(--space-6);
 	}
-	.stepper {
-		margin: 0 0 var(--space-2);
-	}
-	.steps ol {
+	/* One height at every step, or the card below jumps once there is a link in the row. */
+	.where {
 		display: flex;
-		gap: var(--space-2);
-		list-style: none;
-		margin: 0 0 var(--space-4);
-		padding: 0;
-		font-size: var(--text-xs);
 		flex-wrap: wrap;
-	}
-	/* A completed step is a link back, so it is a touch target beside the machine. */
-	.steps li span,
-	.steps li a {
-		display: flex;
 		align-items: center;
+		gap: var(--space-2) var(--space-4);
 		min-height: max(24px, var(--target-min));
-		padding: var(--space-1) var(--space-3);
-		border-radius: var(--radius-dot);
-		background: var(--surface-2);
-		color: var(--text-2);
-		text-decoration: none;
+		margin-bottom: var(--space-3);
 	}
-	/* A completed step sits on --surface-2; --accent is deep enough to reach 5.09
-	   there (tokens.css, D7), so it is safe as text. */
-	.steps li.done a {
-		color: var(--accent);
-	}
-	.steps li.done a:hover {
-		text-decoration: underline;
-		text-underline-offset: 3px;
-	}
-	/* The current step is the selection, and the one pill that takes the accent. */
-	.steps li.current span {
-		background: var(--accent);
-		color: var(--accent-ink);
+	.stepper {
+		margin: 0;
 	}
 	/* Shared by all the steps — those are separate routes, so scoped styles per page
 	   would repeat the same thing five times. Where things sit, not what they look like. */

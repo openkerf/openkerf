@@ -22,6 +22,7 @@
 	import type { LibraryStore } from '$lib/library.svelte';
 	import Dialog from './Dialog.svelte';
 	import Segmented from './Segmented.svelte';
+	import Steps from './Steps.svelte';
 	import TestGrid from './TestGrid.svelte';
 	import TestGridResult from './TestGridResult.svelte';
 
@@ -62,10 +63,10 @@
 	let step = $derived(view === 'make' ? (make?.step() ?? 1) : (read?.step() ?? 3));
 
 	let steps = $derived([
-		t('grid.step.setUp'),
-		t('grid.step.burn'),
-		t('grid.step.photograph'),
-		t('grid.step.bestCell')
+		{ name: t('grid.step.setUp') },
+		{ name: t('grid.step.burn') },
+		{ name: t('grid.step.photograph') },
+		{ name: t('grid.step.bestCell') }
 	]);
 </script>
 
@@ -80,13 +81,7 @@
 			]}
 		/>
 		<!-- Where you are in the whole of it: step 2 happens beside the machine. -->
-		<ol class="steps" aria-label={t('grid.steps')}>
-			{#each steps as name, i (i)}
-				<li class:now={step === i + 1} aria-current={step === i + 1 ? 'step' : undefined}>
-					<span class="nr">{i + 1}</span>{name}
-				</li>
-			{/each}
-		</ol>
+		<Steps label={t('grid.steps')} now={step} {steps} />
 	</div>
 	<!-- Both stay alive: a look at the other view may not cost what you filled in. -->
 	<div hidden={view !== 'make'}>
@@ -134,47 +129,4 @@
 	/* As wide as its own words: two equal halves cut the longer of the two off. */
 	.top :global(.segmented button) { flex: 1 0 auto; }
 	.stretch { flex: 1; }
-	.steps {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	.steps li {
-		display: flex;
-		align-items: center;
-		gap: var(--space-1h);
-		font-size: var(--text-xs);
-		color: var(--text-2);
-	}
-	.steps li + li::before {
-		content: '';
-		width: 12px;
-		height: 1px;
-		background: var(--line);
-		margin-right: var(--space-1h);
-	}
-	.steps .nr {
-		display: grid;
-		place-items: center;
-		width: 18px;
-		height: 18px;
-		border-radius: var(--radius-dot);
-		border: 1px solid var(--line);
-		font-family: var(--font-mono);
-		font-size: var(--text-xs);
-		line-height: 1;
-	}
-	/* Where you are is a state, not an action: ink, so the window's one teal button is
-	   its main one. */
-	.steps li.now { color: var(--text-1); font-weight: 600; }
-	.steps li.now .nr {
-		background: var(--text-1);
-		border-color: var(--text-1);
-		color: var(--surface-1);
-		/* Plex Mono has no heavier one, and the browser smears its own. */
-		font-weight: 500;
-	}
 </style>

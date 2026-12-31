@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from openkerf_api.library import Library, LibraryError
+from openkerf_api.matching import nearest, subject
 from openkerf_api.server import ApiServer
 from openkerf_api.starter import Starter
 
@@ -552,3 +553,122 @@ def test_a_fetched_row_keeps_the_credit_it_came_with(tmp_path, kernel):
     assert all(row.get("origin_by") for row in presets), (
         "a row came through with no credit: it cannot be passed on under CC BY"
     )
+
+
+# ------------------------------------------------- the laser closest in power
+
+
+def _shop(tmp_path, watt, *, released="2026-08-23"):
+    """A bare machine of this power, with a catalogue of 80 W only, as it was released."""
+    from openkerf_api.presetariat import Presetariat
+
+    seed = Presetariat(None, tmp_path / "none.json")._seed()
+    del seed["from_seed"]
+    old = {
+        **seed,
+        "released_at": released,
+        "presets": [p for p in seed["presets"] if p["machine"]["power_watt"] == 80],
+        "starter": [i for i in seed["starter"] if i.endswith("80w")],
+    }
+    file = tmp_path / "release.json"
+    file.write_text(json.dumps(old))
+    library = Library(tmp_path / "power.db")
+    machine = library.add_machine(
+        name="Laser", device_path="ruida", laser_type="co2-glass", power_watt=watt
+    )["id"]
+    shop = Presetariat(library, tmp_path / "cache.json", url=file.as_uri())
+    return library, shop, Starter(library, shop), machine
+
+
+@pytest.mark.parametrize("watt, origin", [(40, 50), (50, 50), (60, 50), (80, 80), (100, 80)])
+def test_a_laser_gets_the_values_of_the_power_closest_to_its_own(tmp_path, watt, origin):
+    """
+    One value per material, thickness and operation, off the nearest laser.
+
+    Before: 50 W got the 80 W list, birch of 3 mm at 12 mm/s and 65 %. The person whose
+    laser this is had turned it up to 75 and 85 % in every project. 40 W got nothing.
+    """
+
+    _, shop, _, machine = _shop(tmp_path, watt)
+    rows = shop.browse(machine)["presets"]
+    assert {r["machine"]["power_watt"] for r in rows} == {origin}
+    assert len({subject(r) for r in rows}) == len(rows) == (27 if origin == 50 else 26)
+    birch = next(r for r in rows if r["id"].startswith("berkentriplex-3mm-snijden"))
+    assert (birch["speed_mm_s"], birch["power_percent"]) == (12, 75 if origin == 50 else 65)
+
+
+def test_a_laser_of_unknown_power_gets_the_careful_list(tmp_path):
+    """The least energy on one tube: the 80 W row for cork burns 2.8 %/(mm/s), the 50 W one 1.2."""
+    library, shop, _, machine = _shop(tmp_path, None)
+    library.update_machine(machine, {"starter_state": "power_unknown"})
+    rows = shop.browse(machine)["presets"]
+    heat = lambda p: p["power_percent"] * p.get("passes", 1) / p["speed_mm_s"]
+    assert len(rows) == 27
+    for row in rows:
+        same = [p for p in shop.catalogue()["presets"] if subject(p) == subject(row)]
+        assert heat(row) == min(heat(p) for p in same), row["id"]
+
+
+def test_a_later_release_decides_by_itself_again(tmp_path):
+    """What the maintainer took out must not come back through the app."""
+    _, shop, _, machine = _shop(tmp_path, 50, released="2027-03-01")
+    found = shop.browse(machine)
+    assert {r["machine"]["power_watt"] for r in found["presets"]} == {80}
+    assert found["from_seed"] is False
+
+
+def test_rows_of_the_app_are_not_passed_off_as_the_shared_catalogue(tmp_path):
+    _, shop, _, machine = _shop(tmp_path, 50)
+    assert shop.browse(machine)["from_seed"] is True
+
+
+def test_a_setting_for_another_power_is_not_offered_next_to_the_one_that_is_there(tmp_path):
+    """The import keeps what is there, so the offer could be taken for ever."""
+    library, shop, starter, machine = _shop(tmp_path, 50)
+    birch = library.add_material("Berken 3 mm")["id"]
+    library.add_preset(
+        material_id=birch, machine_id=machine, thickness_mm=3, operation="snijden",
+        speed_mm_s=12, power_percent=65, source="geimporteerd",
+        origin_id="berkentriplex-3mm-snijden-co2-80w",
+    )
+    me = profile(library, machine)
+    shop.catalogue()
+    offered = next(m for m in starter.materials(me)["materials"] if m["name"] == "Berkentriplex")
+    assert "berkentriplex-3mm-snijden-co2-50w" not in offered["ids"]
+    assert "berkentriplex-4mm-snijden-co2-50w" in offered["ids"]
+
+
+def test_a_material_gets_each_other_name_once(tmp_path):
+    """Birch with five settings was "berken multiplex" five times in the library."""
+    library, _, starter, machine = _shop(tmp_path, 50)
+    staged = starter.stage_material(profile(library, machine), tmp_path, "Berkentriplex")
+    library.import_bundle(tmp_path / staged["bundle"])
+    names = library.material_named("Berkentriplex")["synonyms"]
+    assert names == ["berken multiplex", "birch plywood"]
+
+
+def test_what_the_list_shows_can_be_added(tmp_path):
+    """The list showed five rows for birch and Add refused all five, every time."""
+    library, shop, starter, machine = _shop(tmp_path, 50)
+    birch = library.add_material("Berkentriplex")["id"]
+    typed_in = [(3, "snijden"), (3.0, "graveren-raster"), (6, "snijden")]
+    for mm, operation in typed_in:
+        library.add_preset(material_id=birch, machine_id=machine, thickness_mm=mm,
+                           operation=operation, speed_mm_s=11, power_percent=70)
+    shown = [r["id"] for r in shop.browse(machine)["presets"]
+             if r["material"] == "Berkentriplex" and not r["imported"]]
+    assert shown == ["berkentriplex-3mm-graveren-vector-co2-50w",
+                     "berkentriplex-4mm-snijden-co2-50w"]
+    staged = starter.stage(profile(library, machine), tmp_path, shown)
+    library.import_bundle(tmp_path / staged["bundle"])
+    assert len([p for p in library.presets() if p["material_id"] == birch]) == 5
+    assert all(r["imported"] for r in shop.browse(machine)["presets"]
+               if r["material"] == "Berkentriplex")
+
+
+def test_a_tested_value_comes_instead_of_a_starting_value():
+    row = {"material": "Kurk", "thickness_mm": 3, "operation": "snijden", "speed_mm_s": 20}
+    start = {**row, "id": "a", "tier": "starting_point", "machine": {"power_watt": 50}}
+    burned = {**row, "id": "b", "tier": "measured", "machine": {"power_watt": 60}}
+    me = {"laser_type": "co2-glass", "power_watt": 50}
+    assert [r["id"] for r in nearest([start, burned], me)] == ["b"]

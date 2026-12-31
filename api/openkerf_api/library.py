@@ -1001,7 +1001,7 @@ class Library:
         with self._connect() as db:
             rows = [dict(r) for r in db.execute("SELECT * FROM material ORDER BY name")]
         for row in rows:
-            row["synonyms"] = [s for s in row["synonyms"].split("|") if s]
+            row["synonyms"] = _words(row["synonyms"])
         return rows
 
     def add_material(self, name: str, synonyms=None, import_batch: str = "") -> dict:
@@ -1031,7 +1031,7 @@ class Library:
                 code="library.material.exists",
                 values={"name": name},
             ) from e
-        row["synonyms"] = [s for s in row["synonyms"].split("|") if s]
+        row["synonyms"] = _words(row["synonyms"])
         return row
 
     def material_usage(self, material_id: int) -> dict:
@@ -1137,7 +1137,7 @@ class Library:
                 (*fields.values(), material_id),
             )
             updated = self._one(db, "material", material_id)
-        updated["synonyms"] = [w for w in updated["synonyms"].split("|") if w]
+        updated["synonyms"] = _words(updated["synonyms"])
         return updated
 
     def merge_material(self, source_id: int, target_id: int) -> dict:
@@ -1194,7 +1194,7 @@ class Library:
             )
             db.execute("DELETE FROM material WHERE id = ?", (source_id,))
             merged = self._one(db, "material", target_id)
-        merged["synonyms"] = [w for w in merged["synonyms"].split("|") if w]
+        merged["synonyms"] = _words(merged["synonyms"])
         sheets = self._repoint_sheets(source_id, target_id)
         return {
             "material": merged,
@@ -2982,6 +2982,16 @@ def _norm(text) -> str:
 def _merge_map(choices: dict | None) -> dict:
     """{"Birch plywood": 3} → {"birch plywood": 3}, so that the name matters and the form does not."""
     return {_norm(k): int(v) for k, v in (choices or {}).items() if v is not None}
+
+
+def _words(text: str) -> list[str]:
+    """
+    The other names of a material, each once.
+
+    Until 31 December 2026 a material taken from the catalogue got its names once per
+    setting: birch with five settings was "berken multiplex" five times.
+    """
+    return list(dict.fromkeys(w for w in text.split("|") if w))
 
 
 def _same_material(name: str, synonyms, existing: list[dict]) -> dict | None:

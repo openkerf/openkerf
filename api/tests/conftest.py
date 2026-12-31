@@ -11,13 +11,39 @@ It also fences two of the developer's own files off — the library
 only has to be forgotten once.
 """
 
+import atexit
+import shutil
+import tempfile
+from pathlib import Path
+
 import pytest
 from meerk40t.core.elements import elements as elements_module
 from meerk40t.core.elements import penbox as penbox_module
 from meerk40t.kernel import Kernel
+from meerk40t.kernel import kernel as kernel_module
+from meerk40t.kernel import settings as settings_module
 
 from openkerf_api import server as server_module
 from openkerf_api.plugin import plugin as openkerf_plugin
+
+
+#: Where the engine keeps its settings during a run, in place of the developer's own folder.
+#: Before this every run wrote `OpenKerf_TEST.cfg` with five backups, `meerk40t.log` and
+#: `fonts.cache` into `~/Library/Application Support/MeerK40t`, beside the real library, and
+#: test files that ran at the same time read each other's settings there.
+_SETTINGS = Path(tempfile.mkdtemp(prefix="openkerf-tests-"))
+atexit.register(shutil.rmtree, _SETTINGS, ignore_errors=True)
+
+
+def _folder_of_our_own(name, create=False, system=None):
+    folder = _SETTINGS / name
+    if create:
+        folder.mkdir(parents=True, exist_ok=True)
+    return str(folder)
+
+
+kernel_module.get_safe_path = _folder_of_our_own
+settings_module.get_safe_path = _folder_of_our_own
 
 
 def _bootstrap(profile="OpenKerf_TEST"):
