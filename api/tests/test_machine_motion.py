@@ -35,8 +35,8 @@ def test_motion_commands_are_kernel_level(kernel, motion):
 
 def test_capability_reporting_follows_the_device(kernel, motion):
     """
-    The capabilities belong to the device, not to the app. Focusing is the proof
-    of that: the Ruida knows `focusz`, the K40 board does not.
+    The capabilities belong to the device, not to the app. Letting go of the motors is the
+    proof of that: the K40 board can, a Ruida cannot.
     """
     before = motion.capabilities()
     assert before["focus"] is False
@@ -49,7 +49,9 @@ def test_capability_reporting_follows_the_device(kernel, motion):
     # here because that line says no to it — through the engine it wrote 0 bytes.
     for shared in ("home", "jog", "move"):
         assert after[shared] == before[shared]
-    assert after["focus"] is True, "the Ruida does know focusing"
+    assert (before["unlock"], after["unlock"]) == (True, False)
+    # `D8 2E` has no distance: "Z up" and "Z down" were the same command.
+    assert after["focus"] is False
 
 
 def test_home_runs(kernel, motion):

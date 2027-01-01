@@ -37,8 +37,10 @@ the controller), 11 October 2026:
 
 Not yet measured, and not to be claimed until it is:
 
-- focus (`D8 2E`): the distance is not encoded; it may start the controller's
-  autofocus routine;
+- the height of the head: `D8 2E` (the engine's `focusz`) carries no distance and may start
+  the controller's autofocus routine, so the interface does not offer it. The KH-5030 has a
+  motor on Z, worked by buttons on its side. To measure: `D9 02 02 <dz>`, which has the form
+  of the jog in X and Y, and whether the height can be read (`MEM_CURRENT_Z`, 0x0441);
 - a cable pulled mid-job, and mid-upload (the "N of M blocks" sentence on hardware);
 - the 3.9–4.6 s idle silences cited in `status.py` (`StatusReader.connection`) were
   measured while a second client was probably on the controller. Re-measure with one

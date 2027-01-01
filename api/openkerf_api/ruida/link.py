@@ -562,11 +562,13 @@ class RuidaLink:
 
     def motion_capabilities(self) -> dict:
         """
-        What a Ruida can be asked, as the engine answered it: everything but the rail.
-        `lock`/`unlock` wrote 0 bytes through the engine (`encode.py`).
+        What a Ruida can be asked, as the engine answered it: everything but the rail, for
+        `lock`/`unlock` wrote 0 bytes through the engine (`encode.py`), and but the height.
+        `focus` sends `D8 2E` without distance or direction, so "Z up 1 mm" and "Z down
+        1 mm" were one and the same command, and what it starts is not measured.
         """
         return {"home": True, "physical_home": True, "move": True, "jog": True,
-                "frame": True, "focus": True, "lock": False, "unlock": False,
+                "frame": True, "focus": False, "lock": False, "unlock": False,
                 "pause": True, "resume": True, "stop": True}
 
     def home(self, physical: bool = False) -> None:
