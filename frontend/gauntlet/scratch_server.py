@@ -295,7 +295,7 @@ def bootstrap(root, frontend=None, ruida_emulator=False):
             if request.method != "GET" and (
                 (path.startswith("/api/job/") and path not in ("/api/job/load", "/api/job/burning/outcome"))
                 or path.startswith("/api/machine/")
-                or path in ("/api/tiling/start", "/api/tiling/burn", "/api/series/start", "/api/series/burn", "/api/series/redo")
+                or path in ("/api/tiling/start", "/api/tiling/burn", "/api/series/burn", "/api/series/redo")
             ):
                 return JSONResponse({"detail": "Hardware commands are disabled in the visual gauntlet."}, status_code=409)
             return await call_next(request)

@@ -1518,12 +1518,8 @@ async function seedSeries() {
 		skip_blank: true
 	});
 
-	// 11.5 mm/s and not a round 14: the page quotes the clock this design comes out at
-	// — "Start job 0:24", and three of those in the line above it — so the speed is
-	// picked to give that, the way shot 26 sizes its rectangle and shot 28 leaves the
-	// hinge on its defaults. Measured through `/api/job/estimate`: 14 gives 19.9 s, 12
-	// gives 23.1 s, 11.5 gives 24.0 s. A cut of 11.5 mm/s at 70 % is an ordinary setting
-	// for a tag in 3 mm ply, so nothing about the picture is odd to read.
+	// The page quotes the clock this design comes out at: "Prepare job 0:25", and 1:14 for
+	// the three that are still to go. Another speed is another sentence in the handbook.
 	const cut = await api('POST', '/api/design/operations', {
 		type: 'cut',
 		label: 'Tag outline',
@@ -1540,10 +1536,10 @@ async function seedSeries() {
 		const made = await api('POST', '/api/design/elements', shape);
 		const id = made?.ids?.[0];
 		if (id && layer?.id) {
-			// New shapes are filed by colour, so out of both layers first and then into
-			// the one this picture needs — the same dance as `seed()`.
-			for (const op of [cut?.id, engrave?.id])
-				if (op) await api('POST', '/api/design/unassign', { ids: [id], operation_id: op });
+			// New shapes are filed by colour, so out of every layer first, the one the drawing
+			// made for itself included, and then into the one this picture needs.
+			const { operations } = await api('GET', '/api/design');
+			for (const op of operations) await api('POST', '/api/design/unassign', { ids: [id], operation_id: op.id });
 			await api('POST', '/api/design/assign', { ids: [id], operation_id: layer.id });
 		}
 		return id;
@@ -1659,13 +1655,7 @@ if (wanted('36')) {
 if (wanted('37')) {
 	const text = await seedSeries();
 	if (!text) throw new Error('37: no text on the bed to read the list');
-	// The scratch server refuses `/api/series/start` with the other execution routes, so
-	// there is no run to photograph there; a picture without one would be of the wrong
-	// state under the right name. Skipped, and said, so the old picture stays.
-	const started = await api('POST', '/api/series/start').catch(() => null);
-	if (!started) {
-		console.log('  – 37-series-run.png skipped: this server refuses /api/series/start');
-	} else {
+	await api('POST', '/api/series/start');
 	// Twice, because the picture is of a run in the middle and not of one that has
 	// just begun: the third plate is the first that has a before and an after.
 	await api('POST', '/api/series/advance');
@@ -1733,7 +1723,6 @@ if (wanted('37')) {
 	// A run left going would refuse the ordinary Burn button in the next person's
 	// browser, with a sentence about a series they never started.
 	await api('POST', '/api/series/stop');
-	}
 }
 
 /**

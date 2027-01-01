@@ -293,6 +293,8 @@ stays the raw colour.
 ### Material colours
 `--mat-wood`, `--mat-acrylic`, `--mat-leather`, `--mat-cardboard` and `--mat-metal` are
 the base colours for material textures. They are material colours, not interface colours.
+Acrylic is the one material sold by its colour: `materialPaint` reads it from the name and
+takes `--mat-acrylic-black`, `-red`, `-orange`, `-yellow`, `-green` or `-blue`.
 
 ### Named Rules
 **The One Teal Rule.** Coolant Teal means "this is an action", "this is chosen" or "the

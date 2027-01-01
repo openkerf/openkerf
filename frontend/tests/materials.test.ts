@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { knownSetting, settingFor } from '../src/lib/layers.ts';
-import { materialChoices, materialLook, powerGap } from '../src/lib/materials.ts';
+import { materialChoices, materialLook, materialPaint, powerGap } from '../src/lib/materials.ts';
 
 const TABLE = JSON.parse(
 	readFileSync(new URL('../../api/tests/known_settings.json', import.meta.url), 'utf8')
@@ -57,6 +57,16 @@ test('every material of the starting set has a picture of its own', () => {
 	for (const name of new Set<string>(names)) assert.notEqual(materialLook(name), 'unknown', name);
 	assert.equal(materialLook('Zirkonium'), 'unknown');
 	assert.equal(materialLook(null), 'unknown');
+});
+
+test('acrylic takes its colour from its name, and every colour is there', () => {
+	const tokens = readFileSync(new URL('../src/lib/tokens.css', import.meta.url), 'utf8');
+	const known = { 'Acrylaat zwart': 'acrylic-black', 'Red acrylic': 'acrylic-red', 'Plexiglas blauw 3 mm': 'acrylic-blue',
+		'Acrylaat (gegoten)': 'acrylic', 'Red oak': 'wood', Berkentriplex: 'wood', Grijsbord: 'cardboard', Zirkonium: 'unknown' };
+	for (const [name, paint] of Object.entries(known)) {
+		assert.equal(materialPaint(name), paint, name);
+		assert.match(tokens, new RegExp(`--mat-${paint}:`), paint);
+	}
 });
 
 test('another laser counts from a tenth more or less', () => {

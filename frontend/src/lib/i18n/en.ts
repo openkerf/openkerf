@@ -3518,6 +3518,8 @@ export const en = {
 	'api.tiles.sheetGone': 'The sheet of this tile run is gone or no longer active. Choose that sheet again, or stop the run.',
 	'api.tiles.stale': 'The design or sheet changed after this tile run started. Undo that change. Otherwise press “Stop these tiles” and start again on new material.',
 	'api.file.notChosen': 'No file has been chosen. Choose a file first.',
+	'api.access.strangeName':
+		'OpenKerf does not answer to this name. Open it on this computer at http://localhost:{port}, or start it with an access code.',
 	'api.access.hereOnly': 'This is only possible on the computer OpenKerf runs on.',
 	'api.access.wide': 'OpenKerf was started for the whole network. Start it again without that to close it.',
 	'api.access.noNetwork': 'This computer is not on a network. Connect it to the Wi-Fi the tablet is on, and try again.',

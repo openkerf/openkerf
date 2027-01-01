@@ -523,8 +523,10 @@ Mac, allow Python under System Settings, Network, Firewall. With a VPN on, try i
 
 The button is not there in a window narrower than 1024 pixels, on the tablet itself, nor when OpenKerf was started with a code of
 your own (`-t`, Docker) or without the built interface (`-f`). Behind a web server of your own on
-the same computer, always start it with `-t`: everybody then seems to come from this
-computer. Started with `-b 0.0.0.0` it shows the code and cannot be closed.
+the same computer, always start it with `-t`: then whoever comes in through it needs that code.
+Without `-t` OpenKerf refuses a name that could be a website, for a website could use one
+to look in: "OpenKerf does not answer to this name." An address, `localhost` and names of a
+home network, such as `mymac.local`, do work. Started with `-b 0.0.0.0` it shows the code and cannot be closed.
 
 ## The access code
 

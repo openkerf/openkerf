@@ -154,6 +154,20 @@ test('on slate the engraving is light and the cut dark', async (t) => {
 	await close();
 });
 
+test('on black acrylic the sheet is dark and the cut can be seen', async (t) => {
+	if (!reachable) return noServer(t, BASE);
+	await work('Acrylaat zwart');
+	const { page, close } = await open(browser, DESK, 'en');
+	await page.locator('.bed .material').waitFor();
+	// `color-mix` answers in 0 to 1, a plain colour in 0 to 255.
+	const light = (colour: string) =>
+		Math.max(...(colour.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)) * (colour.startsWith('rgb') ? 1 / 255 : 1);
+	const sheet = light(await page.locator('.bed .material').evaluate((n) => getComputedStyle(n).backgroundColor));
+	assert.ok(sheet < 0.3, `the sheet is ${sheet}`);
+	assert.ok((await shape(page)).map(light).some((c) => c > 0.5), 'the cut is as dark as the sheet');
+	await close();
+});
+
 test('on a tablet held upright the panel lies under the bed, and its tabs open it again', async (t) => {
 	if (!reachable) return noServer(t, BASE);
 	await work(null);

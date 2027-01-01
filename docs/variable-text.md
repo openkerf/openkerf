@@ -308,7 +308,7 @@ and its tooltip says so: "Nothing burns yet. You start every burn yourself."
 
 Once it is going, the block is the run.
 
-![The Burn tab with a series running. At the top the block headed "Burn 3 of 5" with a "Stop series" link on its right, the line "This one engraves Cees.", a progress bar with "2 of 5 burns done." under it, and the two buttons "Burn this one" and "Burned, next one". Below the block the ordinary check, in that order: the line "This time is for the sheet on the bed. The 3 burns still to go take about 1:12 together.", a "Show cut path" button, the layer table and the sheet drawing, with the green "Start job 0:24" strip at the foot of the panel.](images/37-series-run.png)
+![The Burn tab with a series running. At the top the block headed "Burn 3 of 5" with a "Stop series" link on its right, the line "This one engraves Cees.", a progress bar with "2 of 5 burns done." under it, and the two buttons "Burn this one" and "Burned, next one". Below the block the ordinary check, in that order: the material, the size of the work, the box "Cutting comes before engraving." with "Sort by burn order", the button "Prepare job 0:25", grey because the series is burned with the buttons above, the line "This time is for the sheet on the bed. The 3 burns still to go take about 1:14 together.", the button "Preview" and the two layers with their settings.](images/37-series-run.png)
 
 - The heading counts the sheets: "Burn 3 of 5".
 - Under it, what this one puts on the material — "This one engraves Cees." — or, on a sheet
@@ -328,7 +328,7 @@ done."
 
 **The check below it counts the afternoon, not the sheet.** The clock on the start button
 is one sheet. Under it, when there is more than one to go, stands the rest: "This time is for
-the sheet on the bed. The 3 burns still to go take about 1:12 together." Both numbers come off
+the sheet on the bed. The 3 burns still to go take about 1:14 together." Both numbers come off
 the same estimate, so they cannot disagree with each other. See
 [Burning](job.md#time-material-and-zero-point).
 

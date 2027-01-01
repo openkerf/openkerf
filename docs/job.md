@@ -56,9 +56,9 @@ hears the sentence "Calculating the time…" Hiding the number made the button c
 width on every edit, and a second copy of it higher up the panel put the same
 minutes on the screen twice, 400 px apart.
 
-**With a series attached** the time on the button is one sheet, and a line above it counts
+**With a series attached** the time on the button is one sheet, and the line under it counts
 the afternoon: "This time is for the sheet on the bed. The 3 burns still to go take about
-1:12 together." Both numbers come off the same estimate, so the two cannot drift apart,
+1:14 together." Both numbers come off the same estimate, so the two cannot drift apart,
 and the line only appears when there is more than one sheet to go — with one it would say
 the same number twice. It also describes the sheet that is coming and not the drawing as
 it stands: on the last sheet of a sheetful, the places the list has no rows left for are
@@ -405,7 +405,8 @@ same order, not a separate drawing that resembles it.
 
 The window opens on the finished work. **Play** starts from the beginning and runs the head
 along the path; the scrubber and the clock go with it, and
-dragging the scrubber goes anywhere in the job. A replay lasts about twenty
+dragging the scrubber goes anywhere in the job. For a job under twenty seconds the clock shows
+tenths. A replay lasts about twenty
 seconds however long the job lasts, and the line under it says by how much that is
 cheating: "The replay runs 4 times faster than the machine." — or, on a job of
 about twenty seconds, "The replay runs at about the speed of the machine."
