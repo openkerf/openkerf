@@ -34,6 +34,9 @@ the controller), 11 October 2026:
   **not** stop a plain move, jog or frame already under way — a move to (200, 100) mm
   ran on to the end after a stop acknowledged in 7 ms. For a move, the machine's own
   stop is the stop, and the interface must not suggest otherwise;
+- **Stop** on the screen during a real job, 1 January 2027: the user at the machine saw it
+  end at once. Afterwards: acknowledged, queue empty, line still connected. The stop past
+  a lost answer (see the ACK row below) was not part of it;
 - the height, 1 January 2027, read only: **the controller does not drive the bed of this
   machine.** The buttons on its side move the bed past the controller (Z stayed 3000 mm,
   status 0). Z move on the panel changed `MEM_CURRENT_Z` (0x0441, in µm, as on the display)
