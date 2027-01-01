@@ -37,6 +37,8 @@ the controller), 11 October 2026:
 - **Stop** on the screen during a real job, 1 January 2027: the user at the machine saw it
   end at once. Afterwards: acknowledged, queue empty, line still connected. The stop past
   a lost answer (see the ACK row below) was not part of it;
+- progress on the bed during a real job, the same day: the user saw it keep up with the
+  head, working from a tablet beside the machine;
 - the height, 1 January 2027, read only: **the controller does not drive the bed of this
   machine.** The buttons on its side move the bed past the controller (Z stayed 3000 mm,
   status 0). Z move on the panel changed `MEM_CURRENT_Z` (0x0441, in µm, as on the display)
