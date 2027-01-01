@@ -204,3 +204,31 @@ test('it opens on the finished work, the scrubber reaches the end, and Play ther
 		'the scrubber announces raw seconds instead of the clock'
 	);
 });
+
+test('a job of a few seconds: the clock shows tenths, and one arrow press is to be seen', async (t) => {
+	if (!reachable) return noServer(t, BASE);
+	await page.keyboard.press('Escape');
+	await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
+	const { operations } = await (await fetch(`${BASE}/api/design`)).json();
+	for (const op of operations)
+		await fetch(`${BASE}/api/design/operations/${op.id}`, {
+			method: 'PATCH',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ speed: 200 })
+		});
+	await page.reload();
+	await page.locator('.bed').waitFor();
+	await page.waitForTimeout(1500);
+	await pressAltP();
+	const clock = page.locator('[role="dialog"] .clock');
+	await clock.waitFor({ timeout: 15000 });
+	const range = page.locator('[role="dialog"] input[type=range]');
+	assert.match((await clock.textContent())!.trim(), /^(0:\d\d\.\d) \/ \1$/);
+	await range.focus();
+	await page.keyboard.press('Home');
+	await page.keyboard.press('ArrowRight');
+	assert.match((await clock.textContent())!.trim(), /^0:00\.1 \//);
+	assert.equal(await range.getAttribute('aria-valuetext'), '0:00.1');
+	await page.keyboard.press('End');
+	assert.match((await clock.textContent())!.trim(), /^(0:\d\d\.\d) \/ \1$/);
+});

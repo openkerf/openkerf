@@ -66,6 +66,17 @@
 	 */
 	let askAgain = false;
 
+	/**
+	 * Backspace is "previous page" in some browsers. Measured in WebKit, the engine of Safari:
+	 * pressed in the material library, outside a field, it left OpenKerf altogether.
+	 */
+	function stayHere(event: KeyboardEvent) {
+		const typing = (event.target as Element | null)?.closest?.(
+			'input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, [contenteditable="true"]'
+		);
+		if (event.key === 'Backspace' && !typing) event.preventDefault();
+	}
+
 	$effect(() => {
 		if (inWizard) {
 			// Whatever happens here — creating, deleting, renaming — on return the answer
@@ -90,6 +101,8 @@
 		})();
 	});
 </script>
+
+<svelte:window onkeydown={stayHere} />
 
 <!-- Since v3.3 the fonts come from the build itself (@font-face in tokens.css, six woff2
      files totalling 128 KB). The link to fonts.googleapis.com that used to be here added

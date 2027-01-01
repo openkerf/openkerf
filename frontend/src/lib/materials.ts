@@ -147,6 +147,26 @@ export function materialLook(name: string | null): MaterialLook {
 	return table.find(([word]) => word.test(n))?.[1] ?? 'unknown';
 }
 
+/** Acrylic is sold by its colour, and the colour stands in the name. */
+const ACRYLIC: [RegExp, string][] = [
+	[/zwart|black/, 'black'],
+	[/rood|rode\b|\bred\b/, 'red'],
+	[/oranje|orange/, 'orange'],
+	[/geel|gele\b|yellow/, 'yellow'],
+	[/groen|green/, 'green'],
+	[/blauw|blue/, 'blue']
+];
+
+/** The colour of a material: the name of its token in `tokens.css`, after `--mat-`. */
+export function materialPaint(name: string | null): string {
+	const look = materialLook(name);
+	if (look === 'acrylic') {
+		const colour = ACRYLIC.find(([word]) => word.test((name ?? '').toLowerCase()))?.[1];
+		return colour ? `acrylic-${colour}` : look;
+	}
+	return look === 'ply' ? 'wood' : look === 'card' ? 'cardboard' : look;
+}
+
 /**
  * How values from another laser land on this one, or `null` when that says nothing.
  *

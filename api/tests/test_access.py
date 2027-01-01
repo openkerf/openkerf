@@ -154,6 +154,60 @@ def test_a_website_in_the_browser_here_writes_nothing(running):
     assert ask(here, "/api/design/elements", "POST", RECT, Origin=here)[0] == 201
 
 
+def test_a_website_that_borrows_our_address_gets_nothing(running):
+    """
+    Its name points to 127.0.0.1, so to the browser we are that website: name and origin
+    agree. Before this it read the design and drew in it (200 and 201).
+    """
+    server, here = running()
+    there = f"evil.example:{server.port}"
+    borrowed = {"Host": there, "Origin": f"http://{there}"}
+    refused = (403, "access.strangeName")
+    assert ask(here, "/api/design", **borrowed) == refused
+    assert ask(here, "/api/design/elements", "POST", RECT, **borrowed) == refused
+    for name in ("localhost", "LocalHost", "localhost.", "127.0.0.1", "[::1]", "mymac.local",
+                 "mymac", "openkerf.localhost"):
+        assert ask(here, "/api/design", Host=f"{name}:{server.port}")[0] == 200, name
+
+
+def test_it_gets_nothing_on_the_network_either(running, network):
+    server, here = running()
+    ask(here, "/api/access", "PUT", {"open": True})
+    there = f"http://{network}:{server.port}"
+    assert ask(there, "/api/design")[0] == 200
+    assert ask(there, "/api/design", Host="evil.example") == (403, "access.strangeName")
+
+
+def test_a_web_server_in_between_keeps_its_name_and_needs_the_code(running):
+    """Before this whoever came through it drew without a code (201), with `-t` or not."""
+    _, here = running(token="mine")
+    through = {"Host": "laser.example", "X_Forwarded_For": "203.0.113.5"}
+    assert ask(here, "/api/design", **through)[0] == 200
+    assert ask(here, "/api/design/elements", "POST", RECT, **through)[0] == 401
+    typed = {**through, "Authorization": "Bearer mine"}
+    assert ask(here, "/api/design/elements", "POST", RECT, **typed)[0] == 201
+    evil = {"Host": "evil.example", "Origin": "http://evil.example"}
+    assert ask(here, "/api/design/elements", "POST", RECT, **evil)[0] == 401
+    # At the keyboard itself still nothing to type.
+    assert ask(here, "/api/design/elements", "POST", RECT)[0] == 201
+
+
+def test_a_website_does_not_read_along_on_the_socket(running):
+    """The browser lets any page open one. Before this it got the machine and the project."""
+    server, here = running()
+
+    def opened(origin):
+        with socket.create_connection(("127.0.0.1", server.port), 5) as line:
+            line.sendall((f"GET /api/ws HTTP/1.1\r\nHost: 127.0.0.1:{server.port}\r\n"
+                          f"Origin: {origin}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                          "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                          "Sec-WebSocket-Version: 13\r\n\r\n").encode())
+            return int(line.recv(64).split()[1])
+
+    assert opened("http://evil.example") == 403
+    assert opened(here) == 101
+
+
 def test_a_code_that_is_refused_is_said_with_the_capabilities(running, network):
     server, here = running()
     ask(here, "/api/access", "PUT", {"open": True})

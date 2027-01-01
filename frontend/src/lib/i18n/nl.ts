@@ -3333,6 +3333,8 @@ export const nl: Catalogue = {
 	'api.tiles.sheetGone': 'Het vel van deze tegelreeks is weg of niet meer actief. Kies dat vel opnieuw, of stop de reeks.',
 	'api.tiles.stale': 'Het ontwerp of vel is gewijzigd nadat deze reeks begon. Maak dat ongedaan, of kies “Stoppen met tegels” en begin opnieuw op nieuw materiaal.',
 	'api.file.notChosen': 'Er is geen bestand gekozen. Kies eerst een bestand.',
+	'api.access.strangeName':
+		'OpenKerf antwoordt niet op deze naam. Open het op deze computer via http://localhost:{port}, of start het met een toegangscode.',
 	'api.access.hereOnly': 'Dit kan alleen op de computer waarop OpenKerf draait.',
 	'api.access.wide': 'OpenKerf is gestart voor het hele netwerk. Start het opnieuw zonder dat om het te sluiten.',
 	'api.access.noNetwork': 'Deze computer zit niet op een netwerk. Verbind hem met de wifi waar de tablet op zit en probeer het opnieuw.',

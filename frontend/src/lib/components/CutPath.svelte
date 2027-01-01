@@ -132,10 +132,17 @@
 	 * two hundred presses per displayed minute. Whole seconds instead, which the arrow
 	 * keys and the clock beside them agree on, with the top rounded up so the end is
 	 * one of the reachable values. Under twenty seconds a whole second is too coarse to
-	 * see anything, and there the hundredth of the job lands exactly on the end.
+	 * see anything, and there it is a tenth, which the clock then shows too: with a job of
+	 * nine seconds five presses in a row still read "0:00".
 	 */
-	let scrubStep = $derived(total >= 20 ? 1 : total / 100 || 0.01);
-	let scrubMax = $derived(total >= 20 ? Math.ceil(total) : total);
+	let scrubStep = $derived(total >= 20 ? 1 : 0.1);
+	let scrubMax = $derived(Math.ceil(total / scrubStep) * scrubStep);
+	function clock(seconds: number) {
+		if (total >= 20) return formatDuration(seconds);
+		const tenths = Math.round(seconds * 10);
+		// "0.5" without its nought, so the sign is the one of the reader's language.
+		return formatDuration(Math.floor(tenths / 10)) + i18n.number((tenths % 10) / 10, 1).slice(1);
+	}
 	/**
 	 * What the window is doing, for a reader who cannot see it.
 	 *
@@ -353,7 +360,7 @@
 		// exactly on it: the range steps in whole seconds, so dragging the thumb fully
 		// right used to land on 4:57 of 4:58 and the first press replayed 0.3 s and
 		// stopped — measured at 300, 900 and 1800 ms after the press.
-		if (!playing && now >= total - Math.max(scrubStep, 0.01)) now = 0;
+		if (!playing && now >= total - scrubStep) now = 0;
 		playing = !playing;
 	}
 
@@ -509,7 +516,7 @@
 					step={scrubStep}
 					value={now}
 					aria-label={t('cutpath.scrub')}
-					aria-valuetext={formatDuration(now)}
+					aria-valuetext={clock(now)}
 					oninput={(event) => {
 						playing = false;
 						// Clamped, because the range's top is rounded up to a whole step so the
@@ -518,7 +525,7 @@
 						now = Math.min(total, Number((event.currentTarget as HTMLInputElement).value));
 					}}
 				/>
-				<span class="clock mono">{formatDuration(now)} / {formatDuration(total)}</span>
+				<span class="clock mono">{clock(now)} / {clock(total)}</span>
 				<button class="btn" aria-pressed={wholeBed} onclick={() => (pressed = !wholeBed)}>{t('cutpath.wholeBed')}</button>
 			</div>
 			<p class="help rate">

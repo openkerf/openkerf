@@ -65,6 +65,11 @@ def lan_address() -> str | None:
     return None if is_loopback(address) or address.startswith("0.") else address
 
 
+def _name(host: str) -> str:
+    """The name in a `Host` header, without the port."""
+    return host[1:].split("]")[0] if host.startswith("[") else host.split(":")[0]
+
+
 def from_here(scope: dict) -> bool:
     """
     Is this asked by a browser on this computer?
@@ -81,11 +86,68 @@ def from_here(scope: dict) -> bool:
     if not all(end and is_loopback(str(end[0])) for end in ends):
         return False
     host = headers.get("host", "")
-    name = host[1:].split("]")[0] if host.startswith("[") else host.split(":")[0]
-    if not is_loopback(name):
+    if not is_loopback(_name(host)):
         return False
     origin = headers.get("origin")
     return origin is None or origin.split("://", 1)[-1] == host
+
+
+#: Ends of names that nobody can buy, so no website has one: this computer, and a home network.
+AT_HOME = (".localhost", ".local", ".localdomain", ".lan", ".home", ".internal", ".home.arpa",
+           ".fritz.box")
+
+
+def by_a_strange_name(scope: dict) -> bool:
+    """
+    Did this reach us under the name of a website?
+
+    A stranger can let a name of their own point to 127.0.0.1, or to the address on the
+    network. To the browser our answers are then theirs: their page could read the design and
+    the camera here, and with the door closed change the work too, for name and origin agree.
+    An address is not a name, and nobody can take it over.
+    """
+    try:
+        ipaddress.ip_address(str(scope["server"][0]))
+    except (KeyError, TypeError, ValueError):
+        return False  # No connection at all: a test.
+    host = dict(scope.get("headers") or []).get(b"host", b"").decode("latin-1")
+    name = _name(host).lower().rstrip(".")
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        return "." in name and not name.endswith(AT_HOME)
+    return False
+
+
+class KnownName:
+    """ASGI layer: a website that borrows our address gets nothing, not even a look."""
+
+    def __init__(self, app, access: Access):
+        self.app = app
+        self.access = access
+
+    async def __call__(self, scope, receive, send):
+        # With a code of your own (`-t`) a web server in between is meant to be there.
+        if scope["type"] == "lifespan" or self.access.given:
+            return await self.app(scope, receive, send)
+        # A page may open a socket to any address and read along: the browser leaves it to us.
+        socket_of_another = scope["type"] == "websocket" and from_a_website(scope)
+        if not socket_of_another and not by_a_strange_name(scope):
+            return await self.app(scope, receive, send)
+        if scope["type"] == "websocket":
+            return await send({"type": "websocket.close", "code": 1008})
+        from fastapi.responses import JSONResponse
+
+        from .server import refusal_headers
+
+        refused = DesignError(
+            "OpenKerf does not answer to this name. Open it on this computer at "
+            f"http://localhost:{self.access.port}, or start it with an access code.",
+            code="access.strangeName",
+            values={"port": self.access.port},
+        )
+        answer = JSONResponse({"detail": str(refused)}, 403, refusal_headers(refused))
+        await answer(scope, receive, send)
 
 
 def over_the_network(scope: dict) -> bool:
@@ -141,7 +203,8 @@ class Access:
     def needed(self, scope: dict) -> bool:
         """Does whoever asks this need the code?"""
         if self.given:
-            return self.wide
+            # Not by the bind alone: behind a web server of your own everybody comes from here.
+            return self.wide or not from_here(scope)
         # By the address and not by the switch: while the door closes there is still somebody
         # in it. Measured with a switch that was off and a door that took 0.1 s more: 153
         # writes without a code.

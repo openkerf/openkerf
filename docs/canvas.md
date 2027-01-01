@@ -575,9 +575,13 @@ the bed, only the sheet is material.
 
 ![The work area with birch plywood chosen: the bed is a sheet of light wood with a soft grain, and the drawing lies on it in dark brown and black, with the numbers of the layers beside the shapes. On the right the Layers tab, headed with the material and its thickness.](images/61-bed-material.png)
 
+Acrylic takes its colour from its name: "Acrylic black 3 mm" gives a black sheet with light
+lines. OpenKerf knows black, red, orange, yellow, green and blue; every other acrylic is drawn
+as clear.
+
 What you select shows the colour of its layer, and so does everything while you edit nodes. A
 shape in no layer, or in one that is off, stays dashed. It is a picture of the
-material, not of your piece of it (black acrylic is drawn as clear), and how dark a burn gets depends on the settings.
+material, not of your piece of it, and how dark a burn gets depends on the settings.
 
 The button beside the layer numbers in the zoom bar switches to the colours of the layers and
 back, and remembers your choice. **Show the material** in the right-click menu does the same.

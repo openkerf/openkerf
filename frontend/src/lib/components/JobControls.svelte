@@ -1466,8 +1466,6 @@
 				</div>
 			{/if}
 
-			{@render machineControls()}
-
 			{#if !empty}
 				<!-- What the time on the button does not say: the afternoon behind one
 				     plate, an estimate still on its way, jobs ahead in the queue. -->
@@ -1480,7 +1478,11 @@
 				{#if queued > 0}
 					<p class="help">{t('job.queueAhead', { n: queued })}</p>
 				{/if}
+			{/if}
 
+			{@render machineControls()}
+
+			{#if !empty}
 				<!-- What the machine is going to *do*: speed, power and passes, headed by
 				     the way in to the order they burn in. -->
 				{#if pfLayers.length}

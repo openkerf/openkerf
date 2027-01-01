@@ -93,8 +93,8 @@ drives the emulator and answers once the line reads the new state back
 
 There is no `queued`/`done` here: a job phase needs a job on the line, and
 execution and machine-command routes (`/api/machine/*` including connect,
-`/api/job/*`, burns, `/api/series/start`) still return 409. Shot 37 (series run)
-is therefore skipped, with a line on the console, and its old picture stays.
+`/api/job/*`, burns) still return 409. Starting a series is allowed: it writes a count and
+sends nothing, and shot 37 needs it.
 `docs-shots.mjs` takes several filters at once (`docs-shots.mjs 07 50 53`).
 
 ## Review evidence

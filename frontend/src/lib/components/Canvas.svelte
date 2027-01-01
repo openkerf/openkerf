@@ -32,7 +32,7 @@
 	} from '$lib/snapping';
 	import { burnedSoFar, burnScreen } from '$lib/burn.svelte';
 	import BurnTrace from './BurnTrace.svelte';
-	import { marksLight, materialLook, type MaterialLook } from '$lib/materials';
+	import { marksLight, materialLook, materialPaint } from '$lib/materials';
 	import { materialTile, TILE_MM } from '$lib/material-texture';
 	import { penPath, penPreview, HANDLE_THRESHOLD_PX, type PenPoint } from '$lib/pen';
 	import { placeNumbers } from '$lib/layer-numbers';
@@ -1643,8 +1643,7 @@
 		}
 	}
 	let look = $derived(material && materialOn && !cameraSrc ? materialLook(material) : null);
-	/** Where the token in `tokens.css` is not called after the look. */
-	const TOKEN: Partial<Record<MaterialLook, string>> = { ply: 'wood', card: 'cardboard' };
+	let paint = $derived(materialPaint(material));
 	let tile = $derived(look ? materialTile(look) : null);
 
 	let numbersOn = $state(
@@ -2137,9 +2136,10 @@
 			class="bed"
 			style="width: {bed.width * scale}px; height: {bed.height * scale}px;
 			       left: {bedOrigin.x}px; top: {bedOrigin.y}px;
-			       {gridStyle}{look ? `; --paint: var(--mat-${TOKEN[look] ?? look})` : ''}"
+			       {gridStyle}{look ? `; --paint: var(--mat-${paint})` : ''}"
 			class:as-material={look}
 			class:marks-light={look && marksLight(look)}
+			class:marks-black={look && paint === 'acrylic-black'}
 		>
 			{#if look}
 				<!-- The piece of material itself. Multiplied over the bed, so the grid shows
@@ -3628,6 +3628,8 @@
 		--material: color-mix(in srgb, var(--paint) 78%, var(--char));
 		--burned: color-mix(in srgb, var(--paint) 12%, white);
 	}
+	/* On black a cut in nearly black is not to be seen: there it is the light in the gap. */
+	.as-material.marks-black { --burned-through: color-mix(in srgb, var(--paint) 45%, white); }
 	.as-material.marks-light .sheet-label { color: var(--burned); }
 	.as-material.marks-light image {
 		filter: invert(1);

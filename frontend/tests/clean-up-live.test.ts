@@ -42,6 +42,34 @@ test('Space presses the button you tabbed to, and still pans after a click', asy
 	await close();
 });
 
+test('Backspace outside a field is not "previous page", and in a field it still deletes', async (t) => {
+	if (!reachable) return noServer(t, BASE);
+	await fresh();
+	const { page, close } = await open(browser, DESK, 'en', undefined, false, 'design');
+	await page.locator('.rail').getByRole('button', { name: 'Material library', exact: true }).click();
+	const window = page.getByRole('dialog');
+	await window.waitFor();
+	// This browser does not go back by itself, so what is asked is whether it was held off.
+	await page.evaluate(() => {
+		addEventListener('keydown', (e) => setTimeout(() => (document.body.dataset.held = String(e.defaultPrevented))), true);
+	});
+	const held = async () => {
+		await page.keyboard.press('Backspace');
+		await page.waitForTimeout(50);
+		return page.evaluate(() => document.body.dataset.held);
+	};
+	await window.evaluate((node: HTMLElement) => node.focus());
+	assert.equal(await held(), 'true');
+	// A field that is there in an empty library too.
+	await window.getByRole('button', { name: /(New|first) material/i }).first().click();
+	const name = window.locator('input:focus');
+	await name.fill('ab');
+	assert.equal(await held(), 'false');
+	assert.equal(await name.inputValue(), 'a');
+	assert.equal(await window.count(), 1);
+	await close();
+});
+
 test('an empty bed asks to add something and not to select', async (t) => {
 	if (!reachable) return noServer(t, BASE);
 	await fresh();

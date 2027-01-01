@@ -3,7 +3,7 @@
 	 * A small picture of a material, drawn and not photographed: enough to find birch
 	 * between acrylic and leather without reading. The name always stands beside it.
 	 */
-	import { materialLook } from '$lib/materials';
+	import { materialLook, materialPaint } from '$lib/materials';
 
 	let { name }: { name: string } = $props();
 	const id = $props.id();
@@ -11,7 +11,7 @@
 </script>
 
 <!-- A repeating pattern: a wide tile shows more of the material, not a bigger piece of it. -->
-<svg class="look" data-look={look} aria-hidden="true">
+<svg class="look" data-look={look} style="--paint: var(--mat-{materialPaint(name)})" aria-hidden="true">
 	<pattern {id} width="40" height="28" patternUnits="userSpaceOnUse">
 	<rect width="40" height="28" class="base" />
 	{#if look === 'wood'}
@@ -50,20 +50,7 @@
 		height: 28px;
 		flex: none;
 		border-radius: var(--radius-field);
-		--paint: var(--mat-unknown);
 	}
-	[data-look='wood'], [data-look='ply'] { --paint: var(--mat-wood); }
-	[data-look='mdf'] { --paint: var(--mat-mdf); }
-	[data-look='acrylic'] { --paint: var(--mat-acrylic); }
-	[data-look='leather'] { --paint: var(--mat-leather); }
-	[data-look='card'] { --paint: var(--mat-cardboard); }
-	[data-look='paper'] { --paint: var(--mat-paper); }
-	[data-look='cork'] { --paint: var(--mat-cork); }
-	[data-look='felt'] { --paint: var(--mat-felt); }
-	[data-look='metal'] { --paint: var(--mat-metal); }
-	[data-look='glass'] { --paint: var(--mat-glass); }
-	[data-look='stone'] { --paint: var(--mat-stone); }
-	[data-look='rubber'] { --paint: var(--mat-rubber); }
 	.base { fill: var(--paint); }
 	.line { fill: none; stroke: color-mix(in srgb, var(--paint) 70%, black); stroke-width: 1; }
 	.layer { fill: color-mix(in srgb, var(--paint) 75%, black); }

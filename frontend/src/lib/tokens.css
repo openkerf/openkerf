@@ -137,6 +137,12 @@
 	   material colours — wood is wood. */
 	--mat-wood: #c8a06a;
 	--mat-acrylic: #7fb9c4;
+	--mat-acrylic-black: #33363a;
+	--mat-acrylic-red: #c8443c;
+	--mat-acrylic-orange: #e08a3c;
+	--mat-acrylic-yellow: #e3c04a;
+	--mat-acrylic-green: #4a9a66;
+	--mat-acrylic-blue: #3f74ba;
 	--mat-leather: #8a5a3b;
 	--mat-cardboard: #cdb391;
 	--mat-metal: #b6bcc2;

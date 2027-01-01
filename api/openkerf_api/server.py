@@ -25,7 +25,7 @@ import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
-from .access import Access, from_here
+from .access import Access, from_here, KnownName
 from .auth import extract_token
 from . import boardcode, picture
 from .commands import CommandError, CommandRunner
@@ -1066,6 +1066,7 @@ class ApiServer:
             lifespan=lifespan,
         )
         app.add_middleware(Passing, document=self.document)
+        app.add_middleware(KnownName, access=self.access)
 
         @app.exception_handler(Exception)
         async def broken(_request: Request, error: Exception):
