@@ -828,12 +828,11 @@ size** below the pad: 0.1 mm, 1 mm, 10 mm or 50 mm.
 
 On a Ruida a move goes out over OpenKerf's own line and the machine's panel agrees
 with the screen to the tenth of a millimetre (measured: a move to 50, 30 mm reads
-49.9 / 29.9 on the panel). Two things to know there. The Stop button does not halt
+49.9 / 29.9 on the panel). One thing to know there: the Stop button does not halt
 a move that is under way — see [What Stop does on a Ruida](#what-stop-does-on-a-ruida);
-keep a hand near the machine's own stop when you move the head. And **Z ↑** and
-**Z ↓** send the controller's focus command, which carries no distance: what a
-given controller does with it has not been measured yet, so try it the first time
-with nothing in the bed.
+keep a hand near the machine's own stop when you move the head.
+**Z ↑** and **Z ↓** are not there on a Ruida: OpenKerf does not move its height yet. Set the focus with
+the buttons of the machine.
 
 **Unlock** releases the motors so you can push the head by hand, and **Hold motors**
 takes them back — the pair, so laying material down by hand does not end in homing

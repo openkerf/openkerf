@@ -488,9 +488,8 @@ def test_verbs_refuse_on_a_closed_line(line, peer):
 def test_lock_and_unlock_are_refused_and_send_nothing(line, peer):
     start = connected(line, peer)
     caps = line.motion_capabilities()
-    assert caps["lock"] is False and caps["unlock"] is False
-    assert all(caps[k] for k in ("home", "physical_home", "move", "jog", "frame",
-                                 "focus", "pause", "resume", "stop"))
+    # Nor the height: its command says no distance and no direction.
+    assert [k for k, can in caps.items() if not can] == ["focus", "lock", "unlock"]
     for verb in (line.lock, line.unlock):
         with pytest.raises(ConnectionError, match=NO_RAIL_LOCK):
             verb()
