@@ -33,14 +33,20 @@ the controller), 11 October 2026:
 - stop (`D8 01`) during a job: acknowledged in 6 ms, the burn ends there. It does
   **not** stop a plain move, jog or frame already under way — a move to (200, 100) mm
   ran on to the end after a stop acknowledged in 7 ms. For a move, the machine's own
-  stop is the stop, and the interface must not suggest otherwise.
+  stop is the stop, and the interface must not suggest otherwise;
+- the height, 1 January 2027, read only: **the controller does not drive the bed of this
+  machine.** The buttons on its side move the bed past the controller (Z stayed 3000 mm,
+  status 0). Z move on the panel changed `MEM_CURRENT_Z` (0x0441, in µm, as on the display)
+  by more than 130 mm within about 1.3 s and the bed stood still. So Z and autofocus stay off in its
+  profile. The count is no height: it read 3000 mm with the range set to 650. Autofocus
+  stands in the panel's menu all the same; do not start it, it looks for a sensor with
+  a motor that is not there.
 
 Not yet measured, and not to be claimed until it is:
 
-- the height of the head: `D8 2E` (the engine's `focusz`) carries no distance and may start
-  the controller's autofocus routine, so the interface does not offer it. The KH-5030 has a
-  motor on Z, worked by buttons on its side. To measure: `D9 02 02 <dz>`, which has the form
-  of the jog in X and Y, and whether the height can be read (`MEM_CURRENT_Z`, 0x0441);
+- moving the height of a Ruida that does drive its Z: `D9 02 02 <dz>` has the form of the
+  jog in X and Y and was never sent. `D8 2E` (the engine's `focusz`) carries no distance
+  and may start the controller's autofocus routine, so the interface does not offer it;
 - a cable pulled mid-job, and mid-upload (the "N of M blocks" sentence on hardware);
 - the 3.9–4.6 s idle silences cited in `status.py` (`StatusReader.connection`) were
   measured while a second client was probably on the controller. Re-measure with one
